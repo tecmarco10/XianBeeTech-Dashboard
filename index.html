@@ -7759,6 +7759,107 @@
             .xb-pc-bst-speed-stack .xb-bst-speed-btn .sp {
                 margin-top: 0 !important;
             }
+            .xb-bldr-mob-only {
+                display: none !important;
+            }
+            .xb-pc-bldr-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 5px;
+            }
+            .xb-pc-bldr-btn {
+                background: var(--bg-input);
+                border: 1px solid var(--ex-hairline);
+                border-radius: 9px;
+                padding: 7px 6px;
+                color: var(--text-secondary);
+                font-family: inherit;
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 2px;
+                text-align: left;
+                transition: 0.15s ease;
+                min-width: 0;
+            }
+            .xb-pc-bldr-btn:hover {
+                border-color: rgba(56, 189, 248, 0.55);
+                color: var(--text-primary);
+            }
+            .xb-pc-bldr-btn.active {
+                background: linear-gradient(135deg, rgba(29, 78, 216, 0.45), rgba(124, 58, 237, 0.48));
+                border-color: #38bdf8;
+                color: #ffffff;
+                box-shadow: 0 3px 10px rgba(56, 189, 248, 0.28);
+            }
+            .xb-pc-bldr-btn .bt {
+                font-size: 0.64rem;
+                font-weight: 800;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                width: 100%;
+            }
+            .xb-pc-bldr-btn .bp {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.5rem;
+                font-weight: 700;
+                color: #34d399;
+            }
+            .xb-pc-bldr-btn.active .bp {
+                color: #bae6fd;
+            }
+            .xb-bldr-opt-grid {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 5px;
+            }
+            .xb-bldr-opt-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+            .xb-bldr-opt-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .xb-bldr-opt-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .xb-bldr-opt-pill {
+                background: var(--bg-input);
+                border: 1px solid var(--ex-hairline);
+                border-radius: 8px;
+                padding: 7px 5px;
+                color: var(--text-secondary);
+                font-family: 'JetBrains Mono', monospace;
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 2px;
+                text-align: center;
+                transition: 0.14s ease;
+                min-width: 0;
+            }
+            .xb-bldr-opt-pill:hover { border-color: rgba(56, 189, 248, 0.55); color: var(--text-primary); }
+            .xb-bldr-opt-pill.active {
+                background: linear-gradient(135deg, #1d4ed8 0%, #7c3aed 100%);
+                border-color: #7dd3fc;
+                color: #ffffff;
+                box-shadow: 0 3px 10px rgba(79, 70, 229, 0.35);
+            }
+            .xb-bldr-opt-pill .ot { font-size: 0.62rem; font-weight: 800; line-height: 1.15; }
+            .xb-bldr-opt-pill .os { font-size: 0.49rem; font-weight: 700; opacity: 0.85; }
+            .xb-bldr-scope-box {
+                background: rgba(56, 189, 248, 0.08);
+                border: 1px solid rgba(56, 189, 248, 0.4);
+                border-left: 3.5px solid #38bdf8;
+                border-radius: 9px;
+                padding: 7px 9px;
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.54rem;
+                color: var(--text-secondary);
+                line-height: 1.45;
+            }
+            .xb-bldr-scope-box.nopat {
+                background: rgba(16, 185, 129, 0.1);
+                border-color: rgba(52, 211, 153, 0.48);
+                border-left-color: #34d399;
+            }
 
             /* SMM BOOST DESKTOP STAGE (INLINE 3-COL SERVICE CARDS + BOTTOM DOCK) */
             .xb-pc-smm-stage {
@@ -19184,24 +19285,26 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
 
                 if (bstPlat === 'github') {
                     const maxCap = (typeof getBoostMaxQtyCap === 'function') ? getBoostMaxQtyCap() : 400;
+                    const isBldr = (typeof isGithubBuilderSvc === 'function') && isGithubBuilderSvc(window._bstState && window._bstState.svc);
+                    const bMeta = isBldr ? computeGithubBuilderOrderMeta() : null;
                     topBento.appendChild(buildDesktopPlatformHeroEl({
-                        title: 'GitHub Boost Service',
-                        subtitle: 'Followers • Stars • Forks • Watch • Live 4-Step Tracker',
+                        title: isBldr ? `GitHub ${bMeta.cfg.label}` : 'GitHub Boost Service',
+                        subtitle: isBldr ? bMeta.cfg.desc : 'Followers • Stars • Commits • Repos • Badges • Omni 3-in-1',
                         iconSvg: GH_SVG_EMBLEM,
-                        accent: '#38bdf8',
-                        border: 'rgba(56,189,248,0.45)',
-                        badge: 'PRIMARY'
+                        accent: isBldr ? '#c084fc' : '#38bdf8',
+                        border: isBldr ? 'rgba(192,132,252,0.48)' : 'rgba(56,189,248,0.45)',
+                        badge: isBldr ? 'BUILDER' : 'PRIMARY'
                     }));
                     topBento.appendChild(buildDesktopVipCollectionEl({
-                        colTitle: 'XianBee GitHub Boost Desk',
-                        colSubtitle: 'Natural Drip-Feed • Anti-Drop • Auto 5% Bulk Discount',
+                        colTitle: isBldr ? 'XianBee Account Builder Desk' : 'XianBee GitHub Boost Desk',
+                        colSubtitle: isBldr ? 'Temporary PAT Safe (Revokable) • Or Upgrade XianBee Accounts' : 'Natural Drip-Feed • Anti-Drop • Auto 5% Bulk Discount',
                         iconSvg: GH_SVG_EMBLEM,
-                        accent: '#38bdf8',
-                        border: 'rgba(56,189,248,0.45)',
-                        s1k: 'FLOOR',    s1v: fmtPrice(0.30) + '/u',
-                        s2k: 'MAX CAP',  s2v: `${maxCap} Units`,
-                        s3k: 'BULK OFF', s3v: '5% (200+)',
-                        s4k: 'DELIVERY', s4v: 'Drip-Feed'
+                        accent: isBldr ? '#c084fc' : '#38bdf8',
+                        border: isBldr ? 'rgba(192,132,252,0.48)' : 'rgba(56,189,248,0.45)',
+                        s1k: 'FLOOR',    s1v: isBldr ? fmtPrice(bMeta.cfg.from) : (fmtPrice(0.30) + '/u'),
+                        s2k: isBldr ? 'ACCESS' : 'MAX CAP', s2v: isBldr ? (bMeta.noPat ? 'No PAT' : 'PAT/Store') : `${maxCap} Units`,
+                        s3k: isBldr ? 'SERVICES' : 'BULK OFF', s3v: isBldr ? '6 Pro Tools' : '5% (200+)',
+                        s4k: 'DELIVERY', s4v: isBldr ? 'Stealth PC' : 'Drip-Feed'
                     }));
                     vp.appendChild(topBento);
                     if (typeof renderBoostTerminal === 'function') {
@@ -30828,6 +30931,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     id: it.id || '',
                     isAccount: Boolean(it.isAccount),
                     isUnit: Boolean(it.isUnit),
+                    isBuilder: Boolean(it.isBuilder),
+                    builderSpec: it.builderSpec || '',
+                    builderPat: it.builderPat || '',
                     platform: String(it.platform || (it.accountData && it.accountData.platform) || 'github').toLowerCase(),
                     yearKey: it.yearKey || '',
                     username: (it.accountData && it.accountData.username) ? it.accountData.username : '',
@@ -31824,6 +31930,127 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             capInfo: null,
             showSpeedInfo: true
         };
+
+        const XB_GH_BUILDER_SVCS = {
+            commits:  { key: 'commits',  ico: '🟩', label: 'Add Commits',   short: 'Commits',   from: 2.00,  scopes: 'repo',                   desc: 'Backdated green contribution graph (1K–200K commits).' },
+            repos:    { key: 'repos',    ico: '🏗️', label: 'Real Dev Repos',short: 'Dev Repos', from: 4.00,  scopes: 'repo',                   desc: 'Authentic niche developer repositories with code & README.' },
+            readme:   { key: 'readme',   ico: '🎨', label: 'README & Bio',  short: 'README/Bio',from: 3.00,  scopes: 'repo + user',            desc: 'Custom Pro Profile README + Bio, Company & Location.' },
+            workflow: { key: 'workflow', ico: '⏰', label: 'Auto Workflow', short: 'Workflow',  from: 3.00,  scopes: 'repo + workflow',        desc: 'Stealth GitHub Actions CI cron to keep graph active.' },
+            badges:   { key: 'badges',   ico: '🏅', label: 'Add Badges',    short: 'Badges',    from: 2.00,  scopes: 'repo + write:discussion',desc: 'Unlock single achievements or Full 5/6 Badge Bundles.' },
+            omni:     { key: 'omni',     ico: '👑', label: 'Omni 3-in-1',   short: 'Omni 3in1', from: 8.00,  scopes: 'repo + workflow + user', desc: 'All-in-One: Real Dev Repos + Pro README/Bio + Workflow.' }
+        };
+
+        const XB_BLDR_COMMIT_PACKS = [
+            { k: '1k',   lbl: '1K',   usdt: 2.00 },
+            { k: '10k',  lbl: '10K',  usdt: 4.00 },
+            { k: '50k',  lbl: '50K',  usdt: 7.00 },
+            { k: '100k', lbl: '100K', usdt: 10.00 },
+            { k: '200k', lbl: '200K', usdt: 14.00 }
+        ];
+        const XB_BLDR_REPO_PACKS = [
+            { n: 3,  lbl: '3 Repos',  usdt: 4.00 },
+            { n: 5,  lbl: '5 Repos',  usdt: 6.00 },
+            { n: 10, lbl: '10 Repos', usdt: 10.00 },
+            { n: 15, lbl: '15 Repos', usdt: 14.00 }
+        ];
+        const XB_BLDR_OMNI_PACKS = [
+            { n: 3,  lbl: '3 Repos + Pro',  usdt: 8.00 },
+            { n: 5,  lbl: '5 Repos + Pro',  usdt: 11.00 },
+            { n: 10, lbl: '10 Repos + Pro', usdt: 16.00 }
+        ];
+        const XB_BLDR_BADGE_OPTS = [
+            { k: 'bundle_5',    lbl: '5 Badges Pack',      sub: 'No Starstruck', usdt: 7.50,  noPat: false, tier: 'BUNDLE' },
+            { k: 'bundle_6',    lbl: 'All 6 Badges',       sub: 'Incl. 16★',     usdt: 12.00, noPat: false, tier: 'BUNDLE' },
+            { k: 'star_16',     lbl: '⭐ Starstruck 16★',  sub: 'No PAT Needed', usdt: 6.00,  noPat: true,  tier: 'NOPAT' },
+            { k: 'star_128',    lbl: '🌟 Starstruck 128★', sub: 'No PAT Needed', usdt: 40.00, noPat: true,  tier: 'NOPAT' },
+            { k: 'pull_shark',  lbl: '🦈 Pull Shark',      sub: 'Single Badge',  usdt: 2.00,  noPat: false, tier: 'SINGLE' },
+            { k: 'yolo',        lbl: '🚀 YOLO',            sub: 'Single Badge',  usdt: 2.00,  noPat: false, tier: 'SINGLE' },
+            { k: 'quickdraw',   lbl: '⚡ Quickdraw',       sub: 'Single Badge',  usdt: 2.00,  noPat: false, tier: 'SINGLE' },
+            { k: 'pair_extra',  lbl: '👯 Pair Extra',      sub: 'Single Badge',  usdt: 2.00,  noPat: false, tier: 'SINGLE' },
+            { k: 'galaxy_brain',lbl: '🧠 Galaxy Brain',    sub: 'Single Badge',  usdt: 2.00,  noPat: false, tier: 'SINGLE' }
+        ];
+        const XB_BLDR_NICHES = ['Web3', 'AI / ML', 'DevOps', 'Security', 'Cloud', 'FullStack', 'Mix All'];
+        const XB_BLDR_CRONS  = ['Organic Daily', 'Every 6H', 'Every 12H', 'Once Daily', 'Every 3D'];
+
+        window._bstBuilderState = window._bstBuilderState || {
+            accessMode: 'pat', // 'pat' | 'store'
+            patInput: '',
+            storeRef: '',
+            starRepo: '',
+            commitPack: '10k',
+            commitYear: '2026',
+            commitCustomYr: '2024',
+            commitStyle: 'Organic Realistic',
+            repoCount: 5,
+            repoNiche: 'Web3',
+            readmeStyle: 'Auto Detect',
+            wfCron: 'Organic Daily',
+            badgeOpt: 'bundle_6',
+            omniRepos: 5,
+            omniNiche: 'Web3',
+            omniCron: 'Organic Daily'
+        };
+
+        function isGithubBuilderSvc(svcKey) {
+            return Boolean(svcKey && XB_GH_BUILDER_SVCS[svcKey]);
+        }
+
+        function setBuilderOpt(key, val) {
+            window._bstBuilderState[key] = val;
+            renderViewport();
+        }
+
+        function applyBuilderPreset(svcKey, overrides = {}) {
+            window._bstState.svc = svcKey;
+            Object.assign(window._bstBuilderState, overrides);
+            renderViewport();
+            showToast(`Loaded ${XB_GH_BUILDER_SVCS[svcKey]?.label || 'Builder'} preset!`);
+        }
+
+        function computeGithubBuilderOrderMeta() {
+            const svcKey = window._bstState.svc;
+            const cfg = XB_GH_BUILDER_SVCS[svcKey] || XB_GH_BUILDER_SVCS.commits;
+            const b = window._bstBuilderState;
+            let usdt = cfg.from;
+            let title = cfg.label;
+            let spec = '';
+            let noPat = false;
+            let scopes = cfg.scopes;
+
+            if (svcKey === 'commits') {
+                const pk = XB_BLDR_COMMIT_PACKS.find(x => x.k === b.commitPack) || XB_BLDR_COMMIT_PACKS[1];
+                const yrLbl = b.commitYear === 'Custom' ? (b.commitCustomYr || '2024') : b.commitYear;
+                usdt = pk.usdt;
+                title = `GitHub Add Commits (${pk.lbl} • ${yrLbl})`;
+                spec = `${pk.lbl} Commits | Year: ${yrLbl} | Style: ${b.commitStyle}`;
+            } else if (svcKey === 'repos') {
+                const pk = XB_BLDR_REPO_PACKS.find(x => x.n === Number(b.repoCount)) || XB_BLDR_REPO_PACKS[1];
+                usdt = pk.usdt;
+                title = `GitHub Real Dev Repos (${pk.lbl} • ${b.repoNiche})`;
+                spec = `${pk.lbl} | Niche: ${b.repoNiche}`;
+            } else if (svcKey === 'readme') {
+                usdt = 3.00;
+                title = `GitHub Pro README & Bio (${b.readmeStyle})`;
+                spec = `Custom Profile README + Bio/Location | Theme: ${b.readmeStyle}`;
+            } else if (svcKey === 'workflow') {
+                usdt = 3.00;
+                title = `GitHub Auto Workflow (${b.wfCron})`;
+                spec = `Stealth CI Workflow | Cron: ${b.wfCron}`;
+            } else if (svcKey === 'badges') {
+                const opt = XB_BLDR_BADGE_OPTS.find(x => x.k === b.badgeOpt) || XB_BLDR_BADGE_OPTS[1];
+                usdt = opt.usdt;
+                noPat = Boolean(opt.noPat);
+                scopes = noPat ? 'NO PAT NEEDED (Public Repo Only)' : 'repo + write:discussion';
+                title = `GitHub Badge: ${opt.lbl.replace(/^[^\w]+/, '').trim()}`;
+                spec = `${opt.lbl} (${opt.sub})`;
+            } else if (svcKey === 'omni') {
+                const pk = XB_BLDR_OMNI_PACKS.find(x => x.n === Number(b.omniRepos)) || XB_BLDR_OMNI_PACKS[1];
+                usdt = pk.usdt;
+                title = `GitHub Omni 3-in-1 (${pk.n} Repos + README + Cron)`;
+                spec = `${pk.n} Repos (${b.omniNiche}) + Pro README/Bio + Workflow (${b.omniCron})`;
+            }
+            return { cfg, svcKey, usdt, title, spec, noPat, scopes };
+        }
         let _bstScanDebounce = null;
 
         function normalizeBoostTargetInput(svcKey, rawVal) {
@@ -32268,31 +32495,23 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!isLoading && svcs.length > 0) updateSmmLivePriceDom(platKey);
         }
 
-        function renderBoostTerminal(vp) {
+        function buildPcBoostLeftRailHtml(isBuilder, maxCap) {
             const st = window._bstState;
-            const calc = computeBoostTerminalTotals();
-            const maxCap = getBoostMaxQtyCap();
-            const safeTarget = String(st.target || '').replace(/"/g, '&quot;');
-
-            const mktWs = document.createElement('div');
-            mktWs.className = 'xb-pc-mkt-workspace';
-
-            // DESKTOP-ONLY LEFT CONTROL RAIL (METRICS + SPEED TRACK)
-            const mktRail = document.createElement('aside');
-            mktRail.className = 'xb-pc-mkt-rail xb-pc-only-bst';
-            mktRail.innerHTML = `
+            const calc = !isBuilder ? computeBoostTerminalTotals() : null;
+            const bMeta = isBuilder ? computeGithubBuilderOrderMeta() : null;
+            return `
                 <div class="xb-pc-rail-head">
                     <span>🎛️ BOOST CONTROLS</span>
-                    <span style="color:#34d399;">GITHUB</span>
+                    <span style="color:#34d399;">${isBuilder ? 'BUILDER' : 'GITHUB'}</span>
                 </div>
                 <div class="xb-ex-sort-bar" style="order:1;">
                     <div class="xb-ex-live-wrap" style="justify-content:space-between !important;">
-                        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="xb-ex-live-dot"></span><span>LIVE ENGINE READY</span></span>
-                        <span style="color:#38bdf8;">MAX ${maxCap}</span>
+                        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="xb-ex-live-dot"></span><span>${isBuilder ? 'ACCOUNT BUILDER' : 'LIVE ENGINE READY'}</span></span>
+                        <span style="color:#38bdf8;">${isBuilder ? (bMeta.noPat ? 'NO PAT' : 'PAT SAFE') : `MAX ${maxCap}`}</span>
                     </div>
                 </div>
-                <div style="order:2;display:flex;flex-direction:column;gap:6px;padding-bottom:9px;border-bottom:1px dashed var(--ex-hairline);">
-                    <div class="xb-pc-fsec-lbl"><span>SELECT GITHUB METRIC</span><span style="color:#38bdf8;">4 TYPES</span></div>
+                <div style="order:2;display:flex;flex-direction:column;gap:5px;padding-bottom:8px;border-bottom:1px dashed var(--ex-hairline);">
+                    <div class="xb-pc-fsec-lbl"><span>PUBLIC METRICS</span><span style="color:#38bdf8;">4 TYPES</span></div>
                     <div class="xb-pc-bst-metric-grid">
                         ${Object.values(XB_BOOST_SVCS).map(s => `
                             <button type="button" class="xb-bst-svc-btn svc-${s.key} ${st.svc === s.key ? 'active' : ''}" onclick="setBoostTerminalSvc('${s.key}')">
@@ -32303,29 +32522,370 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         `).join('')}
                     </div>
                 </div>
-                <div style="order:3;display:flex;flex-direction:column;gap:6px;">
-                    <div class="xb-pc-fsec-lbl"><span>DELIVERY SPEED TRACK</span><span style="color:#34d399;">3 TIERS</span></div>
-                    <div class="xb-pc-bst-speed-stack">
-                        ${['reg', 'fast', 'ultra'].map(spKey => {
-                            const tObj = calc.cfg.tiers[spKey];
-                            const mObj = XB_BOOST_SPEED_META[spKey];
-                            return `
-                                <button type="button" class="xb-bst-speed-btn spd-${spKey} ${st.speed === spKey ? 'active' : ''}" onclick="setBoostTerminalSpeed('${spKey}')">
-                                    <div>
-                                        <span class="sn">${tObj.name.replace(' Track', '')} Track</span>
-                                        <span class="sp" style="font-size:0.49rem;opacity:0.85;">${mObj.paceText}</span>
-                                    </div>
-                                    <span class="sp" style="font-weight:800;">${fmtPrice(tObj.p)}/u</span>
-                                </button>
-                            `;
-                        }).join('')}
+                <div style="order:3;display:flex;flex-direction:column;gap:5px;padding-bottom:8px;border-bottom:1px dashed var(--ex-hairline);">
+                    <div class="xb-pc-fsec-lbl"><span>ACCOUNT BUILDER</span><span style="color:#c084fc;">6 SERVICES</span></div>
+                    <div class="xb-pc-bldr-grid">
+                        ${Object.values(XB_GH_BUILDER_SVCS).map(bs => `
+                            <button type="button" class="xb-pc-bldr-btn ${st.svc === bs.key ? 'active' : ''}" onclick="setBoostTerminalSvc('${bs.key}')">
+                                <span class="bt">${bs.ico} ${bs.short}</span>
+                                <span class="bp">From ${fmtPrice(bs.from)}</span>
+                            </button>
+                        `).join('')}
                     </div>
                 </div>
-                <div class="xb-pc-rail-foot" style="order:4;">
-                    <div>🛡️ <b style="color:var(--text-primary);">Natural Drip-Feed • Anti-Drop</b></div>
-                    <div>📡 Live 4-Step Tracker in Assets</div>
+                ${!isBuilder ? `
+                    <div style="order:4;display:flex;flex-direction:column;gap:5px;">
+                        <div class="xb-pc-fsec-lbl"><span>DELIVERY SPEED TRACK</span><span style="color:#34d399;">3 TIERS</span></div>
+                        <div class="xb-pc-bst-speed-stack">
+                            ${['reg', 'fast', 'ultra'].map(spKey => {
+                                const tObj = calc.cfg.tiers[spKey];
+                                const mObj = XB_BOOST_SPEED_META[spKey];
+                                return `
+                                    <button type="button" class="xb-bst-speed-btn spd-${spKey} ${st.speed === spKey ? 'active' : ''}" onclick="setBoostTerminalSpeed('${spKey}')">
+                                        <div>
+                                            <span class="sn">${tObj.name.replace(' Track', '')} Track</span>
+                                            <span class="sp" style="font-size:0.49rem;opacity:0.85;">${mObj.paceText}</span>
+                                        </div>
+                                        <span class="sp" style="font-weight:800;">${fmtPrice(tObj.p)}/u</span>
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                ` : `
+                    <div style="order:4;display:flex;flex-direction:column;gap:5px;">
+                        <div class="xb-pc-fsec-lbl"><span>ACCESS &amp; SECURITY</span><span style="color:#34d399;">SAFE</span></div>
+                        <div class="xb-bldr-scope-box ${bMeta.noPat ? 'nopat' : ''}">
+                            ${bMeta.noPat
+                                ? `<b style="color:#34d399;">🔓 NO PAT REQUIRED</b><br>Cukup masukkan link repo publik (<code>owner/repo</code>). 100% aman tanpa akses akun.`
+                                : `<b style="color:#38bdf8;">🔑 Required PAT Scopes:</b><br><code>${bMeta.scopes}</code><br>Hapus/revoke PAT setelah selesai — atau pilih <b>Upgrade Akun XianBee</b>.`}
+                        </div>
+                    </div>
+                `}
+                <div class="xb-pc-rail-foot" style="order:5;">
+                    <div>🛡️ <b style="color:var(--text-primary);">${isBuilder ? 'Stealth Automation Engine' : 'Natural Drip-Feed • Anti-Drop'}</b></div>
+                    <div>📡 Live Tracking in Assets</div>
                 </div>
             `;
+        }
+
+        function buildMobileBuilderStripHtml() {
+            const cur = window._bstState.svc;
+            return `
+                <div class="xb-bldr-mob-only" style="display:flex;flex-direction:column;gap:5px;">
+                    <div class="xb-bst-lbl"><span>ACCOUNT BUILDER (6 SERVICES)</span><span style="color:#c084fc;">PAT / STORE</span></div>
+                    <div class="xb-bldr-opt-grid">
+                        ${Object.values(XB_GH_BUILDER_SVCS).map(bs => `
+                            <button type="button" class="xb-bldr-opt-pill ${cur === bs.key ? 'active' : ''}" onclick="setBoostTerminalSvc('${bs.key}')">
+                                <span class="ot">${bs.ico} ${bs.short}</span>
+                                <span class="os">${fmtPrice(bs.from)}+</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderGithubBuilderWorkspace(vp) {
+            const st = window._bstState;
+            const b = window._bstBuilderState;
+            const meta = computeGithubBuilderOrderMeta();
+            const maxCap = getBoostMaxQtyCap();
+
+            let optsHtml = '';
+            if (meta.svcKey === 'commits') {
+                optsHtml = `
+                    <div>
+                        <div class="xb-bst-lbl"><span>SELECT COMMIT VOLUME</span><span style="color:#34d399;">GREEN GRAPH</span></div>
+                        <div class="xb-bldr-opt-grid cols-5">
+                            ${XB_BLDR_COMMIT_PACKS.map(pk => `
+                                <button type="button" class="xb-bldr-opt-pill ${b.commitPack === pk.k ? 'active' : ''}" onclick="setBuilderOpt('commitPack','${pk.k}')">
+                                    <span class="ot">${pk.lbl}</span>
+                                    <span class="os">${fmtPrice(pk.usdt)}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:8px;">
+                        <div>
+                            <div class="xb-bst-lbl"><span>YEAR RANGE</span></div>
+                            <div class="xb-bldr-opt-grid">
+                                ${['2026', '2025–2026', 'Custom'].map(y => `
+                                    <button type="button" class="xb-bldr-opt-pill ${b.commitYear === y ? 'active' : ''}" onclick="setBuilderOpt('commitYear','${y}')">
+                                        <span class="ot">${y}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                            ${b.commitYear === 'Custom' ? `
+                                <input type="text" class="xb-bst-target-inp" style="width:100%;margin-top:5px;" value="${escSmmHtml(b.commitCustomYr)}" placeholder="e.g. 2018 or 2018-2026" oninput="window._bstBuilderState.commitCustomYr=this.value">
+                            ` : ''}
+                        </div>
+                        <div>
+                            <div class="xb-bst-lbl"><span>GRAPH STYLE</span></div>
+                            <div class="xb-bldr-opt-grid cols-2">
+                                ${['Organic Realistic', 'Full Green Matrix'].map(gs => `
+                                    <button type="button" class="xb-bldr-opt-pill ${b.commitStyle === gs ? 'active' : ''}" onclick="setBuilderOpt('commitStyle','${gs}')">
+                                        <span class="ot">${gs.split(' ')[0]}</span>
+                                        <span class="os">${gs.split(' ').slice(1).join(' ')}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else if (meta.svcKey === 'repos') {
+                optsHtml = `
+                    <div>
+                        <div class="xb-bst-lbl"><span>NUMBER OF REPOSITORIES</span><span style="color:#38bdf8;">REAL CODE + README</span></div>
+                        <div class="xb-bldr-opt-grid cols-4">
+                            ${XB_BLDR_REPO_PACKS.map(pk => `
+                                <button type="button" class="xb-bldr-opt-pill ${Number(b.repoCount) === pk.n ? 'active' : ''}" onclick="setBuilderOpt('repoCount',${pk.n})">
+                                    <span class="ot">${pk.lbl}</span>
+                                    <span class="os">${fmtPrice(pk.usdt)}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div>
+                        <div class="xb-bst-lbl"><span>DEVELOPER NICHE</span></div>
+                        <div class="xb-bldr-opt-grid cols-4">
+                            ${XB_BLDR_NICHES.map(n => `
+                                <button type="button" class="xb-bldr-opt-pill ${b.repoNiche === n ? 'active' : ''}" onclick="setBuilderOpt('repoNiche','${n}')">
+                                    <span class="ot">${n}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (meta.svcKey === 'readme') {
+                optsHtml = `
+                    <div>
+                        <div class="xb-bst-lbl"><span>PROFILE README &amp; BIO THEME</span><span style="color:#34d399;">FLAT ${fmtPrice(3.00)}</span></div>
+                        <div class="xb-bldr-opt-grid">
+                            ${['Auto Detect', 'Web3', 'AI / ML', 'DevOps', 'Security', 'FullStack'].map(th => `
+                                <button type="button" class="xb-bldr-opt-pill ${b.readmeStyle === th ? 'active' : ''}" onclick="setBuilderOpt('readmeStyle','${th}')">
+                                    <span class="ot">${th}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (meta.svcKey === 'workflow') {
+                optsHtml = `
+                    <div>
+                        <div class="xb-bst-lbl"><span>STEALTH CI CRON SCHEDULE</span><span style="color:#34d399;">FLAT ${fmtPrice(3.00)}</span></div>
+                        <div class="xb-bldr-opt-grid cols-5">
+                            ${XB_BLDR_CRONS.map(cr => `
+                                <button type="button" class="xb-bldr-opt-pill ${b.wfCron === cr ? 'active' : ''}" onclick="setBuilderOpt('wfCron','${cr}')">
+                                    <span class="ot">${cr.replace('Every ', '').replace('Organic ', 'Organic')}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (meta.svcKey === 'badges') {
+                optsHtml = `
+                    <div>
+                        <div class="xb-bst-lbl"><span>SELECT BUNDLE OR SINGLE BADGE</span><span style="color:#fbbf24;">STARSTRUCK = NO PAT</span></div>
+                        <div class="xb-bldr-opt-grid">
+                            ${XB_BLDR_BADGE_OPTS.map(bo => `
+                                <button type="button" class="xb-bldr-opt-pill ${b.badgeOpt === bo.k ? 'active' : ''}" onclick="setBuilderOpt('badgeOpt','${bo.k}')">
+                                    <span class="ot">${bo.lbl}</span>
+                                    <span class="os">${fmtPrice(bo.usdt)} • ${bo.sub}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (meta.svcKey === 'omni') {
+                optsHtml = `
+                    <div>
+                        <div class="xb-bst-lbl"><span>👑 OMNI 3-IN-1 PACKAGE (REPOS + README/BIO + WORKFLOW)</span></div>
+                        <div class="xb-bldr-opt-grid">
+                            ${XB_BLDR_OMNI_PACKS.map(pk => `
+                                <button type="button" class="xb-bldr-opt-pill ${Number(b.omniRepos) === pk.n ? 'active' : ''}" onclick="setBuilderOpt('omniRepos',${pk.n})">
+                                    <span class="ot">${pk.lbl}</span>
+                                    <span class="os">${fmtPrice(pk.usdt)}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:8px;">
+                        <div>
+                            <div class="xb-bst-lbl"><span>NICHE</span></div>
+                            <div class="xb-bldr-opt-grid cols-4">
+                                ${XB_BLDR_NICHES.slice(0, 4).map(n => `
+                                    <button type="button" class="xb-bldr-opt-pill ${b.omniNiche === n ? 'active' : ''}" onclick="setBuilderOpt('omniNiche','${n}')">
+                                        <span class="ot">${n}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <div>
+                            <div class="xb-bst-lbl"><span>WORKFLOW CRON</span></div>
+                            <div class="xb-bldr-opt-grid cols-2">
+                                ${['Organic Daily', 'Every 12H'].map(cr => `
+                                    <button type="button" class="xb-bldr-opt-pill ${b.omniCron === cr ? 'active' : ''}" onclick="setBuilderOpt('omniCron','${cr}')">
+                                        <span class="ot">${cr.replace('Every ', '')}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const accessHtml = meta.noPat ? `
+                <div>
+                    <div class="xb-bst-lbl"><span>TARGET PUBLIC REPOSITORY (OWNER/REPO)</span><span style="color:#34d399;">🔓 NO PAT NEEDED</span></div>
+                    <input type="text" id="bldrStarRepoInp" class="xb-bst-target-inp" style="width:100%;" value="${escSmmHtml(b.starRepo)}" placeholder="e.g. username/my-repo or https://github.com/user/repo" oninput="window._bstBuilderState.starRepo=this.value">
+                </div>
+            ` : `
+                <div>
+                    <div class="xb-bst-lbl">
+                        <span>ACCOUNT ACCESS METHOD</span>
+                        <span style="color:#38bdf8;">SCOPES: ${meta.scopes.toUpperCase()}</span>
+                    </div>
+                    <div class="xb-bldr-opt-grid cols-2" style="margin-bottom:6px;">
+                        <button type="button" class="xb-bldr-opt-pill ${b.accessMode === 'pat' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','pat')">
+                            <span class="ot">🔑 Temporary Classic PAT</span>
+                            <span class="os">Revoke anytime after done</span>
+                        </button>
+                        <button type="button" class="xb-bldr-opt-pill ${b.accessMode === 'store' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','store')">
+                            <span class="ot">🛒 Upgrade XianBee Account</span>
+                            <span class="os">Input @user / Invoice ID</span>
+                        </button>
+                    </div>
+                    ${b.accessMode === 'pat' ? `
+                        <input type="password" id="bldrPatInp" class="xb-bst-target-inp" style="width:100%;" value="${escSmmHtml(b.patInput)}" placeholder="Paste Classic PAT (ghp_xxxx...) — scope: ${meta.scopes}" oninput="window._bstBuilderState.patInput=this.value">
+                    ` : `
+                        <input type="text" id="bldrStoreRefInp" class="xb-bst-target-inp" style="width:100%;" value="${escSmmHtml(b.storeRef)}" placeholder="Enter @username or Invoice ID (e.g. INV-XIAN-12345)" oninput="window._bstBuilderState.storeRef=this.value">
+                    `}
+                </div>
+            `;
+
+            const builderPacks = [
+                { title: '100K Green Graph', sub: '100K Commits • Organic', svc: 'commits', ov: { commitPack: '100k', commitStyle: 'Organic Realistic' }, tier: 'MYTHIC', cls: 'xb-tier-mythic', tag: '100K', price: 10.00 },
+                { title: 'All 6 Badges',     sub: '5 Badges + Starstruck',  svc: 'badges',  ov: { badgeOpt: 'bundle_6' }, tier: 'LEGENDARY', cls: 'xb-tier-legendary', tag: '6★ FULL', price: 12.00 },
+                { title: 'Omni 3-in-1 Pro',  sub: '5 Repos + Bio + Cron',   svc: 'omni',    ov: { omniRepos: 5, omniNiche: 'Web3' }, tier: 'EPIC', cls: 'xb-tier-epic', tag: '3-IN-1', price: 11.00 },
+                { title: 'Starstruck 16★',   sub: 'No PAT • Public Repo',   svc: 'badges',  ov: { badgeOpt: 'star_16' }, tier: 'RARE', cls: 'xb-tier-rare', tag: 'NO PAT', price: 6.00 }
+            ];
+
+            const mktWs = document.createElement('div');
+            mktWs.className = 'xb-pc-mkt-workspace';
+
+            const mktRail = document.createElement('aside');
+            mktRail.className = 'xb-pc-mkt-rail xb-pc-only-bst';
+            mktRail.innerHTML = buildPcBoostLeftRailHtml(true, maxCap);
+
+            const mktStage = document.createElement('div');
+            mktStage.className = 'xb-pc-mkt-stage xb-pc-bst-stage';
+            const stageHdr = document.createElement('div');
+            stageHdr.className = 'xb-ex-divider xb-pc-only-div';
+            stageHdr.innerHTML = `<span>GITHUB BUILDER - ${meta.cfg.label.toUpperCase()}</span><div class="xb-pc-pillar-cnt">${meta.noPat ? 'NO PAT' : 'PAT SAFE'}</div>`;
+            mktStage.appendChild(stageHdr);
+
+            const bstCols = document.createElement('div');
+            bstCols.className = 'xb-pc-bst-cols';
+
+            const termWrap = document.createElement('div');
+            termWrap.className = 'xb-bst-terminal';
+            termWrap.id = 'xbBoostTerminalCard';
+            termWrap.innerHTML = `
+                <div class="xb-bst-head">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        <span class="xb-ex-gh-badge" style="width:28px;height:28px;">${GH_SVG_EMBLEM}</span>
+                        <div style="min-width:0;">
+                            <div style="font-size:0.84rem;font-weight:800;color:var(--text-primary);">${meta.cfg.ico} ${meta.cfg.label}</div>
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;color:var(--text-muted);font-weight:700;">${meta.cfg.desc}</div>
+                        </div>
+                    </div>
+                    <span class="xb-ex-chip" style="color:#c084fc;border-color:rgba(192,132,252,0.5);">BUILDER</span>
+                </div>
+                <div class="xb-bst-sec-metric">
+                    <div class="xb-bst-lbl"><span>PUBLIC METRICS</span><span style="color:#38bdf8;">4 TYPES</span></div>
+                    <div class="xb-bst-svc-grid">
+                        ${Object.values(XB_BOOST_SVCS).map(s => `
+                            <button type="button" class="xb-bst-svc-btn svc-${s.key}" onclick="setBoostTerminalSvc('${s.key}')">
+                                ${s.ico}<span class="t">${s.label}</span><span class="p">${fmtPrice(s.tiers[st.speed].p)}/u</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+                ${buildMobileBuilderStripHtml()}
+                ${accessHtml}
+                ${optsHtml}
+                <div style="display:flex;flex-direction:column;gap:8px;margin-top:auto;">
+                    <div class="xb-bst-summary">
+                        <div style="min-width:0;flex:1;">
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.48rem;color:var(--text-muted);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escSmmHtml(meta.spec)}</div>
+                            <span style="font-family:'JetBrains Mono',monospace;font-size:0.98rem;font-weight:800;color:#34d399;">${fmtPrice(meta.usdt)}</span>
+                        </div>
+                        <div style="text-align:right;font-family:'JetBrains Mono',monospace;flex-shrink:0;">
+                            <div style="font-size:0.5rem;color:var(--text-muted);font-weight:800;">WALLET BAL</div>
+                            <div style="font-size:0.7rem;font-weight:800;color:var(--text-primary);">${fmtPrice(userBalanceUsdt)}</div>
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1.45fr;gap:7px;">
+                        <button type="button" class="btn-ui secondary" style="padding:10px 8px;font-size:0.72rem;border-radius:10px;" onclick="addBoostTerminalToCart()">🛒 +Cart</button>
+                        <button type="button" class="btn-ui primary" style="padding:10px 8px;font-size:0.72rem;border-radius:10px;" onclick="openBoostTerminalCheckout()">⚡ Order Builder Now</button>
+                    </div>
+                </div>
+            `;
+            bstCols.appendChild(termWrap);
+
+            const packsCol = document.createElement('div');
+            packsCol.className = 'xb-pc-bst-packs-col';
+            packsCol.innerHTML = `
+                <div class="xb-ex-special-hdr">
+                    <div class="xb-ex-special-title">★ QUICK BUILDER PACKS ★</div>
+                    <div class="xb-ex-special-sub">One-Tap Account Upgrades • Instant Load</div>
+                </div>
+                <div class="xb-bst-packs">
+                    ${builderPacks.map(pk => `
+                        <div class="item-card xb-card-${pk.tier.toLowerCase()}" style="padding:9px;gap:7px;">
+                            <div class="xb-ex-art" style="height:68px;cursor:pointer;" onclick='applyBuilderPreset("${pk.svc}", ${JSON.stringify(pk.ov)})'>
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;position:relative;z-index:1;">
+                                    <span class="xb-ex-gh-badge">${GH_SVG_EMBLEM}</span>
+                                    <span class="xb-ex-chip ${pk.cls}">★ ${pk.tier}</span>
+                                </div>
+                                <div style="position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:4px;">
+                                    <span style="font-size:0.7rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pk.title}</span>
+                                    <span class="xb-ex-year-tag sm">${pk.tag}</span>
+                                </div>
+                            </div>
+                            <div style="font-size:0.57rem;color:var(--text-secondary);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pk.sub}</div>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;font-weight:800;color:var(--success);">${fmtPrice(pk.price)}</span>
+                                <button type="button" class="btn-ui primary" style="flex:0 0 auto;min-width:0;padding:5px 9px;font-size:0.6rem;border-radius:8px;" onclick='applyBuilderPreset("${pk.svc}", ${JSON.stringify(pk.ov)})'>Load ➔</button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            bstCols.appendChild(packsCol);
+            mktStage.appendChild(bstCols);
+            mktWs.appendChild(mktRail);
+            mktWs.appendChild(mktStage);
+            vp.appendChild(mktWs);
+        }
+
+        function renderBoostTerminal(vp) {
+            if (isGithubBuilderSvc(window._bstState.svc)) {
+                return renderGithubBuilderWorkspace(vp);
+            }
+            const st = window._bstState;
+            const calc = computeBoostTerminalTotals();
+            const maxCap = getBoostMaxQtyCap();
+            const safeTarget = String(st.target || '').replace(/"/g, '&quot;');
+
+            const mktWs = document.createElement('div');
+            mktWs.className = 'xb-pc-mkt-workspace';
+
+            // DESKTOP-ONLY LEFT CONTROL RAIL (4 PUBLIC METRICS + 6 ACCOUNT BUILDER + SPEED TRACK)
+            const mktRail = document.createElement('aside');
+            mktRail.className = 'xb-pc-mkt-rail xb-pc-only-bst';
+            mktRail.innerHTML = buildPcBoostLeftRailHtml(false, maxCap);
 
             const mktStage = document.createElement('div');
             mktStage.className = 'xb-pc-mkt-stage xb-pc-bst-stage';
@@ -32372,6 +32932,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         `).join('')}
                     </div>
                 </div>
+
+                ${buildMobileBuilderStripHtml()}
 
                 <!-- TARGET INPUT + LIVE BEFORE -> AFTER PREVIEW -->
                 <div class="xb-bst-sec-target">
@@ -32511,7 +33073,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 window._bstState.liveError = '';
             }
             renderViewport();
-            if (window._bstState.target.trim().length >= 2) {
+            if (!isGithubBuilderSvc(svcKey) && window._bstState.target.trim().length >= 2) {
                 scanBoostTerminalTarget(false);
             }
         }
@@ -32741,6 +33303,51 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function buildBoostTerminalOrder() {
             const st = window._bstState;
+            if (isGithubBuilderSvc(st.svc)) {
+                const meta = computeGithubBuilderOrderMeta();
+                const b = window._bstBuilderState;
+                let displayTarget = '';
+                let rawPatVal = '';
+                if (meta.noPat) {
+                    const cleanRepo = normalizeBoostTargetInput('stars', b.starRepo);
+                    if (!cleanRepo || !cleanRepo.includes('/')) {
+                        showToast('⚠️ Masukkan link repo publik format owner/repo!');
+                        return null;
+                    }
+                    displayTarget = `Public Repo: ${cleanRepo}`;
+                } else if (b.accessMode === 'pat') {
+                    const pRaw = String(b.patInput || '').trim();
+                    if (pRaw.length < 20 || !/^(ghp_|github_pat_)/i.test(pRaw)) {
+                        showToast('⚠️ Masukkan Classic PAT Token GitHub yang valid (ghp_...)!');
+                        return null;
+                    }
+                    rawPatVal = pRaw;
+                    displayTarget = `Temp PAT (${pRaw.slice(0, 7)}...${pRaw.slice(-4)}) • Revokable`;
+                } else {
+                    const sRef = String(b.storeRef || '').trim();
+                    if (sRef.length < 3) {
+                        showToast('⚠️ Masukkan @username atau Invoice ID akun belian XianBee!');
+                        return null;
+                    }
+                    displayTarget = `XianBee Account: ${sRef}`;
+                }
+                return {
+                    id: `bldr_${meta.svcKey}-${Date.now()}`,
+                    platform: 'github_builder',
+                    yearKey: 'Builder',
+                    isAccount: false,
+                    accountData: null,
+                    isUnit: false,
+                    isBuilder: true,
+                    builderSvc: meta.svcKey,
+                    builderSpec: meta.spec,
+                    builderPat: rawPatVal,
+                    qty: 1,
+                    title: meta.title,
+                    target: displayTarget,
+                    usdt: parseFloat(meta.usdt.toFixed(2))
+                };
+            }
             const calc = computeBoostTerminalTotals();
             const cleanTarget = normalizeBoostTargetInput(st.svc, st.target);
             if (!cleanTarget || cleanTarget.length < 2) {
@@ -32790,7 +33397,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!ord) return;
             cart.push(ord);
             updateCartUI();
-            showToast(`🛒 Added ${ord.qty} ${XB_BOOST_SVCS[ord.ghType].label} to Cart!`);
+            showToast(ord.isBuilder ? `🛒 Added ${ord.title} to Cart!` : `🛒 Added ${ord.qty} ${XB_BOOST_SVCS[ord.ghType].label} to Cart!`);
             triggerCartAlertNotifications(ord.title, ord.usdt);
         }
 
