@@ -7546,7 +7546,9 @@
             /* Judul Kotak Pembatas: Kotak Tetap Ramping, Teks Besar, Rata Tengah + 1 Spasi per Huruf */
             .xb-pc-hscroll-track .xb-ex-special-hdr,
             .xb-pc-hscroll-track .xb-ex-divider,
-            .xb-pc-vip-stage > .xb-ex-divider {
+            .xb-pc-vip-stage > .xb-ex-divider,
+            .xb-pc-bst-stage > .xb-ex-divider,
+            .xb-pc-smm-stage > .xb-ex-divider {
                 position: relative !important;
                 margin: 0 !important;
                 width: 100% !important;
@@ -7564,12 +7566,18 @@
             .xb-pc-hscroll-track .xb-ex-divider::before,
             .xb-pc-hscroll-track .xb-ex-divider::after,
             .xb-pc-vip-stage > .xb-ex-divider::before,
-            .xb-pc-vip-stage > .xb-ex-divider::after {
+            .xb-pc-vip-stage > .xb-ex-divider::after,
+            .xb-pc-bst-stage > .xb-ex-divider::before,
+            .xb-pc-bst-stage > .xb-ex-divider::after,
+            .xb-pc-smm-stage > .xb-ex-divider::before,
+            .xb-pc-smm-stage > .xb-ex-divider::after {
                 display: none !important;
             }
             .xb-pc-hscroll-track .xb-ex-special-title,
             .xb-pc-hscroll-track .xb-ex-divider > span,
-            .xb-pc-vip-stage > .xb-ex-divider > span {
+            .xb-pc-vip-stage > .xb-ex-divider > span,
+            .xb-pc-bst-stage > .xb-ex-divider > span,
+            .xb-pc-smm-stage > .xb-ex-divider > span {
                 width: auto !important;
                 display: inline-block !important;
                 margin: 0 !important;
@@ -32260,6 +32268,239 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!isLoading && svcs.length > 0) updateSmmLivePriceDom(platKey);
         }
 
+        function renderBoostTerminal(vp) {
+            const st = window._bstState;
+            const calc = computeBoostTerminalTotals();
+            const maxCap = getBoostMaxQtyCap();
+            const safeTarget = String(st.target || '').replace(/"/g, '&quot;');
+
+            const mktWs = document.createElement('div');
+            mktWs.className = 'xb-pc-mkt-workspace';
+
+            // DESKTOP-ONLY LEFT CONTROL RAIL (METRICS + SPEED TRACK)
+            const mktRail = document.createElement('aside');
+            mktRail.className = 'xb-pc-mkt-rail xb-pc-only-bst';
+            mktRail.innerHTML = `
+                <div class="xb-pc-rail-head">
+                    <span>🎛️ BOOST CONTROLS</span>
+                    <span style="color:#34d399;">GITHUB</span>
+                </div>
+                <div class="xb-ex-sort-bar" style="order:1;">
+                    <div class="xb-ex-live-wrap" style="justify-content:space-between !important;">
+                        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="xb-ex-live-dot"></span><span>LIVE ENGINE READY</span></span>
+                        <span style="color:#38bdf8;">MAX ${maxCap}</span>
+                    </div>
+                </div>
+                <div style="order:2;display:flex;flex-direction:column;gap:6px;padding-bottom:9px;border-bottom:1px dashed var(--ex-hairline);">
+                    <div class="xb-pc-fsec-lbl"><span>SELECT GITHUB METRIC</span><span style="color:#38bdf8;">4 TYPES</span></div>
+                    <div class="xb-pc-bst-metric-grid">
+                        ${Object.values(XB_BOOST_SVCS).map(s => `
+                            <button type="button" class="xb-bst-svc-btn svc-${s.key} ${st.svc === s.key ? 'active' : ''}" onclick="setBoostTerminalSvc('${s.key}')">
+                                ${s.ico}
+                                <span class="t">${s.label}</span>
+                                <span class="p">${fmtPrice(s.tiers[st.speed].p)}/u</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+                <div style="order:3;display:flex;flex-direction:column;gap:6px;">
+                    <div class="xb-pc-fsec-lbl"><span>DELIVERY SPEED TRACK</span><span style="color:#34d399;">3 TIERS</span></div>
+                    <div class="xb-pc-bst-speed-stack">
+                        ${['reg', 'fast', 'ultra'].map(spKey => {
+                            const tObj = calc.cfg.tiers[spKey];
+                            const mObj = XB_BOOST_SPEED_META[spKey];
+                            return `
+                                <button type="button" class="xb-bst-speed-btn spd-${spKey} ${st.speed === spKey ? 'active' : ''}" onclick="setBoostTerminalSpeed('${spKey}')">
+                                    <div>
+                                        <span class="sn">${tObj.name.replace(' Track', '')} Track</span>
+                                        <span class="sp" style="font-size:0.49rem;opacity:0.85;">${mObj.paceText}</span>
+                                    </div>
+                                    <span class="sp" style="font-weight:800;">${fmtPrice(tObj.p)}/u</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+                <div class="xb-pc-rail-foot" style="order:4;">
+                    <div>🛡️ <b style="color:var(--text-primary);">Natural Drip-Feed • Anti-Drop</b></div>
+                    <div>📡 Live 4-Step Tracker in Assets</div>
+                </div>
+            `;
+
+            const mktStage = document.createElement('div');
+            mktStage.className = 'xb-pc-mkt-stage xb-pc-bst-stage';
+
+            const stageHdr = document.createElement('div');
+            stageHdr.className = 'xb-ex-divider xb-pc-only-div';
+            stageHdr.innerHTML = `<span>GITHUB BOOST - ${calc.cfg.label.toUpperCase()}</span><div class="xb-pc-pillar-cnt">MAX ${maxCap}</div>`;
+            mktStage.appendChild(stageHdr);
+
+            const bstCols = document.createElement('div');
+            bstCols.className = 'xb-pc-bst-cols';
+
+            const termWrap = document.createElement('div');
+            termWrap.className = 'xb-bst-terminal';
+            termWrap.id = 'xbBoostTerminalCard';
+            termWrap.innerHTML = `
+                <div class="xb-bst-head">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        <span class="xb-ex-gh-badge" style="width:28px;height:28px;">${GH_SVG_EMBLEM}</span>
+                        <div style="min-width:0;">
+                            <div style="display:flex;align-items:center;gap:4px;">
+                                <span style="font-size:0.84rem;font-weight:800;color:var(--text-primary);white-space:nowrap;">GitHub Boost Service</span>
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="#38bdf8" style="flex-shrink:0;"><path d="M12 2l2.4 2.4 3.4-.5.9 3.3 3 1.7-1.1 3.2 1.1 3.2-3 1.7-.9 3.3-3.4-.5L12 22l-2.4-2.4-3.4.5-.9-3.3-3-1.7 1.1-3.2-1.1-3.2 3-1.7.9-3.3 3.4.5L12 2zm-1.2 13.4l5.2-5.2-1.4-1.4-3.8 3.8-1.6-1.6-1.4 1.4 3 3z"/></svg>
+                            </div>
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;color:var(--text-muted);font-weight:700;">LIVE API TRACKER • AUTO 5% BULK OFF</div>
+                        </div>
+                    </div>
+                    <span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.5);">● LIVE</span>
+                </div>
+
+                <!-- METRIC SELECTOR (MOBILE ONLY ON PC VIA RAIL) -->
+                <div class="xb-bst-sec-metric">
+                    <div class="xb-bst-lbl">
+                        <span>SELECT GITHUB METRIC</span>
+                        <span style="color:#38bdf8;">${calc.cfg.isRepo ? 'REPOSITORY' : 'PROFILE'}</span>
+                    </div>
+                    <div class="xb-bst-svc-grid">
+                        ${Object.values(XB_BOOST_SVCS).map(s => `
+                            <button type="button" class="xb-bst-svc-btn svc-${s.key} ${st.svc === s.key ? 'active' : ''}" onclick="setBoostTerminalSvc('${s.key}')">
+                                ${s.ico}
+                                <span class="t">${s.label}</span>
+                                <span class="p">${fmtPrice(s.tiers[st.speed].p)}/u</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- TARGET INPUT + LIVE BEFORE -> AFTER PREVIEW -->
+                <div class="xb-bst-sec-target">
+                    <div class="xb-bst-lbl">
+                        <span>TARGET ${calc.cfg.isRepo ? 'REPOSITORY (OWNER/REPO)' : 'GITHUB USERNAME'}</span>
+                        <span style="color:#c084fc;">AUTO-VERIFY</span>
+                    </div>
+                    <div class="xb-bst-input-row">
+                        <input type="text" id="bstTargetInp" class="xb-bst-target-inp" value="${safeTarget}" placeholder="${calc.cfg.placeholder}" oninput="onBoostTargetInput(this.value)">
+                        <button type="button" class="xb-ex-icon-btn" style="height:35px;padding:0 10px;border-color:rgba(56,189,248,0.55);color:#38bdf8;" onclick="scanBoostTerminalTarget(true)">🔍 Scan</button>
+                    </div>
+                    <div id="bstProjectionBox" class="xb-bst-proj" style="margin-top:6px;"></div>
+                </div>
+
+                <!-- SPEED TRACK (INFO CARD ALWAYS VISIBLE ON PC) -->
+                <div class="xb-bst-sec-speed">
+                    <div class="xb-bst-lbl">
+                        <span>DELIVERY SPEED TRACK</span>
+                        <span style="color:#34d399;">TAP FOR INFO</span>
+                    </div>
+                    <div class="xb-bst-speed-grid">
+                        ${['reg', 'fast', 'ultra'].map(spKey => {
+                            const tObj = calc.cfg.tiers[spKey];
+                            return `
+                                <button type="button" class="xb-bst-speed-btn spd-${spKey} ${st.speed === spKey ? 'active' : ''}" onclick="setBoostTerminalSpeed('${spKey}')">
+                                    <span class="sn">${tObj.name.replace(' Track', '')}</span>
+                                    <span class="sp">${fmtPrice(tObj.p)} / unit</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                    <div id="bstSpeedInfoSlot">${buildBoostSpeedInfoHtml()}</div>
+                </div>
+
+                <!-- QUANTITY, MAX CAP & BULK DISCOUNT -->
+                <div class="xb-bst-sec-qty">
+                    <div class="xb-bst-lbl">
+                        <span>QUANTITY <b id="bstPoolCapBadge" style="color:#38bdf8;margin-left:4px;">MAX ${maxCap}</b></span>
+                        <span id="bstBulkBadge" style="color:${calc.hasBulkDisc ? '#34d399' : '#fbbf24'};">${calc.hasBulkDisc ? '✓ 5% BULK OFF APPLIED' : '200+ UNITS = 5% OFF'}</span>
+                    </div>
+                    <div class="xb-bst-qty-row">
+                        ${[10, 50, 100, 250].map(q => `
+                            <button type="button" class="xb-bst-qty-pill ${Number(st.qty) === q ? 'active' : ''}" onclick="setBoostTerminalQty(${q})">${q}</button>
+                        `).join('')}
+                        <input type="number" id="bstQtyManualInp" class="xb-bst-qty-inp" min="10" max="${maxCap}" value="${calc.qty}" oninput="setBoostTerminalQty(this.value, true)">
+                    </div>
+                </div>
+
+                <!-- LIVE TOTAL SUMMARY & DIRECT ACTIONS -->
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                    <div class="xb-bst-summary">
+                        <div style="min-width:0;">
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:var(--text-muted);font-weight:800;">ESTIMATED TOTAL</div>
+                            <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
+                                <span id="bstTotalPriceVal" style="font-family:'JetBrains Mono',monospace;font-size:0.96rem;font-weight:800;color:#34d399;">${fmtPrice(calc.finalUsdt)}</span>
+                                <s id="bstRawPriceVal" style="font-family:'JetBrains Mono',monospace;font-size:0.64rem;color:var(--text-muted);display:${calc.hasBulkDisc ? 'inline' : 'none'};">${fmtPrice(calc.rawUsdt)}</s>
+                            </div>
+                        </div>
+                        <div style="text-align:right;font-family:'JetBrains Mono',monospace;">
+                            <div style="font-size:0.5rem;color:var(--text-muted);font-weight:800;">WALLET BAL</div>
+                            <div style="font-size:0.7rem;font-weight:800;color:var(--text-primary);">${fmtPrice(userBalanceUsdt)}</div>
+                        </div>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1.45fr;gap:7px;">
+                        <button type="button" class="btn-ui secondary" style="padding:10px 8px;font-size:0.72rem;border-radius:10px;" onclick="addBoostTerminalToCart()">🛒 +Cart</button>
+                        <button type="button" class="btn-ui primary" style="padding:10px 8px;font-size:0.72rem;border-radius:10px;" onclick="openBoostTerminalCheckout()">⚡ Checkout Now</button>
+                    </div>
+                </div>
+            `;
+            bstCols.appendChild(termWrap);
+
+            // QUICK BOOST PACKS (DESKTOP: KOLOM KANAN 2x2 | MOBILE: DI BAWAH TERMINAL)
+            const packsCol = document.createElement('div');
+            packsCol.className = 'xb-pc-bst-packs-col';
+
+            const packHdr = document.createElement('div');
+            packHdr.className = 'xb-ex-special-hdr';
+            packHdr.innerHTML = `
+                <div class="xb-ex-special-title">★ QUICK BOOST PACKS ★</div>
+                <div class="xb-ex-special-sub">One-Tap Presets • Auto-Load to Order Terminal</div>
+            `;
+            packsCol.appendChild(packHdr);
+
+            const presets = [
+                { title: 'Dev Authority', sub: '100 Followers • Fast Track', svc: 'followers', speed: 'fast', qty: 100, tier: 'MYTHIC', cls: 'xb-tier-mythic', tag: '100 FLW' },
+                { title: 'Repo Trending', sub: '200 Stars • 5% Bulk Off', svc: 'stars', speed: 'reg', qty: 200, tier: 'LEGENDARY', cls: 'xb-tier-legendary', tag: '200 ★' },
+                { title: 'Fork Velocity', sub: '100 Forks • Fast Track', svc: 'forks', speed: 'fast', qty: 100, tier: 'EPIC', cls: 'xb-tier-epic', tag: '100 FRK' },
+                { title: 'Watcher Surge', sub: '200 Watchers • Ultra Track', svc: 'watch', speed: 'ultra', qty: 200, tier: 'RARE', cls: 'xb-tier-rare', tag: '200 WCH' }
+            ];
+
+            const packsGrid = document.createElement('div');
+            packsGrid.className = 'xb-bst-packs';
+            packsGrid.innerHTML = presets.map(pk => {
+                const sCfg = XB_BOOST_SVCS[pk.svc];
+                const rawP = pk.qty * sCfg.tiers[pk.speed].p;
+                const finalP = pk.qty >= 200 ? rawP * 0.95 : rawP;
+                return `
+                    <div class="item-card xb-card-${pk.tier.toLowerCase()}" style="padding:9px;gap:7px;">
+                        <div class="xb-ex-art" style="height:68px;cursor:pointer;" onclick="applyBoostPreset('${pk.svc}','${pk.speed}',${pk.qty})">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;position:relative;z-index:1;">
+                                <span class="xb-ex-gh-badge">${GH_SVG_EMBLEM}</span>
+                                <span class="xb-ex-chip ${pk.cls}">★ ${pk.tier}</span>
+                            </div>
+                            <div style="position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:4px;">
+                                <span style="font-size:0.7rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pk.title}</span>
+                                <span class="xb-ex-year-tag sm">${pk.tag}</span>
+                            </div>
+                        </div>
+                        <div style="font-size:0.57rem;color:var(--text-secondary);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pk.sub}</div>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                            <span style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;font-weight:800;color:var(--success);">${fmtPrice(finalP)}</span>
+                            <button type="button" class="btn-ui primary" style="flex:0 0 auto;min-width:0;padding:5px 9px;font-size:0.6rem;border-radius:8px;" onclick="applyBoostPreset('${pk.svc}','${pk.speed}',${pk.qty})">Load ➔</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            packsCol.appendChild(packsGrid);
+            bstCols.appendChild(packsCol);
+
+            mktStage.appendChild(bstCols);
+            mktWs.appendChild(mktRail);
+            mktWs.appendChild(mktStage);
+            vp.appendChild(mktWs);
+
+            // Render projection if already scanned
+            updateBoostProjectionBox();
+        }
+
         function setBoostTerminalSvc(svcKey) {
             const prevIsRepo = XB_BOOST_SVCS[window._bstState.svc]?.isRepo;
             const nextIsRepo = XB_BOOST_SVCS[svcKey]?.isRepo;
@@ -32926,153 +33167,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             updateSmmLivePriceDom(platKey);
         }
 
-        function renderSmmBoostTerminal(vp, platKey) {
-            const p = XB_SMM_PLATFORMS[platKey] || XB_SMM_PLATFORMS.instagram;
-            const st = window._smmState;
-            const rawSvcs = st.cacheByPlat[platKey] || [];
-            const svcs = getSmmBrandFilteredList(platKey);
-            const isLoading = st.loadingPlat === platKey;
-
-            if (!isLoading && rawSvcs.length === 0 && !st.loadErr) {
-                loadSmmServicesForPlatform(platKey, false);
-            }
-
-            if (svcs.length > 0 && (!st.selectedSvcByPlat[platKey] || !svcs.some(x => x.id === st.selectedSvcByPlat[platKey].id))) {
-                st.selectedSvcByPlat[platKey] = svcs[0];
-                st.qty = svcs[0].min;
-            }
-
-            const calc = computeSmmSelectedTotals(platKey);
-            const svc = calc.svc;
-
-            const term = document.createElement('div');
-            term.className = 'xb-bst-terminal';
-            term.style.borderColor = p.glow;
-
-            let bodyHtml = '';
-            if (isLoading) {
-                bodyHtml = `
-                    <div style="text-align:center;padding:26px 12px;font-family:'JetBrains Mono',monospace;">
-                        <div style="font-size:1.4rem;margin-bottom:6px;">${p.ico}</div>
-                        <div style="font-size:0.74rem;font-weight:800;color:${p.accent};">Syncing Live ${p.name} Services...</div>
-                        <div style="font-size:0.56rem;color:var(--text-muted);margin-top:4px;">Fetching real-time rates &amp; availability from server</div>
-                    </div>
-                `;
-            } else if (st.loadErr || svcs.length === 0) {
-                bodyHtml = `
-                    <div style="text-align:center;padding:22px 12px;">
-                        <div style="font-size:0.74rem;font-weight:800;color:#f87171;margin-bottom:8px;">${escSmmHtml(st.loadErr || 'No active services found for ' + p.name)}</div>
-                        <button type="button" class="btn-ui primary" style="padding:9px 16px;font-size:0.7rem;" onclick="loadSmmServicesForPlatform('${platKey}', true)">↻ Reload Services</button>
-                    </div>
-                `;
-            } else {
-                const subCats = [
-                    { k: 'ALL', lbl: 'All' },
-                    { k: 'FOLLOWERS', lbl: 'Follow' },
-                    { k: 'LIKES', lbl: 'Likes' },
-                    { k: 'VIEWS', lbl: 'Views' },
-                    { k: 'ENGAGE', lbl: 'Engage' }
-                ];
-
-                bodyHtml = `
-                    <!-- QUICK SUB-TYPE FILTER -->
-                    <div class="xb-smm-sub-chips">
-                        ${subCats.map(sc => `
-                            <button type="button" class="xb-ex-filter-chip ${st.subFilter === sc.k ? 'active' : ''}" style="padding:6px 2px;font-size:0.56rem;"
-                                onclick="window._smmState.subFilter='${sc.k}'; openSmmServicePickerModal('${platKey}');">
-                                ${sc.lbl}
-                            </button>
-                        `).join('')}
-                    </div>
-
-                    <!-- SELECTED SERVICE PICKER TRIGGER -->
-                    <div>
-                        <div class="xb-bst-lbl">
-                            <span>SELECTED SERVICE (${svcs.length} LIVE)</span>
-                            <span style="color:${p.accent};">TAP TO BROWSE</span>
-                        </div>
-                        <button type="button" class="xb-smm-svc-picker-btn" onclick="openSmmServicePickerModal('${platKey}')">
-                            <div style="min-width:0;flex:1;">
-                                <div style="display:flex;align-items:center;gap:5px;margin-bottom:2px;">
-                                    <span class="xb-ex-chip" style="color:${p.accent};border-color:${p.glow};font-size:0.48rem;">ID #${escSmmHtml(svc.id)}</span>
-                                    ${svc.refill ? `<span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.45);font-size:0.48rem;">🛡️ REFILL</span>` : ''}
-                                </div>
-                                <div style="font-size:0.72rem;font-weight:800;color:var(--text-primary);line-height:1.3;word-break:break-word;">${escSmmHtml(svc.name)}</div>
-                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.53rem;color:var(--text-muted);margin-top:3px;">
-                                    Rate: <b style="color:#34d399;">${fmtPrice(calc.rate1kUsdt)}/1K</b> • Min: <b>${svc.min.toLocaleString()}</b> • Max: <b>${svc.max.toLocaleString()}</b>
-                                </div>
-                            </div>
-                            <span style="font-size:0.75rem;color:${p.accent};flex-shrink:0;">▼</span>
-                        </button>
-                    </div>
-
-                    <!-- TARGET LINK INPUT -->
-                    <div>
-                        <div class="xb-bst-lbl">
-                            <span>TARGET LINK / USERNAME</span>
-                            <span style="color:#34d399;">PUBLIC ACCOUNT</span>
-                        </div>
-                        <input type="text" id="smmTargetLinkInp" class="xb-bst-target-inp" style="width:100%;"
-                            value="${escSmmHtml(st.target)}" placeholder="${escSmmHtml(p.placeholder)}"
-                            oninput="window._smmState.target=this.value;">
-                    </div>
-
-                    <!-- QUANTITY + AUTO MIN FLOOR ($1.00) -->
-                    <div>
-                        <div class="xb-bst-lbl">
-                            <span>QUANTITY (MIN ${svc.min.toLocaleString()} • MAX ${svc.max.toLocaleString()})</span>
-                            <span style="color:#fbbf24;">MIN $1.00</span>
-                        </div>
-                        <div class="xb-bst-qty-row">
-                            <button type="button" class="xb-bst-qty-pill" onclick="setSmmQuickQty('${platKey}', 1)">Min</button>
-                            <button type="button" class="xb-bst-qty-pill" onclick="setSmmQuickQty('${platKey}', 2)">2x</button>
-                            <button type="button" class="xb-bst-qty-pill" onclick="setSmmQuickQty('${platKey}', 5)">5x</button>
-                            <button type="button" class="xb-bst-qty-pill" onclick="setSmmQuickQty('${platKey}', 10)">10x</button>
-                            <input type="number" id="smmQtyInp" class="xb-bst-qty-inp" min="${svc.min}" max="${svc.max}" value="${calc.qty}"
-                                oninput="window._smmState.qty=this.value; updateSmmLivePriceDom('${platKey}');">
-                        </div>
-                    </div>
-
-                    <!-- LIVE TOTAL & WALLET BALANCE -->
-                    <div class="xb-bst-summary">
-                        <div style="min-width:0;">
-                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:var(--text-muted);font-weight:800;">ESTIMATED TOTAL</div>
-                            <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
-                                <span id="smmLiveTotalVal" style="font-family:'JetBrains Mono',monospace;font-size:0.96rem;font-weight:800;color:#34d399;">${fmtPrice(calc.totalUsdt)}</span>
-                                <span id="smmLiveTotalSub" style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:var(--text-muted);">
-                                    ${currentCurrency === 'IDR' ? `≈ $${calc.totalUsdt.toFixed(2)} USDT` : `≈ Rp ${calc.totalIdr.toLocaleString('id-ID')}`}
-                                </span>
-                            </div>
-                        </div>
-                        <div style="text-align:right;font-family:'JetBrains Mono',monospace;">
-                            <div style="font-size:0.5rem;color:var(--text-muted);font-weight:800;">WALLET BAL</div>
-                            <div style="font-size:0.7rem;font-weight:800;color:var(--text-primary);">${fmtPrice(userBalanceUsdt)}</div>
-                        </div>
-                    </div>
-
-                    <button type="button" id="smmSubmitOrderBtn" class="btn-ui primary" style="width:100%;height:42px;font-size:0.74rem;border-radius:11px;"
-                        onclick="openSmmPinCheckoutModal('${platKey}')">
-                        ⚡ Order ${calc.qty.toLocaleString()} Units — ${fmtPrice(calc.totalUsdt)}
-                    </button>
-                `;
-            }
-
-            term.innerHTML = `
-                <div class="xb-bst-head">
-                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-                        <span class="xb-ex-gh-badge" style="width:28px;height:28px;color:${p.accent};border-color:${p.glow};font-size:0.85rem;">${p.ico}</span>
-                        <div style="min-width:0;">
-                            <div style="font-size:0.84rem;font-weight:800;color:var(--text-primary);white-space:nowrap;">${p.name} Boost Service</div>
-                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:var(--text-muted);font-weight:700;">LIVE API • AUTO-TRACKED IN VAULT</div>
-                        </div>
-                    </div>
-                    <button type="button" class="xb-adm-mini-btn" style="color:${p.accent};border-color:${p.glow};" onclick="loadSmmServicesForPlatform('${platKey}', true)">↻ Sync</button>
-                </div>
-                ${bodyHtml}
-            `;
-            vp.appendChild(term);
-            if (!isLoading && svcs.length > 0) updateSmmLivePriceDom(platKey);
-        }
+        // (renderSmmBoostTerminal aktif menggunakan versi Desktop Cockpit di atas)
 
         function openSmmServicePickerModal(platKey) {
             const p = XB_SMM_PLATFORMS[platKey] || XB_SMM_PLATFORMS.instagram;
