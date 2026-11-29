@@ -4001,10 +4001,17 @@
         .xb-wal-back-btn { height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--ex-hairline); background: var(--bg-input); color: var(--text-primary); font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
         .xb-wal-sub-title { font-size: 0.8rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: center; }
 
-        /* DEPOSIT GATEWAY: OXAPAY AUTO + 4-BOX AMOUNT + 2x2 IDR BRAND GRID */
-        .xb-wal-dep-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; background: var(--bg-input); border: 1px solid var(--ex-hairline); padding: 4px; border-radius: 11px; }
-        .xb-wal-dep-tab { border: 1px solid transparent; background: transparent; color: var(--text-secondary); padding: 8px 6px; border-radius: 8px; font-family: inherit; font-size: 0.66rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: 0.16s ease; }
+        /* DEPOSIT GATEWAY: OXAPAY AUTO + IDR (BANK • QRIS • E-WALLET) + LOGO PNG */
+        .xb-wal-dep-tabs { position: relative; z-index: 6; display: grid; grid-template-columns: 0.84fr 1.16fr; gap: 5px; background: var(--bg-input); border: 1px solid var(--ex-hairline); padding: 4px; border-radius: 11px; }
+        .xb-wal-dep-tab { position: relative; z-index: 2; border: 1px solid transparent; background: transparent; color: var(--text-secondary); padding: 8px 6px; border-radius: 8px; font-family: inherit; font-size: 0.61rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; transition: 0.16s ease; }
+        .xb-wal-dep-tab:hover { color: var(--text-primary); }
         .xb-wal-dep-tab.active { background: linear-gradient(135deg, #0d1838 0%, #1d4ed8 52%, #7c3aed 100%); border-color: rgba(255,255,255,0.38); color: #ffffff; box-shadow: 0 4px 12px rgba(79,70,229,0.4); }
+        .xb-wal-tab-png { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; flex-shrink: 0; display: inline-block; }
+        .xb-wal-tab-png.is-flag { width: 18px; height: 13px; border-radius: 3px; object-fit: cover; border: 1px solid rgba(255,255,255,0.28); }
+        .xb-dep-chain-chip { display: inline-flex; align-items: center; gap: 4px; }
+        .xb-dep-chain-png { width: 12px; height: 12px; border-radius: 50%; object-fit: contain; flex-shrink: 0; }
+        .xb-wal-brand-ico { background: #ffffff; border: 1px solid rgba(255,255,255,0.18); padding: 3px; }
+        .xb-wal-brand-ico img { width: 100%; height: 100%; object-fit: contain; border-radius: 5px; display: block; }
 
         .xb-wal-oxapay-strip { background: linear-gradient(135deg, rgba(29,78,216,0.22) 0%, rgba(124,58,237,0.24) 100%); border: 1px solid rgba(56,189,248,0.45); border-left: 3.5px solid #38bdf8; border-radius: 11px; padding: 9px 10px; display: flex; flex-direction: column; gap: 4px; }
         .xb-wal-amt-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
@@ -21010,7 +21017,13 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         }
 
         function setDesktopWalletLeftAction(actKey) {
-            window._walLeftAction = (actKey === 'transfer') ? 'transfer' : 'deposit';
+            const nextAct = (actKey === 'transfer') ? 'transfer' : 'deposit';
+            if (nextAct === 'deposit' && window._walLeftAction === 'deposit' && window._walDepState) {
+                window._walDepState.mode = 'USDT';
+                window._walDepState.activeIdrInv = null;
+                window._walDepState.proofDataUrl = '';
+            }
+            window._walLeftAction = nextAct;
             window._walSlide = 'main';
             renderViewport();
         }
@@ -21904,18 +21917,56 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             proofDataUrl: ''
         };
 
-        function setWalDepMode(m) {
-            window._walDepState.mode = m;
-            window._walDepState.activeIdrInv = null;
-            window._walDepState.proofDataUrl = '';
+        const XB_WAL_PNG_LOGOS = {
+            OXAPAY:  'https://www.google.com/s2/favicons?domain=oxapay.com&sz=128',
+            ID_FLAG: 'https://flagcdn.com/w40/id.png',
+            QRIS:    'https://www.google.com/s2/favicons?domain=qris.online&sz=128',
+            SEABANK: 'https://www.google.com/s2/favicons?domain=seabank.co.id&sz=128',
+            DANA:    'https://www.google.com/s2/favicons?domain=dana.id&sz=128',
+            GOPAY:   'https://www.google.com/s2/favicons?domain=gopay.co.id&sz=128',
+            USDT:    'https://www.google.com/s2/favicons?domain=tether.to&sz=64',
+            TON:     'https://www.google.com/s2/favicons?domain=ton.org&sz=64',
+            TRX:     'https://www.google.com/s2/favicons?domain=tron.network&sz=64',
+            SOL:     'https://www.google.com/s2/favicons?domain=solana.com&sz=64',
+            BTC:     'https://www.google.com/s2/favicons?domain=bitcoin.org&sz=64',
+            BASE:    'https://www.google.com/s2/favicons?domain=base.org&sz=64'
+        };
+
+        function xbFallbackWalBrandSvg(imgEl, key) {
+            if (!imgEl || !imgEl.parentNode) return;
+            const svg = (typeof XB_IDR_BRAND_SVGS !== 'undefined' && XB_IDR_BRAND_SVGS[key]) ? XB_IDR_BRAND_SVGS[key] : '';
+            if (svg) imgEl.parentNode.innerHTML = svg;
+            else imgEl.style.display = 'none';
+        }
+
+        function renderWalChannelPngHtml(key) {
+            const src = XB_WAL_PNG_LOGOS[key] || '';
+            if (!src) return (XB_IDR_BRAND_SVGS && XB_IDR_BRAND_SVGS[key]) || '';
+            return `<img src="${src}" alt="${key}" loading="lazy" onerror="xbFallbackWalBrandSvg(this,'${key}')">`;
+        }
+
+        function _rerenderActiveWalletDepositView() {
+            const leftHost = document.getElementById('xbPcWalLeftHost');
+            if (typeof isDesktopWalletMode === 'function' && isDesktopWalletMode() && leftHost && typeof renderWalletDepositSlide === 'function') {
+                renderWalletDepositSlide(leftHost);
+                return;
+            }
             renderViewport();
         }
+
+        window.setWalDepMode = function setWalDepMode(m) {
+            window._walDepState = window._walDepState || { mode: 'USDT', usdtAmt: 25, idrAmt: 250000, idrMethod: 'QRIS' };
+            window._walDepState.mode = (String(m || '').toUpperCase() === 'IDR') ? 'IDR' : 'USDT';
+            window._walDepState.activeIdrInv = null;
+            window._walDepState.proofDataUrl = '';
+            _rerenderActiveWalletDepositView();
+        };
 
         function setWalDepUsdt(val, fromInput = false) {
             const num = parseFloat(val);
             window._walDepState.usdtAmt = (!isNaN(num) && num > 0) ? num : 0;
             if (!fromInput) {
-                renderViewport();
+                _rerenderActiveWalletDepositView();
                 return;
             }
             const amt = window._walDepState.usdtAmt;
@@ -21923,8 +21974,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             if (eq) eq.innerText = '≈ Rp ' + Math.round(amt * liveUsdtIdrRate).toLocaleString('id-ID') + ' IDR';
             const netEl = document.getElementById('walDepOxaNetCredit');
             if (netEl) netEl.innerText = `+${amt.toFixed(2)} USDT`;
-            const btn = document.getElementById('walDepOxaBtn');
-            if (btn) btn.innerText = `⚡ Proceed to OxaPay — ${amt.toFixed(2)} USDT`;
+            const lbl = document.getElementById('walDepOxaBtnTxt');
+            if (lbl) lbl.innerText = `Proceed to OxaPay — ${amt.toFixed(2)} USDT`;
             document.querySelectorAll('.xb-wal-amt-usdt').forEach(b => {
                 b.classList.toggle('active', parseFloat(b.dataset.amt) === amt);
             });
@@ -21932,14 +21983,14 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
         function setWalDepIdrMethod(mKey) {
             window._walDepState.idrMethod = mKey;
-            renderViewport();
+            _rerenderActiveWalletDepositView();
         }
 
         function setWalDepIdr(val, fromInput = false) {
             const num = parseInt(String(val).replace(/[^\d]/g, ''), 10);
             window._walDepState.idrAmt = (!isNaN(num) && num > 0) ? num : 0;
             if (!fromInput) {
-                renderViewport();
+                _rerenderActiveWalletDepositView();
                 return;
             }
             const idrAmt = window._walDepState.idrAmt;
@@ -21948,8 +21999,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             if (eq) eq.innerText = `≈ +${usdtEq.toFixed(2)} USDT`;
             const netEl = document.getElementById('walDepIdrNetCredit');
             if (netEl) netEl.innerText = `+${usdtEq.toFixed(2)} USDT`;
-            const btn = document.getElementById('walDepIdrGenBtn');
-            if (btn) btn.innerText = `🇮🇩 Generate Invoice — Rp ${idrAmt.toLocaleString('id-ID')}`;
+            const lbl = document.getElementById('walDepIdrGenBtnTxt');
+            if (lbl) lbl.innerText = `Generate Invoice — Rp ${idrAmt.toLocaleString('id-ID')}`;
             document.querySelectorAll('.xb-wal-amt-idr').forEach(b => {
                 b.classList.toggle('active', parseInt(b.dataset.amt, 10) === idrAmt);
             });
@@ -22227,19 +22278,28 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
                     <div class="xb-dep-lux-shell">
                         <div class="xb-wal-dep-tabs">
-                            <button type="button" class="xb-wal-dep-tab ${isCrypto ? 'active' : ''}" onclick="setWalDepMode('USDT')">🪙 Crypto (OxaPay)</button>
-                            <button type="button" class="xb-wal-dep-tab ${!isCrypto ? 'active' : ''}" onclick="setWalDepMode('IDR')">🇮🇩 Local IDR</button>
+                            <button type="button" class="xb-wal-dep-tab ${isCrypto ? 'active' : ''}" data-wal-dep-mode="USDT" onclick="setWalDepMode('USDT')">
+                                <img src="${XB_WAL_PNG_LOGOS.OXAPAY}" alt="OxaPay" class="xb-wal-tab-png" onerror="this.style.display='none'">
+                                <span>Crypto (OxaPay)</span>
+                            </button>
+                            <button type="button" class="xb-wal-dep-tab ${!isCrypto ? 'active' : ''}" data-wal-dep-mode="IDR" onclick="setWalDepMode('IDR')">
+                                <img src="${XB_WAL_PNG_LOGOS.ID_FLAG}" alt="IDR" class="xb-wal-tab-png is-flag" onerror="this.style.display='none'">
+                                <span>IDR (Bank • QRIS • E-Wallet)</span>
+                            </button>
                         </div>
 
                         ${isCrypto ? `
                             <!-- LUXURY OXAPAY MULTI-CHAIN GATEWAY -->
                             <div class="xb-dep-lux-gw">
                                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                                    <span style="font-size:0.72rem;font-weight:800;color:var(--text-primary);display:inline-flex;align-items:center;gap:5px;">⚡ OxaPay Instant Gateway</span>
+                                    <span style="font-size:0.72rem;font-weight:800;color:var(--text-primary);display:inline-flex;align-items:center;gap:6px;">
+                                        <img src="${XB_WAL_PNG_LOGOS.OXAPAY}" alt="OxaPay" class="xb-wal-tab-png" onerror="this.style.display='none'">
+                                        <span>OxaPay Instant Gateway</span>
+                                    </span>
                                     <span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.55);">● AUTO-CREDIT</span>
                                 </div>
                                 <div class="xb-dep-lux-chains">
-                                    ${['USDT', 'TON', 'TRX', 'SOL', 'BTC', 'BASE'].map(c => `<span class="xb-dep-chain-chip">${c}</span>`).join('')}
+                                    ${['USDT', 'TON', 'TRX', 'SOL', 'BTC', 'BASE'].map(c => `<span class="xb-dep-chain-chip"><img src="${XB_WAL_PNG_LOGOS[c]}" alt="${c}" class="xb-dep-chain-png" onerror="this.style.display='none'">${c}</span>`).join('')}
                                 </div>
                             </div>
 
@@ -22252,7 +22312,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                 <div class="xb-dep-lux-inp-row">
                                     <span class="xb-dep-lux-prefix">$</span>
                                     <input type="number" class="xb-dep-lux-num-inp" min="5" step="1" value="${usdtAmt}" placeholder="25" oninput="setWalDepUsdt(this.value, true)">
-                                    <span class="xb-dep-lux-curr-tag">₮ USDT</span>
+                                    <span class="xb-dep-lux-curr-tag" style="display:inline-flex;align-items:center;gap:4px;"><img src="${XB_WAL_PNG_LOGOS.USDT}" alt="USDT" class="xb-dep-chain-png" onerror="this.style.display='none'">USDT</span>
                                 </div>
                                 <div class="xb-wal-amt-grid">
                                     ${usdtPresets.map(a => `
@@ -22278,7 +22338,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             </div>
 
                             <button type="button" id="walDepOxaBtn" class="xb-dep-lux-cta" onclick="launchWalDepOxaPay()">
-                                ⚡ Proceed to OxaPay — ${usdtAmt.toFixed(2)} USDT
+                                <img src="${XB_WAL_PNG_LOGOS.OXAPAY}" alt="OxaPay" class="xb-wal-tab-png" onerror="this.style.display='none'">
+                                <span id="walDepOxaBtnTxt">Proceed to OxaPay — ${usdtAmt.toFixed(2)} USDT</span>
                             </button>
 
                             <div class="xb-dep-lux-foot">
@@ -22286,7 +22347,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                 <span>24/7 Automated</span>
                             </div>
                         ` : `
-                            <!-- LUXURY LOCAL IDR GATEWAY (QRIS • SEABANK • DANA • GOPAY) -->
+                            <!-- LUXURY LOCAL IDR GATEWAY (QRIS • SEABANK • DANA • GOPAY PNG LOGOS) -->
                             <div>
                                 <div class="xb-bst-lbl" style="margin-bottom:5px;">
                                     <span>PAYMENT CHANNEL</span>
@@ -22297,7 +22358,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                         const c = XB_IDR_ACCOUNTS_CFG[mKey];
                                         return `
                                             <button type="button" class="xb-wal-idr-btn ${st.idrMethod === mKey ? 'active' : ''}" onclick="setWalDepIdrMethod('${mKey}')">
-                                                <span class="xb-wal-brand-ico">${XB_IDR_BRAND_SVGS[mKey]}</span>
+                                                <span class="xb-wal-brand-ico">${renderWalChannelPngHtml(mKey)}</span>
                                                 <div style="min-width:0;flex:1;">
                                                     <div style="font-size:0.72rem;font-weight:800;color:var(--text-primary);white-space:nowrap;">${c.name}</div>
                                                     <div style="font-size:0.52rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.sub}</div>
@@ -22337,7 +22398,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             </div>
 
                             <button type="button" id="walDepIdrGenBtn" class="xb-dep-lux-cta is-idr" onclick="createWalDepIdrInvoice()">
-                                🇮🇩 Generate Invoice — Rp ${idrAmt.toLocaleString('id-ID')}
+                                <img src="${XB_WAL_PNG_LOGOS.ID_FLAG}" alt="IDR" class="xb-wal-tab-png is-flag" onerror="this.style.display='none'">
+                                <span id="walDepIdrGenBtnTxt">Generate Invoice — Rp ${idrAmt.toLocaleString('id-ID')}</span>
                             </button>
 
                             <div class="xb-dep-lux-foot">
@@ -22348,6 +22410,15 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     </div>
                 </div>
             `;
+
+            // Direct event listener agar klik Crypto (OxaPay) <-> IDR (Bank • QRIS • E-Wallet) 100% responsif
+            container.querySelectorAll('[data-wal-dep-mode]').forEach(btn => {
+                btn.addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    window.setWalDepMode(btn.getAttribute('data-wal-dep-mode'));
+                });
+            });
         }
 
         // =========================================================
