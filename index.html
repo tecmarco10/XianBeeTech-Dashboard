@@ -24654,19 +24654,55 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         window._admPcBridgeOnline = false;
         window._admBoostQueueCache = JSON.parse(localStorage.getItem('xb_adm_boost_queue_cache') || '[]');
 
-        async function pingAdminPcBridgeBadge(notify = false) {
+        window._xbBridgeCloudSyncTs = 0;
+
+        async function syncPcBridgeFromCloud(force = false) {
+            const sec = (typeof getAdminSecret === 'function') ? getAdminSecret() : '';
+            if (!sec) return null;
+            if (!force && (Date.now() - (window._xbBridgeCloudSyncTs || 0) < 12000)) {
+                return (typeof getPcBridgeCfg === 'function') ? getPcBridgeCfg() : null;
+            }
+            window._xbBridgeCloudSyncTs = Date.now();
+            try {
+                const res = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'pc_bridge_sync', sub_action: 'pull', secret: sec })
+                });
+                const j = await res.json();
+                if (j && j.result && j.bridge && j.bridge.url) {
+                    const freshUrl = String(j.bridge.url).trim().replace(/\/+$/, '');
+                    const freshKey = String(j.bridge.key || 'Tiana01').trim();
+                    if (typeof scbSaveBridgeCfg === 'function') {
+                        scbSaveBridgeCfg(freshUrl, freshKey);
+                    } else {
+                        localStorage.setItem('xb_pc_bridge_url', freshUrl);
+                        localStorage.setItem('xb_pc_bridge_key', freshKey);
+                    }
+                    return { url: freshUrl, key: freshKey };
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        async function pingAdminPcBridgeBadge(notify = false, _retried = false) {
             const pill = document.getElementById('admPcStatusPill');
-            const cfg = (typeof getPcBridgeCfg === 'function')
+            let cfg = (typeof getPcBridgeCfg === 'function')
                 ? getPcBridgeCfg()
                 : { url: (localStorage.getItem('xb_pc_bridge_url') || '').trim().replace(/\/+$/, ''), key: (localStorage.getItem('xb_pc_bridge_key') || 'Tiana01').trim() };
+
+            if (!cfg.url && !_retried) {
+                const pulled = await syncPcBridgeFromCloud(true);
+                if (pulled && pulled.url) cfg = pulled;
+            }
 
             if (!cfg.url) {
                 window._admPcBridgeOnline = false;
                 if (pill) {
                     pill.className = 'xb-adm-pc-pill off';
-                    pill.innerHTML = '<span>○ NO BRIDGE</span>';
+                    pill.innerHTML = '<span>○ PC OFF</span>';
                 }
-                if (notify) showToast('⚠️ Set your Local PC Bridge URL first in Stealth Command.');
+                if (notify) showToast('🔴 Jalankan pc_bridge.py di PC — koneksi akan tersambung otomatis!');
                 return false;
             }
 
@@ -24685,15 +24721,22 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     pill.className = 'xb-adm-pc-pill on';
                     pill.innerHTML = `<span>● PC ON${data.boost_running ? ' • BOOST' : ''}</span>`;
                 }
-                if (notify) showToast('🟢 Local PC CMD Bridge is ONLINE & ready!');
+                if (notify) showToast('🟢 Local PC Bridge ONLINE (Auto-Connected)!');
                 return true;
             } catch (e) {
+                if (!_retried) {
+                    const prevUrl = cfg.url;
+                    const pulled = await syncPcBridgeFromCloud(true);
+                    if (pulled && pulled.url && pulled.url !== prevUrl) {
+                        return pingAdminPcBridgeBadge(notify, true);
+                    }
+                }
                 window._admPcBridgeOnline = false;
                 if (pill) {
                     pill.className = 'xb-adm-pc-pill off';
                     pill.innerHTML = '<span>○ PC OFF</span>';
                 }
-                if (notify) showToast('🔴 Local PC CMD Bridge is OFFLINE.');
+                if (notify) showToast('🔴 PC Bridge OFFLINE. Jalankan pc_bridge.py di PC untuk auto-connect.');
                 return false;
             }
         }
@@ -26955,8 +26998,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
         }
 
-        async function scbPingBridge(silent = false) {
-            const { url, key } = getPcBridgeCfg();
+        async function scbPingBridge(silent = false, _retried = false) {
+            let { url, key } = getPcBridgeCfg();
+            if (!url && !_retried) {
+                const pulled = await syncPcBridgeFromCloud(true);
+                if (pulled && pulled.url) { url = pulled.url; key = pulled.key; }
+            }
             if (!url) {
                 _scbState.bridgeOnline = false;
                 scbUpdateHeroMeta();
@@ -26977,8 +27024,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     return true;
                 }
             } catch (e) {}
+            if (!_retried) {
+                const pulled = await syncPcBridgeFromCloud(true);
+                if (pulled && pulled.url && pulled.url !== url) {
+                    return scbPingBridge(silent, true);
+                }
+            }
             _scbState.bridgeOnline = false;
-            if (!silent) showToast('🔴 Unable to reach PC Bridge. Check Tunnel URL / Secret.');
+            if (!silent) showToast('🔴 PC Bridge OFFLINE. Jalankan pc_bridge.py di PC untuk auto-connect.');
             scbUpdateHeroMeta();
             if (_scbState.tab === 'settings') scbRenderBody();
             return false;
@@ -28097,6 +28150,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             <div class="scb-lbl"><span>BRIDGE SECRET KEY</span></div>
                             <input type="password" id="scbKeyInp" class="scb-inp" value="${scbEsc(cfg.key)}" placeholder="Tiana01">
                         </div>
+                        <button type="button" class="btn-ui primary" style="width:100%;height:36px;border-radius:9px;font-size:0.68rem;" onclick="syncPcBridgeFromCloud(true).then(() => scbPingBridge(false))">
+                            ☁️ Auto-Connect from PC (Zero Copy-Paste)
+                        </button>
                         <div class="scb-grid-2">
                             <button type="button" class="scb-act-btn cyan" onclick="scbSaveBridgeCfg(document.getElementById('scbUrlInp').value, document.getElementById('scbKeyInp').value); scbPingBridge(false);">✓ Save &amp; Ping</button>
                             <button type="button" class="scb-act-btn ${_scbState.bridgeInfo.auto_fulfill?'green':'danger'}" onclick="scbToggleAutoBoost()">
