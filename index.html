@@ -7824,7 +7824,7 @@
             }
             .xb-pc-bst-mon-list {
                 flex: 1 1 0;
-                min-height: 0;
+                min-height: 110px;
                 overflow-y: auto;
                 display: flex;
                 flex-direction: column;
@@ -7832,17 +7832,19 @@
                 padding-right: 2px;
             }
             .xb-pc-bst-mon-console {
-                flex: 0 0 102px;
+                flex: 0 0 220px;
+                min-height: 210px;
                 background: #040711;
-                border: 1px solid rgba(56, 189, 248, 0.34);
-                border-radius: 9px;
-                padding: 6px 8px;
+                border: 1.5px solid rgba(56, 189, 248, 0.45);
+                border-radius: 10px;
+                padding: 9px 10px;
                 display: flex;
                 flex-direction: column;
-                gap: 4px;
+                gap: 6px;
                 font-family: 'JetBrains Mono', monospace;
-                font-size: 0.54rem;
+                font-size: 0.62rem;
                 overflow: hidden;
+                box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.14);
             }
             [data-theme="platinum"] .xb-pc-bst-mon-console {
                 background: #f8fafc;
@@ -24658,7 +24660,10 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
         async function syncPcBridgeFromCloud(force = false) {
             const sec = (typeof getAdminSecret === 'function') ? getAdminSecret() : '';
-            if (!sec) return null;
+            if (!sec) {
+                if (force) showToast('🔐 Klik tombol 🔑 Key di kanan atas Command Center dulu agar PC Bridge & Antrean sinkron!');
+                return null;
+            }
             if (!force && (Date.now() - (window._xbBridgeCloudSyncTs || 0) < 12000)) {
                 return (typeof getPcBridgeCfg === 'function') ? getPcBridgeCfg() : null;
             }
@@ -24835,6 +24840,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         });
                     }
                     if (notify) showToast(`✅ Synced ${window._admBoostQueueCache.length} boost order(s) & ${window._xbActivePatPoolCount} active PATs!`);
+                } else if (json && json.error && /unauth/i.test(String(json.error))) {
+                    if (notify) showToast('🔐 Admin Key belum terisi / salah! Klik tombol 🔑 Key di kanan atas.');
                 }
             } catch (e) {
                 if (notify) showToast('⚠️ Could not reach Boost_Order_Queue — showing cached list.');
@@ -33062,9 +33069,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         async function syncBuyerBoostMonitorTerminal(manual = false) {
             window._bstMonState.lastSyncTs = Date.now();
+            window._bstMonState.prevDoneMap = window._bstMonState.prevDoneMap || {};
             const nowStr = new Date().toLocaleTimeString('en-GB', { hour12: false });
             if (manual) {
-                window._bstMonState.logs.push({ t: nowStr, col: '#38bdf8', msg: 'Syncing live Boost_Order_Queue from server...' });
+                window._bstMonState.logs.push({ t: nowStr, col: '#38bdf8', msg: 'Syncing live boost queue from server...' });
                 refreshBuyerBoostMonitorDom();
             }
             try {
@@ -33081,13 +33089,42 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (json && json.result && Array.isArray(json.orders)) {
                     window._vltState = window._vltState || {};
                     window._vltState.liveQueueOrders = json.orders;
-                    const runCnt = json.orders.filter(o => ['QUEUED', 'RUNNING'].includes(String(o.status || '').toUpperCase())).length;
-                    window._bstMonState.logs.push({ t: new Date().toLocaleTimeString('en-GB', { hour12: false }), col: '#34d399', msg: `Synced ${json.orders.length} order(s) • ${runCnt} active in queue.` });
+                    const clk = new Date().toLocaleTimeString('en-GB', { hour12: false });
+                    let progressed = false;
+
+                    json.orders.forEach(o => {
+                        const oid = String(o.invoice_id || '');
+                        if (!oid) return;
+                        const dNow = parseInt(o.done_count || 0, 10) || 0;
+                        const qTot = Math.max(1, parseInt(o.qty || 1, 10) || 1);
+                        const prevD = window._bstMonState.prevDoneMap[oid];
+                        if (prevD !== undefined && dNow > prevD) {
+                            progressed = true;
+                            const pctNow = Math.min(100, Math.round((dNow / qTot) * 100));
+                            const nxtStr = o.next_run_wib ? ` • Next: ${o.next_run_wib}` : (dNow >= qTot ? ' • 100% DONE!' : '');
+                            window._bstMonState.logs.push({
+                                t: clk,
+                                col: '#34d399',
+                                msg: `⚡ ${oid} delivered ${dNow}/${qTot} (${pctNow}%)${nxtStr}`
+                            });
+                        }
+                        window._bstMonState.prevDoneMap[oid] = dNow;
+                    });
+
+                    if (manual || !window._bstMonState.firstSyncDone) {
+                        window._bstMonState.firstSyncDone = true;
+                        const runCnt = json.orders.filter(o => ['QUEUED', 'RUNNING'].includes(String(o.status || '').toUpperCase())).length;
+                        if (!progressed) {
+                            window._bstMonState.logs.push({ t: clk, col: '#34d399', msg: `Live stream connected • ${json.orders.length} order(s), ${runCnt} active.` });
+                        }
+                    }
                 }
             } catch (e) {
-                window._bstMonState.logs.push({ t: new Date().toLocaleTimeString('en-GB', { hour12: false }), col: '#fbbf24', msg: 'Offline fallback: showing cached order ledger.' });
+                if (manual) {
+                    window._bstMonState.logs.push({ t: new Date().toLocaleTimeString('en-GB', { hour12: false }), col: '#fbbf24', msg: 'Offline fallback: showing cached order ledger.' });
+                }
             }
-            window._bstMonState.logs = window._bstMonState.logs.slice(-16);
+            window._bstMonState.logs = window._bstMonState.logs.slice(-24);
             refreshBuyerBoostMonitorDom();
             if (manual) showToast('↻ Live Order Monitor synced!');
         }
@@ -33217,12 +33254,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `;
             }).join('');
 
+            const remUnits = focusOrd ? Math.max(0, focusOrd.qty - focusOrd.done) : 0;
             const focusStream = focusOrd ? [
-                { t: focusOrd.date || 'LIVE', col: '#34d399', msg: `[1/4] Paid ${fmtPrice(focusOrd.usdt)} • ${focusOrd.inv} verified.` },
-                { t: 'QUEUE', col: '#38bdf8', msg: `[2/4] Assigned to ${focusOrd.speed} Worker • Target: ${focusOrd.target}` },
-                { t: fDone ? 'DONE' : 'LIVE', col: fDone ? '#34d399' : '#fbbf24', msg: fDone ? `[4/4] Completed 100% (${focusOrd.done}/${focusOrd.qty} units verified).` : `[3/4] Progress ${focusOrd.done}/${focusOrd.qty} (${focusOrd.pct}%) • ${focusOrd.eta}` }
+                { t: focusOrd.date || 'PAID', col: '#34d399', msg: `[1/4] Paid ${fmtPrice(focusOrd.usdt)} • ${focusOrd.inv} confirmed.` },
+                { t: 'WORKER', col: '#38bdf8', msg: `[2/4] ${focusOrd.speed} Track • Target: ${focusOrd.target}` },
+                {
+                    t: fDone ? 'DONE' : 'LIVE',
+                    col: fDone ? '#34d399' : '#fbbf24',
+                    msg: fDone
+                        ? `[4/4] Delivered ${focusOrd.done}/${focusOrd.qty} (100%) — Verified on GitHub.`
+                        : `[3/4] Delivered ${focusOrd.done}/${focusOrd.qty} (${focusOrd.pct}%) • ${remUnits} left • ${focusOrd.eta}`
+                }
             ] : [];
-            const streamLogs = [...focusStream, ...(window._bstMonState.logs || [])].slice(-6);
+            const streamLogs = [...focusStream, ...(window._bstMonState.logs || [])].slice(-14);
 
             return `
                 <div class="xb-pc-mon-topbar">
@@ -33243,11 +33287,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 </div>
                 <div class="xb-pc-bst-mon-list">${listHtml}</div>
                 <div class="xb-pc-bst-mon-console">
-                    <div style="display:flex;gap:4px;flex-shrink:0;">
-                        <input type="text" id="xbMonQuickScanInp" class="xb-bst-target-inp" style="height:24px;font-size:0.55rem;padding:0 7px;" value="${escSmmHtml(window._bstMonState.scanTarget || '')}" placeholder="🔍 Live verify @user or owner/repo..." onkeydown="if(event.key==='Enter') runQuickMonitorTargetCheck();">
-                        <button type="button" class="xb-adm-mini-btn" style="height:24px;color:#38bdf8;border-color:rgba(56,189,248,0.5);" onclick="runQuickMonitorTargetCheck()">Check</button>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0;">
+                        <span style="font-size:0.56rem;font-weight:800;color:#38bdf8;letter-spacing:0.4px;">🖥️ LIVE PROGRESS &amp; GITHUB VERIFIER</span>
+                        ${focusOrd && focusOrd.kind === 'metric' && focusOrd.target !== '-' ? `
+                            <button type="button" class="xb-adm-mini-btn" style="height:22px;font-size:0.52rem;color:#34d399;border-color:rgba(52,211,153,0.5);padding:0 7px;" onclick="const i=document.getElementById('xbMonQuickScanInp'); if(i){ i.value='${escSmmHtml(focusOrd.target)}'; runQuickMonitorTargetCheck(); }">⚡ Verify Active</button>
+                        ` : `<span style="font-size:0.5rem;color:#34d399;font-weight:800;">● LIVE</span>`}
                     </div>
-                    <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;line-height:1.35;">
+                    <div style="display:flex;gap:5px;flex-shrink:0;">
+                        <input type="text" id="xbMonQuickScanInp" class="xb-bst-target-inp" style="height:30px;font-size:0.64rem;padding:0 9px;" value="${escSmmHtml(window._bstMonState.scanTarget || (focusOrd && focusOrd.kind === 'metric' && focusOrd.target !== '-' ? focusOrd.target : ''))}" placeholder="🔍 Live verify @user or owner/repo..." onkeydown="if(event.key==='Enter') runQuickMonitorTargetCheck();">
+                        <button type="button" class="xb-adm-mini-btn" style="height:30px;padding:0 12px;font-size:0.6rem;color:#38bdf8;border-color:rgba(56,189,248,0.55);" onclick="runQuickMonitorTargetCheck()">Check</button>
+                    </div>
+                    <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px;line-height:1.45;padding-right:3px;">
                         ${streamLogs.map(lg => `
                             <div><span style="color:var(--text-muted);">[${escSmmHtml(lg.t)}]</span> <span style="color:${lg.col};">${escSmmHtml(lg.msg)}</span></div>
                         `).join('')}
