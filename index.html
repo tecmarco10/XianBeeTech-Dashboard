@@ -9080,6 +9080,138 @@
             .xb-pc-wal-ledger-col .xb-wal-tx-list { display: flex !important; flex-direction: column !important; gap: 6px !important; }
             .xb-pc-wal-ledger-col .xb-wal-tx-row { padding: 9px 10px !important; border-radius: 10px !important; }
             .xb-pc-wal-ledger-col .xb-wal-tx-row.is-active { border-color: #38bdf8 !important; background: rgba(56, 189, 248, 0.1) !important; }
+
+            /* 💱 DESKTOP EXCHANGE COCKPIT (TOP BENTO 50:50 + 3 KOTAK SEJAJAR FULL-HEIGHT) */
+            .xb-wal-wrap.xb-pc-ex-active {
+                max-width: none !important;
+                width: 100% !important;
+                margin: 0 !important;
+                flex: 1 1 0 !important;
+                min-height: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 0 !important;
+                overflow: hidden !important;
+            }
+            .xb-wal-wrap.xb-pc-ex-active > #xbWalExSwitcher {
+                display: none !important;
+            }
+            .xb-wal-wrap.xb-pc-ex-active > #xbExHubContainer {
+                flex: 1 1 0 !important;
+                min-height: 0 !important;
+                height: 100% !important;
+                width: 100% !important;
+                margin: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 12px !important;
+                overflow: hidden !important;
+            }
+            .xb-pc-ex-grid-3 {
+                flex: 1 1 0;
+                min-height: 0;
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 12px;
+                overflow: hidden;
+            }
+            .xb-pc-ex-col {
+                position: relative;
+                height: 100%;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                background: var(--ex-card-bg);
+                border: 1px solid var(--ex-hairline);
+                border-radius: 15px;
+                overflow: hidden;
+                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            }
+            .xb-pc-ex-col::before {
+                content: '';
+                position: absolute;
+                top: 0; left: 10%; right: 10%; height: 1px;
+                background: var(--ex-sheen);
+                pointer-events: none;
+            }
+            [data-theme="platinum"] .xb-pc-ex-col {
+                box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff;
+            }
+            .xb-pc-ex-col-hdr {
+                flex-shrink: 0;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 10px 12px;
+                border-bottom: 1px solid var(--ex-hairline);
+                background: rgba(5, 9, 20, 0.45);
+            }
+            [data-theme="platinum"] .xb-pc-ex-col-hdr {
+                background: rgba(241, 245, 249, 0.72);
+            }
+            .xb-pc-ex-col-title {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                font-size: 0.78rem;
+                font-weight: 900;
+                color: var(--text-primary);
+                letter-spacing: 0.2px;
+                white-space: nowrap;
+            }
+            .xb-pc-ex-col-ico {
+                width: 26px;
+                height: 26px;
+                border-radius: 8px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                border: 1px solid var(--ex-hairline);
+                background: var(--bg-input);
+            }
+            .xb-pc-ex-col-body {
+                flex: 1 1 0;
+                min-height: 0;
+                overflow-y: auto;
+                padding: 10px 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+            .xb-pc-ex-col-body::-webkit-scrollbar {
+                width: 5px !important;
+            }
+            .xb-pc-ex-col-body::-webkit-scrollbar-thumb {
+                background: linear-gradient(180deg, #38bdf8, #8b5cf6) !important;
+                border-radius: 99px !important;
+            }
+            .xb-pc-ex-col-foot {
+                flex-shrink: 0;
+                padding: 9px 11px 11px 11px;
+                border-top: 1px solid var(--ex-hairline);
+                background: rgba(5, 9, 20, 0.36);
+            }
+            [data-theme="platinum"] .xb-pc-ex-col-foot {
+                background: rgba(248, 250, 252, 0.85);
+            }
+            .xb-pc-ex-col .xb-ex-well {
+                padding: 8px 10px !important;
+                gap: 4px !important;
+            }
+            .xb-pc-ex-col .xb-ex-amt-inp {
+                font-size: 1.12rem !important;
+            }
+            .xb-pc-ex-col .xb-ex-payout-card {
+                padding: 10px 12px !important;
+                gap: 6px !important;
+            }
+            .xb-pc-ex-col .xb-ex-quote-box {
+                padding: 7px 9px !important;
+                gap: 4px !important;
+                font-size: 0.56rem !important;
+            }
             #paymentGatewayModal.xb-fullpage-modal > #paymentGatewayBody {
                 max-width: 740px !important;
                 padding: 16px 20px !important;
@@ -11617,6 +11749,7 @@
                 });
 
                 hub.style.display = isEx ? 'flex' : 'none';
+                hub.parentElement.classList.toggle('xb-pc-ex-active', isEx && window.innerWidth >= 1100);
 
                 // Full-View Mode: hide ALL Wallet elements when Exchange is active, show ALL Wallet elements when Wallet is active
                 Array.from(hub.parentElement.children).forEach(el => {
@@ -12221,8 +12354,14 @@ const XB_EX_BANK_THEMES = {
             function updateXbExDynamicCalc() {
                 const st = window._xbExState;
                 const bal = getXbExWalletBal();
+                const isPc3 = window.innerWidth >= 1100;
 
-                if (st.mode === 'swap') {
+                const deskRateEl = document.getElementById('xbExPcDeskRate');
+                if (deskRateEl && st.liveIdr > 1000) deskRateEl.innerText = fmtXbExIdr(st.liveIdr);
+                const deskBalEl = document.getElementById('xbExPcDeskBal');
+                if (deskBalEl) deskBalEl.innerText = `$${bal.toFixed(2)} USDT`;
+
+                if (isPc3 || st.mode === 'swap') {
                     const coin = getXbExCoin(st.swapTo);
                     const spot = getXbExSpot(coin);
                     const pay = parseFloat(st.swapPayUsd || '0') || 0;
@@ -12276,7 +12415,8 @@ const XB_EX_BANK_THEMES = {
                             btn.innerText = `⚡ Swap $${pay.toFixed(2)} USDT ➔ ${fmtXbExTokenQty(recvQty, spot.usd)} ${coin.sym}`;
                         }
                     }
-                } else if (st.mode === 'idr') {
+                }
+                if (isPc3 || st.mode === 'idr') {
                     const amt = parseFloat(st.idrAmountUsd || '0') || 0;
                     const q = calcXbExConvertIdrQuote(amt);
 
@@ -12318,10 +12458,15 @@ const XB_EX_BANK_THEMES = {
                 }
             }
 
-            function renderXbExBody(forceFull = false) {
+function renderXbExBody(forceFull = false) {
                 const hub = document.getElementById('xbExHubContainer');
                 if (!hub) return;
                 const st = window._xbExState;
+                const isPc3 = window.innerWidth >= 1100;
+
+                if (hub.parentElement) {
+                    hub.parentElement.classList.toggle('xb-pc-ex-active', st.walletTab === 'exchange' && isPc3);
+                }
 
                 if (!forceFull && hub.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
                     const liveMeta = document.getElementById('xbExLiveMetaTxt');
@@ -12333,11 +12478,10 @@ const XB_EX_BANK_THEMES = {
                 const bal = getXbExWalletBal();
                 const dotCls = st.isFetching || st.feedSource === 'CONNECTING' ? 'xb-ex-dot syncing' : 'xb-ex-dot';
                 const idrTxt = st.liveIdr > 1000 ? fmtXbExIdr(st.liveIdr) : 'Syncing...';
+                const enabledCoins = getXbExEnabledCoins();
 
-                let modeHtml = '';
-
-                // ---------------- MODE 1: PRECISION SPLIT SWAP DESK ----------------
-                if (st.mode === 'swap') {
+                // ---- BUILDER 1: INSTANT SWAP ----
+                const buildSwapParts = () => {
                     const coin = getXbExCoin(st.swapTo);
                     const spot = getXbExSpot(coin);
                     const pay = parseFloat(st.swapPayUsd || '0') || 0;
@@ -12350,113 +12494,112 @@ const XB_EX_BANK_THEMES = {
                     const sliderPct = Math.min(100, Math.max(0, Math.round((pay / sliderCap) * 100)));
                     const addrBadge = getXbExAddrStatus(st.swapAddr);
 
-                    modeHtml = `
-                        <div class="xb-ex-panel">
-                            <div class="xb-ex-well">
-                                <div class="xb-ex-well-top">
-                                    <span>PAY FROM WALLET</span>
-                                    <span>BAL: <b style="color:#34d399;">$${bal.toFixed(2)} USDT</b></span>
-                                </div>
-                                <div class="xb-ex-well-main">
-                                    <input type="number" step="any" min="0" class="xb-ex-amt-inp" id="xbExSwapPayInp"
-                                        value="${escXbEx(st.swapPayUsd)}" placeholder="0.00"
-                                        oninput="window._xbExState.swapPayUsd=this.value; updateXbExDynamicCalc();">
-                                    <span class="xb-ex-tok-btn" style="cursor:default;border-color:rgba(16,185,129,0.5);">
-                                        ${getXbExCoinSvg('USDT', 18)}
-                                        <span>USDT</span>
-                                    </span>
-                                </div>
-                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.53rem;color:var(--text-muted);" id="xbExSwapIdrEq">
-                                    ${q.ready ? ('≈ ' + fmtXbExIdr(q.payIdr)) : 'Syncing IDR rate...'}
-                                </div>
-                                <div class="xb-ex-slider-row" ontouchstart="event.stopPropagation();" ontouchmove="event.stopPropagation();" ontouchend="event.stopPropagation();">
-                                    <input type="range" min="0" max="100" value="${sliderPct}" id="xbExSwapSlider" class="xb-ex-slider"
-                                        oninput="onXbExSwapSlider(this.value)" onchange="onXbExSwapSlider(this.value)">
-                                    <span id="xbExSwapSliderPct" class="xb-ex-slider-pct">${sliderPct}%</span>
-                                </div>
+                    const bodyHtml = `
+                        <div class="xb-ex-well">
+                            <div class="xb-ex-well-top">
+                                <span>PAY FROM WALLET</span>
+                                <span>BAL: <b style="color:#34d399;">$${bal.toFixed(2)} USDT</b></span>
                             </div>
-
-                            <div class="xb-ex-presets">
-                                ${bal >= 4 ? `
-                                    <button type="button" class="xb-ex-pre-btn" onclick="onXbExSwapSlider(10)">10%</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="onXbExSwapSlider(25)">25%</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="onXbExSwapSlider(50)">50%</button>
-                                    <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="onXbExSwapSlider(100)">MAX</button>
-                                ` : `
-                                    <button type="button" class="xb-ex-pre-btn" onclick="setXbExSwapAmt(1)">$1</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="setXbExSwapAmt(5)">$5</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="setXbExSwapAmt(25)">$25</button>
-                                    <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="setXbExSwapAmt(100)">$100</button>
-                                `}
+                            <div class="xb-ex-well-main">
+                                <input type="number" step="any" min="0" class="xb-ex-amt-inp" id="xbExSwapPayInp"
+                                    value="${escXbEx(st.swapPayUsd)}" placeholder="0.00"
+                                    oninput="window._xbExState.swapPayUsd=this.value; updateXbExDynamicCalc();">
+                                <span class="xb-ex-tok-btn" style="cursor:default;border-color:rgba(16,185,129,0.5);">
+                                    ${getXbExCoinSvg('USDT', 18)}
+                                    <span>USDT</span>
+                                </span>
                             </div>
-
-                            <div class="xb-ex-bridge-row">
-                                <button type="button" class="xb-ex-flip-btn" title="Select Output Coin" onclick="openXbExTokenPicker('swap')">⇅</button>
-                                <div class="xb-ex-bridge-pill" id="xbExSwapSpotLbl">
-                                    ${spot.ready
-                                        ? `1 ${coin.sym} = <b>${fmtXbExUsdPrice(spot.usd)}</b> <span style="color:${chgCol};">(${chgSign}${spot.chg.toFixed(2)}%)</span>`
-                                        : `<span style="color:#fbbf24;">Fetching live price...</span>`}
-                                </div>
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.53rem;color:var(--text-muted);" id="xbExSwapIdrEq">
+                                ${q.ready ? ('≈ ' + fmtXbExIdr(q.payIdr)) : 'Syncing IDR rate...'}
                             </div>
-
-                            <div class="xb-ex-well">
-                                <div class="xb-ex-well-top">
-                                    <span>RECEIVE (${escXbEx(coin.net)})</span>
-                                    <span style="color:#38bdf8;">CLASS ${escXbEx(coin.tier)} • MIN ${fmtXbExIdr(coin.minIdr)}</span>
-                                </div>
-                                <div class="xb-ex-well-main">
-                                    <div class="xb-ex-amt-inp" id="xbExSwapRecvOut" style="color:#38bdf8;overflow:hidden;text-overflow:ellipsis;">
-                                        ${(q.ready && spot.ready) ? fmtXbExTokenQty(recvQty, spot.usd) : 'Fetching...'}
-                                    </div>
-                                    <button type="button" class="xb-ex-tok-btn" style="border-color:rgba(56,189,248,0.5);" onclick="openXbExTokenPicker('swap')">
-                                        ${getXbExCoinSvg(coin, 18)}
-                                        <span>${escXbEx(coin.sym)}</span>
-                                        <span style="font-size:0.55rem;opacity:0.8;">▼</span>
-                                    </button>
-                                </div>
+                            <div class="xb-ex-slider-row" ontouchstart="event.stopPropagation();" ontouchmove="event.stopPropagation();" ontouchend="event.stopPropagation();">
+                                <input type="range" min="0" max="100" value="${sliderPct}" id="xbExSwapSlider" class="xb-ex-slider"
+                                    oninput="onXbExSwapSlider(this.value)" onchange="onXbExSwapSlider(this.value)">
+                                <span id="xbExSwapSliderPct" class="xb-ex-slider-pct">${sliderPct}%</span>
                             </div>
+                        </div>
 
-                            ${altCoin ? `
-                                <button type="button" onclick="window._xbExState.swapTo='${altCoin.code}'; renderXbExBody(true);"
-                                    style="width:100%;text-align:left;padding:7px 9px;border-radius:9px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.1);color:#fbbf24;font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;cursor:pointer;">
-                                    💡 Save Network Fee: Switch to ${escXbEx(altCoin.sym)} (${escXbEx(altCoin.net)}) — Fee $${altCoin.netFeeUsd.toFixed(2)}, Min ${fmtXbExIdr(altCoin.minIdr)} ➔
+                        <div class="xb-ex-presets">
+                            ${bal >= 4 ? `
+                                <button type="button" class="xb-ex-pre-btn" onclick="onXbExSwapSlider(10)">10%</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="onXbExSwapSlider(25)">25%</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="onXbExSwapSlider(50)">50%</button>
+                                <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="onXbExSwapSlider(100)">MAX</button>
+                            ` : `
+                                <button type="button" class="xb-ex-pre-btn" onclick="setXbExSwapAmt(1)">$1</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="setXbExSwapAmt(5)">$5</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="setXbExSwapAmt(25)">$25</button>
+                                <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="setXbExSwapAmt(100)">$100</button>
+                            `}
+                        </div>
+
+                        <div class="xb-ex-bridge-row">
+                            <button type="button" class="xb-ex-flip-btn" title="Select Output Coin" onclick="openXbExTokenPicker('swap')">⇅</button>
+                            <div class="xb-ex-bridge-pill" id="xbExSwapSpotLbl">
+                                ${spot.ready
+                                    ? `1 ${coin.sym} = <b>${fmtXbExUsdPrice(spot.usd)}</b> <span style="color:${chgCol};">(${chgSign}${spot.chg.toFixed(2)}%)</span>`
+                                    : `<span style="color:#fbbf24;">Fetching live price...</span>`}
+                            </div>
+                        </div>
+
+                        <div class="xb-ex-well">
+                            <div class="xb-ex-well-top">
+                                <span>RECEIVE (${escXbEx(coin.net)})</span>
+                                <span style="color:#38bdf8;">CLASS ${escXbEx(coin.tier)} • MIN ${fmtXbExIdr(coin.minIdr)}</span>
+                            </div>
+                            <div class="xb-ex-well-main">
+                                <div class="xb-ex-amt-inp" id="xbExSwapRecvOut" style="color:#38bdf8;overflow:hidden;text-overflow:ellipsis;">
+                                    ${(q.ready && spot.ready) ? fmtXbExTokenQty(recvQty, spot.usd) : 'Fetching...'}
+                                </div>
+                                <button type="button" class="xb-ex-tok-btn" style="border-color:rgba(56,189,248,0.5);" onclick="openXbExTokenPicker('swap')">
+                                    ${getXbExCoinSvg(coin, 18)}
+                                    <span>${escXbEx(coin.sym)}</span>
+                                    <span style="font-size:0.55rem;opacity:0.8;">▼</span>
                                 </button>
-                            ` : ''}
-
-                            <div>
-                                <div style="display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">
-                                    <span>DESTINATION (${escXbEx(coin.net.toUpperCase())})</span>
-                                    <span id="xbExSwapAddrBadge" style="color:${addrBadge.col};">${addrBadge.txt}</span>
-                                </div>
-                                <div class="xb-ex-addr-wrap">
-                                    <input type="text" class="xb-ex-input" id="xbExSwapAddrInp" style="height:37px;"
-                                        value="${escXbEx(st.swapAddr)}" placeholder="Paste ${escXbEx(coin.sym)} (${escXbEx(coin.net)}) address..."
-                                        oninput="window._xbExState.swapAddr=this.value; const b=document.getElementById('xbExSwapAddrBadge'), i=getXbExAddrStatus(this.value); if(b){b.innerText=i.txt;b.style.color=i.col;}">
-                                    <button type="button" class="xb-ex-paste-btn" onclick="pasteXbExAddr('swap')">📋 Paste</button>
-                                </div>
                             </div>
+                        </div>
 
-                            <div class="xb-ex-quote-box">
-                                <div class="xb-ex-qrow"><span>Service Fee (Tiered)</span><b id="xbExSwapFeeLbl">${q.ready ? `$${q.marginUsd.toFixed(2)} (${q.effMarginPct.toFixed(1)}%)` : '...'}</b></div>
-                                <div class="xb-ex-qrow"><span>Network Delivery Fee</span><b id="xbExSwapNetFeeLbl">${q.ready ? `$${q.netFeeUsd.toFixed(2)} (Class ${coin.tier})` : '...'}</b></div>
-                                <div class="xb-ex-qrow"><span>Est. Receive</span><b id="xbExSwapNetLbl" style="color:#38bdf8;">${(q.ready && spot.ready) ? `${fmtXbExTokenQty(recvQty, spot.usd)} ${coin.sym} (~$${q.buyerNetUsd.toFixed(2)})` : 'Waiting live feed'}</b></div>
-                            </div>
-
-                            <button type="button" id="xbExSwapSubmitBtn" class="btn-ui primary" style="width:100%;height:41px;font-size:0.74rem;border-radius:11px;border:1px solid rgba(244,63,94,0.45);"
-                                ${(!q.ready || !spot.ready) ? 'disabled' : ''} onclick="submitXbExSwapOrder()">
-                                ${(!q.ready || !spot.ready)
-                                    ? '⏳ Fetching Real-Time Price...'
-                                    : (q.belowMin
-                                        ? `Min ${coin.sym} (${coin.net}): $${q.minUsd.toFixed(2)} (${fmtXbExIdr(q.minIdr)})`
-                                        : `⚡ Swap $${pay.toFixed(2)} USDT ➔ ${fmtXbExTokenQty(recvQty, spot.usd)} ${coin.sym}`)}
+                        ${altCoin ? `
+                            <button type="button" onclick="window._xbExState.swapTo='${altCoin.code}'; renderXbExBody(true);"
+                                style="width:100%;text-align:left;padding:7px 9px;border-radius:9px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.1);color:#fbbf24;font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;cursor:pointer;">
+                                💡 Save Network Fee: Switch to ${escXbEx(altCoin.sym)} (${escXbEx(altCoin.net)}) — Fee $${altCoin.netFeeUsd.toFixed(2)}, Min ${fmtXbExIdr(altCoin.minIdr)} ➔
                             </button>
+                        ` : ''}
+
+                        <div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">
+                                <span>DESTINATION (${escXbEx(coin.net.toUpperCase())})</span>
+                                <span id="xbExSwapAddrBadge" style="color:${addrBadge.col};">${addrBadge.txt}</span>
+                            </div>
+                            <div class="xb-ex-addr-wrap">
+                                <input type="text" class="xb-ex-input" id="xbExSwapAddrInp" style="height:37px;"
+                                    value="${escXbEx(st.swapAddr)}" placeholder="Paste ${escXbEx(coin.sym)} (${escXbEx(coin.net)}) address..."
+                                    oninput="window._xbExState.swapAddr=this.value; const b=document.getElementById('xbExSwapAddrBadge'), i=getXbExAddrStatus(this.value); if(b){b.innerText=i.txt;b.style.color=i.col;}">
+                                <button type="button" class="xb-ex-paste-btn" onclick="pasteXbExAddr('swap')">📋 Paste</button>
+                            </div>
+                        </div>
+
+                        <div class="xb-ex-quote-box">
+                            <div class="xb-ex-qrow"><span>Service Fee (Tiered)</span><b id="xbExSwapFeeLbl">${q.ready ? `$${q.marginUsd.toFixed(2)} (${q.effMarginPct.toFixed(1)}%)` : '...'}</b></div>
+                            <div class="xb-ex-qrow"><span>Network Delivery Fee</span><b id="xbExSwapNetFeeLbl">${q.ready ? `$${q.netFeeUsd.toFixed(2)} (Class ${coin.tier})` : '...'}</b></div>
+                            <div class="xb-ex-qrow"><span>Est. Receive</span><b id="xbExSwapNetLbl" style="color:#38bdf8;">${(q.ready && spot.ready) ? `${fmtXbExTokenQty(recvQty, spot.usd)} ${coin.sym} (~$${q.buyerNetUsd.toFixed(2)})` : 'Waiting live feed'}</b></div>
                         </div>
                     `;
-                }
+                    const ctaHtml = `
+                        <button type="button" id="xbExSwapSubmitBtn" class="btn-ui primary" style="width:100%;height:40px;font-size:0.72rem;border-radius:10px;border:1px solid rgba(56,189,248,0.45);"
+                            ${(!q.ready || !spot.ready) ? 'disabled' : ''} onclick="submitXbExSwapOrder()">
+                            ${(!q.ready || !spot.ready)
+                                ? '⏳ Fetching Real-Time Price...'
+                                : (q.belowMin
+                                    ? `Min ${coin.sym} (${coin.net}): $${q.minUsd.toFixed(2)} (${fmtXbExIdr(q.minIdr)})`
+                                    : `⚡ Swap $${pay.toFixed(2)} USDT ➔ ${fmtXbExTokenQty(recvQty, spot.usd)} ${coin.sym}`)}
+                        </button>
+                    `;
+                    return { bodyHtml, ctaHtml, badge: `${coin.sym} • ${coin.net}` };
+                };
 
-                // ---------------- MODE 2: BUY CRYPTO (DEFAULT USDT • SELECT TOKEN PICKER + 4/3 NETWORK GRID) ----------------
-                else if (st.mode === 'gas') {
-                    const enabledCoins = getXbExEnabledCoins();
+                // ---- BUILDER 2: BUY CRYPTO & L2 GAS ----
+                const buildGasParts = () => {
                     if (!st._gasInitUsdt) {
                         const defUsdt = getXbExDefaultGasCoin();
                         if (defUsdt) {
@@ -12493,101 +12636,97 @@ const XB_EX_BANK_THEMES = {
                     const altCoin = activeCoin.altCode ? getXbExCoin(activeCoin.altCode) : null;
                     const gasAddrBadge = getXbExAddrStatus(st.gasAddr);
 
-                    // 4 boxes per row, or 3 boxes per row for clean odd/6/9 counts
                     const nNet = catCoins.length;
                     const netBasisPct = nNet <= 2 ? (100 / Math.max(1, nNet)) : ((nNet === 3 || nNet === 5 || nNet === 6 || nNet === 9) ? 33.333 : 25);
 
-                    modeHtml = `
-                        <div class="xb-ex-panel">
+                    const bodyHtml = `
+                        ${!isPc3 ? `
                             <div style="display:flex;justify-content:space-between;align-items:center;">
                                 <span style="font-size:0.72rem;font-weight:800;color:var(--text-primary);">⚡ Retail Crypto &amp; L2 Gas</span>
                                 <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#34d399;font-weight:800;">BAL: $${bal.toFixed(2)}</span>
                             </div>
+                        ` : ''}
 
-                            <!-- SELECT TOKEN & NETWORK (SAME AS SWAP) -->
-                            <button type="button" class="xb-ex-bank-pick-btn" onclick="openXbExGasTokenPicker()">
-                                <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
-                                    ${getXbExCoinSvg(activeCoin, 22)}
-                                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(activeCoin.sym)} <span style="font-weight:600;color:#38bdf8;font-size:0.64rem;">• ${escXbEx(activeCoin.net)}</span></span>
-                                </span>
-                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#38bdf8;flex-shrink:0;">Select Token ▼</span>
+                        <button type="button" class="xb-ex-bank-pick-btn" onclick="openXbExGasTokenPicker()">
+                            <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                                ${getXbExCoinSvg(activeCoin, 22)}
+                                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(activeCoin.sym)} <span style="font-weight:600;color:#38bdf8;font-size:0.64rem;">• ${escXbEx(activeCoin.net)}</span></span>
+                            </span>
+                            <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#38bdf8;flex-shrink:0;">Select Token ▼</span>
+                        </button>
+
+                        <div class="xb-ex-net-grid">
+                            ${catCoins.map(c => {
+                                const isAct = c.code === activeCoin.code;
+                                return `
+                                    <button type="button" class="xb-ex-net-chip ${isAct ? 'active' : ''}"
+                                        style="flex:1 1 calc(${netBasisPct}% - 5px);"
+                                        onclick="window._xbExState.gasCoin='${c.code}'; renderXbExBody(true);">
+                                        <div class="xb-ex-net-chip-top">
+                                            ${getXbExCoinSvg(c, 16)}
+                                            <span class="xb-ex-net-chip-sym">${escXbEx(c.sym)}</span>
+                                        </div>
+                                        <div class="xb-ex-net-chip-net">${escXbEx(c.net)}</div>
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+
+                        ${altCoin ? `
+                            <button type="button" onclick="window._xbExState.gasCat='${altCoin.cat}'; window._xbExState.gasCoin='${altCoin.code}'; renderXbExBody(true);"
+                                style="width:100%;text-align:left;padding:6px 9px;border-radius:9px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.1);color:#fbbf24;font-family:'JetBrains Mono',monospace;font-size:0.53rem;font-weight:800;cursor:pointer;">
+                                💡 High-Fee Chain (Min ${fmtXbExIdr(activeCoin.minIdr)}): Switch to ${escXbEx(altCoin.sym)} on ${escXbEx(altCoin.net)} ➔
                             </button>
+                        ` : ''}
 
-                            <!-- COMPACT NETWORK GRID (LOGO + SYMBOL + NETWORK ONLY) -->
-                            <div class="xb-ex-net-grid">
-                                ${catCoins.map(c => {
-                                    const isAct = c.code === activeCoin.code;
-                                    return `
-                                        <button type="button" class="xb-ex-net-chip ${isAct ? 'active' : ''}"
-                                            style="flex:1 1 calc(${netBasisPct}% - 5px);"
-                                            onclick="window._xbExState.gasCoin='${c.code}'; renderXbExBody(true);">
-                                            <div class="xb-ex-net-chip-top">
-                                                ${getXbExCoinSvg(c, 16)}
-                                                <span class="xb-ex-net-chip-sym">${escXbEx(c.sym)}</span>
-                                            </div>
-                                            <div class="xb-ex-net-chip-net">${escXbEx(c.net)}</div>
-                                        </button>
-                                    `;
-                                }).join('')}
+                        <div class="xb-ex-pkg-grid">
+                            ${XB_EX_GAS_PKGS.map((pk, idx) => {
+                                const locked = pk.idr < activeCoin.minIdr;
+                                const pUsd = idrRate > 0 ? Math.ceil((pk.idr / idrRate) * 100) / 100 : 0;
+                                return `
+                                    <button type="button" class="xb-ex-pkg-card ${st.gasPkgIdx === idx ? 'active' : ''}"
+                                        ${locked ? 'disabled style="opacity:0.36;cursor:not-allowed;"' : ''}
+                                        onclick="window._xbExState.gasPkgIdx=${idx}; renderXbExBody(true);">
+                                        <div style="font-size:0.74rem;font-weight:800;color:var(--text-primary);line-height:1.15;">${pk.lbl}</div>
+                                        <div style="font-size:0.5rem;font-weight:800;color:${locked ? '#94a3b8' : '#34d399'};line-height:1.15;">${locked ? '🔒 LOCKED' : (idrRate > 0 ? ('$' + pUsd.toFixed(2)) : '...')}</div>
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+
+                        <div class="xb-ex-quote-box">
+                            <div class="xb-ex-qrow"><span>Selected Pack</span><b>${escXbEx(curPkg.tag)} • ${curPkg.lbl} ($${payUsdSel.toFixed(2)})</b></div>
+                            <div class="xb-ex-qrow"><span>Spot Price (${escXbEx(activeCoin.sym)})</span><b>${spot.ready ? `${fmtXbExUsdPrice(spot.usd)} <span style="color:${chgCol};">(${chgSign}${spot.chg.toFixed(1)}%)</span>` : '...'}</b></div>
+                            <div class="xb-ex-qrow"><span>Service &amp; Network Fee</span><b>${qSel.ready ? `$${(qSel.marginUsd + qSel.netFeeUsd).toFixed(2)} (Svc $${qSel.marginUsd.toFixed(2)} + Net $${qSel.netFeeUsd.toFixed(2)})` : '...'}</b></div>
+                            <div class="xb-ex-qrow"><span>Buyer Net Receive</span><b style="color:#34d399;">${(qSel.ready && spot.ready) ? `≈ ${fmtXbExTokenQty(estTokens, spot.usd)} ${activeCoin.sym} (~$${qSel.buyerNetUsd.toFixed(2)})` : 'Fetching...'}</b></div>
+                        </div>
+
+                        <div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">
+                                <span>RECIPIENT (${escXbEx(activeCoin.sym)} • ${escXbEx(activeCoin.net)})</span>
+                                <span id="xbExGasAddrBadge" style="color:${gasAddrBadge.col};">${gasAddrBadge.txt}</span>
                             </div>
-
-                            ${altCoin ? `
-                                <button type="button" onclick="window._xbExState.gasCat='${altCoin.cat}'; window._xbExState.gasCoin='${altCoin.code}'; renderXbExBody(true);"
-                                    style="width:100%;text-align:left;padding:6px 9px;border-radius:9px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.1);color:#fbbf24;font-family:'JetBrains Mono',monospace;font-size:0.53rem;font-weight:800;cursor:pointer;">
-                                    💡 High-Fee Chain (Min ${fmtXbExIdr(activeCoin.minIdr)}): Switch to ${escXbEx(altCoin.sym)} on ${escXbEx(altCoin.net)} ➔
-                                </button>
-                            ` : ''}
-
-                            <!-- 2-LINE RETAIL PACK TICKETS -->
-                            <div class="xb-ex-pkg-grid">
-                                ${XB_EX_GAS_PKGS.map((pk, idx) => {
-                                    const locked = pk.idr < activeCoin.minIdr;
-                                    const pUsd = idrRate > 0 ? Math.ceil((pk.idr / idrRate) * 100) / 100 : 0;
-                                    return `
-                                        <button type="button" class="xb-ex-pkg-card ${st.gasPkgIdx === idx ? 'active' : ''}"
-                                            ${locked ? 'disabled style="opacity:0.36;cursor:not-allowed;"' : ''}
-                                            onclick="window._xbExState.gasPkgIdx=${idx}; renderXbExBody(true);">
-                                            <div style="font-size:0.74rem;font-weight:800;color:var(--text-primary);line-height:1.15;">${pk.lbl}</div>
-                                            <div style="font-size:0.5rem;font-weight:800;color:${locked ? '#94a3b8' : '#34d399'};line-height:1.15;">${locked ? '🔒 LOCKED' : (idrRate > 0 ? ('$' + pUsd.toFixed(2)) : '...')}</div>
-                                        </button>
-                                    `;
-                                }).join('')}
+                            <div class="xb-ex-addr-wrap">
+                                <input type="text" class="xb-ex-input" id="xbExGasAddrInp" style="height:37px;"
+                                    value="${escXbEx(st.gasAddr)}" placeholder="Paste wallet on ${escXbEx(activeCoin.net)}..."
+                                    oninput="window._xbExState.gasAddr=this.value; const b=document.getElementById('xbExGasAddrBadge'), i=getXbExAddrStatus(this.value); if(b){b.innerText=i.txt;b.style.color=i.col;}">
+                                <button type="button" class="xb-ex-paste-btn" onclick="pasteXbExAddr('gas')">📋 Paste</button>
                             </div>
-
-                            <!-- FULL DETAILS & AUTO FEE BREAKDOWN -->
-                            <div class="xb-ex-quote-box">
-                                <div class="xb-ex-qrow"><span>Selected Pack</span><b>${escXbEx(curPkg.tag)} • ${curPkg.lbl} ($${payUsdSel.toFixed(2)})</b></div>
-                                <div class="xb-ex-qrow"><span>Spot Price (${escXbEx(activeCoin.sym)})</span><b>${spot.ready ? `${fmtXbExUsdPrice(spot.usd)} <span style="color:${chgCol};">(${chgSign}${spot.chg.toFixed(1)}%)</span>` : '...'}</b></div>
-                                <div class="xb-ex-qrow"><span>Service &amp; Network Fee</span><b>${qSel.ready ? `$${(qSel.marginUsd + qSel.netFeeUsd).toFixed(2)} (Svc $${qSel.marginUsd.toFixed(2)} + Net $${qSel.netFeeUsd.toFixed(2)})` : '...'}</b></div>
-                                <div class="xb-ex-qrow"><span>Buyer Net Receive</span><b style="color:#34d399;">${(qSel.ready && spot.ready) ? `≈ ${fmtXbExTokenQty(estTokens, spot.usd)} ${activeCoin.sym} (~$${qSel.buyerNetUsd.toFixed(2)})` : 'Fetching...'}</b></div>
-                            </div>
-
-                            <div>
-                                <div style="display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">
-                                    <span>RECIPIENT (${escXbEx(activeCoin.sym)} • ${escXbEx(activeCoin.net)})</span>
-                                    <span id="xbExGasAddrBadge" style="color:${gasAddrBadge.col};">${gasAddrBadge.txt}</span>
-                                </div>
-                                <div class="xb-ex-addr-wrap">
-                                    <input type="text" class="xb-ex-input" id="xbExGasAddrInp" style="height:37px;"
-                                        value="${escXbEx(st.gasAddr)}" placeholder="Paste wallet on ${escXbEx(activeCoin.net)}..."
-                                        oninput="window._xbExState.gasAddr=this.value; const b=document.getElementById('xbExGasAddrBadge'), i=getXbExAddrStatus(this.value); if(b){b.innerText=i.txt;b.style.color=i.col;}">
-                                    <button type="button" class="xb-ex-paste-btn" onclick="pasteXbExAddr('gas')">📋 Paste</button>
-                                </div>
-                            </div>
-
-                            <button type="button" class="btn-ui primary" style="width:100%;height:41px;font-size:0.74rem;border-radius:11px;border:1px solid rgba(244,63,94,0.45);"
-                                ${(!qSel.ready || !spot.ready) ? 'disabled' : ''} onclick="submitXbExGasOrder()">
-                                ${(!qSel.ready || !spot.ready)
-                                    ? '⏳ Fetching Real-Time Price...'
-                                    : `⚡ Buy ${activeCoin.sym} (${fmtXbExTokenQty(estTokens, spot.usd)} ${activeCoin.sym}) — $${payUsdSel.toFixed(2)}`}
-                            </button>
                         </div>
                     `;
-                }
+                    const ctaHtml = `
+                        <button type="button" class="btn-ui primary" style="width:100%;height:40px;font-size:0.72rem;border-radius:10px;border:1px solid rgba(168,85,247,0.5);"
+                            ${(!qSel.ready || !spot.ready) ? 'disabled' : ''} onclick="submitXbExGasOrder()">
+                            ${(!qSel.ready || !spot.ready)
+                                ? '⏳ Fetching Real-Time Price...'
+                                : `⚡ Buy ${activeCoin.sym} (${fmtXbExTokenQty(estTokens, spot.usd)} ${activeCoin.sym}) — $${payUsdSel.toFixed(2)}`}
+                        </button>
+                    `;
+                    return { bodyHtml, ctaHtml, badge: `${curPkg.lbl} • ${activeCoin.sym}` };
+                };
 
-                // ---------------- MODE 3: CONVERT TO IDR (VISUAL PAYOUT CARD + ALLOCATION SLIDER) ----------------
-                else {
-                    st.mode = 'idr';
+                // ---- BUILDER 3: CONVERT TO IDR ----
+                const buildIdrParts = () => {
                     const amt = parseFloat(st.idrAmountUsd || '0') || 0;
                     const q = calcXbExConvertIdrQuote(amt);
                     const prov = getXbExActiveIdrProvider();
@@ -12597,123 +12736,252 @@ const XB_EX_BANK_THEMES = {
                     const idrSliderCap = bal > 0 ? bal : 100;
                     const idrSliderPct = Math.min(100, Math.max(0, Math.round((amt / idrSliderCap) * 100)));
 
-                    modeHtml = `
-                        <div class="xb-ex-panel">
-                            <!-- LIVE DYNAMIC PAYOUT CARD -->
-                            <div class="xb-ex-payout-card" style="background:${pTheme.bg};">
-                                <div class="xb-ex-payout-top">
-                                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-                                        <span class="xb-ex-monogram">${pTheme.mono}</span>
-                                        <div style="min-width:0;">
-                                            <div style="font-size:0.76rem;font-weight:800;line-height:1.15;">${escXbEx(prov.provider)}</div>
-                                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;opacity:0.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(pTheme.full)}</div>
-                                        </div>
+                    const bodyHtml = `
+                        <div class="xb-ex-payout-card" style="background:${pTheme.bg};">
+                            <div class="xb-ex-payout-top">
+                                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                                    <span class="xb-ex-monogram">${pTheme.mono}</span>
+                                    <div style="min-width:0;">
+                                        <div style="font-size:0.76rem;font-weight:800;line-height:1.15;">${escXbEx(prov.provider)}</div>
+                                        <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;opacity:0.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(pTheme.full)}</div>
                                     </div>
-                                    <span style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.28);flex-shrink:0;">${prov.isBank ? 'BANK' : 'E-WALLET'}</span>
                                 </div>
-                                <div class="xb-ex-payout-mid" style="padding:2px 0;">
-                                    <span id="xbExVisCardNum" style="font-family:'JetBrains Mono',monospace;font-size:0.9rem;font-weight:800;letter-spacing:1.2px;">${escXbEx(dispNum)}</span>
-                                </div>
-                                <div class="xb-ex-payout-bot">
-                                    <span id="xbExVisCardHolder" style="font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:700;opacity:0.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52%;">${escXbEx(dispHolder)}</span>
-                                    <span id="xbExVisCardNet" style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;font-weight:900;color:#a7f3d0;">${q.ready ? fmtXbExIdr(q.netIdr) : 'Syncing...'}</span>
-                                </div>
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.28);flex-shrink:0;">${prov.isBank ? 'BANK' : 'E-WALLET'}</span>
                             </div>
-
-                            <div class="xb-ex-well">
-                                <div class="xb-ex-well-top">
-                                    <span>CONVERT FROM WALLET (MIN $3.00)</span>
-                                    <span>BAL: <b style="color:#34d399;">$${bal.toFixed(2)}</b></span>
-                                </div>
-                                <div class="xb-ex-well-main">
-                                    <input type="number" step="any" min="0" class="xb-ex-amt-inp" id="xbExIdrAmtInp"
-                                        value="${escXbEx(st.idrAmountUsd)}" placeholder="0.00"
-                                        oninput="window._xbExState.idrAmountUsd=this.value; updateXbExDynamicCalc();">
-                                    <span class="xb-ex-tok-btn" style="cursor:default;border-color:rgba(16,185,129,0.5);">
-                                        ${getXbExCoinSvg('USDT', 18)}
-                                        <span>USDT</span>
-                                    </span>
-                                </div>
-                                <div class="xb-ex-slider-row" ontouchstart="event.stopPropagation();" ontouchmove="event.stopPropagation();" ontouchend="event.stopPropagation();">
-                                    <input type="range" min="0" max="100" value="${idrSliderPct}" id="xbExIdrSlider" class="xb-ex-slider"
-                                        oninput="onXbExIdrSlider(this.value)" onchange="onXbExIdrSlider(this.value)">
-                                    <span id="xbExIdrSliderPct" class="xb-ex-slider-pct">${idrSliderPct}%</span>
-                                </div>
+                            <div class="xb-ex-payout-mid" style="padding:2px 0;">
+                                <span id="xbExVisCardNum" style="font-family:'JetBrains Mono',monospace;font-size:0.9rem;font-weight:800;letter-spacing:1.2px;">${escXbEx(dispNum)}</span>
                             </div>
-
-                            <div class="xb-ex-presets">
-                                ${bal >= 4 ? `
-                                    <button type="button" class="xb-ex-pre-btn" onclick="onXbExIdrSlider(10)">10%</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="onXbExIdrSlider(25)">25%</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="onXbExIdrSlider(50)">50%</button>
-                                    <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="onXbExIdrSlider(100)">MAX</button>
-                                ` : `
-                                    <button type="button" class="xb-ex-pre-btn" onclick="setXbExIdrAmt(5)">$5</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="setXbExIdrAmt(10)">$10</button>
-                                    <button type="button" class="xb-ex-pre-btn" onclick="setXbExIdrAmt(25)">$25</button>
-                                    <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="setXbExIdrAmt(100)">$100</button>
-                                `}
+                            <div class="xb-ex-payout-bot">
+                                <span id="xbExVisCardHolder" style="font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:700;opacity:0.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52%;">${escXbEx(dispHolder)}</span>
+                                <span id="xbExVisCardNet" style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;font-weight:900;color:#a7f3d0;">${q.ready ? fmtXbExIdr(q.netIdr) : 'Syncing...'}</span>
                             </div>
+                        </div>
 
-                            <div class="xb-ex-pay-grid">
-                                <button type="button" class="xb-ex-pay-btn ${prov.isBank ? 'active' : ''}"
-                                    onclick="window._xbExState.idrPayType='bank'; renderXbExBody(true);">
-                                    🏦 Transfer Bank
-                                </button>
-                                <button type="button" class="xb-ex-pay-btn ${!prov.isBank ? 'active' : ''}"
-                                    onclick="window._xbExState.idrPayType='ewallet'; renderXbExBody(true);">
-                                    📱 E-Wallet
-                                </button>
+                        <div class="xb-ex-well">
+                            <div class="xb-ex-well-top">
+                                <span>CONVERT FROM WALLET (MIN $3.00)</span>
+                                <span>BAL: <b style="color:#34d399;">$${bal.toFixed(2)}</b></span>
                             </div>
+                            <div class="xb-ex-well-main">
+                                <input type="number" step="any" min="0" class="xb-ex-amt-inp" id="xbExIdrAmtInp"
+                                    value="${escXbEx(st.idrAmountUsd)}" placeholder="0.00"
+                                    oninput="window._xbExState.idrAmountUsd=this.value; updateXbExDynamicCalc();">
+                                <span class="xb-ex-tok-btn" style="cursor:default;border-color:rgba(16,185,129,0.5);">
+                                    ${getXbExCoinSvg('USDT', 18)}
+                                    <span>USDT</span>
+                                </span>
+                            </div>
+                            <div class="xb-ex-slider-row" ontouchstart="event.stopPropagation();" ontouchmove="event.stopPropagation();" ontouchend="event.stopPropagation();">
+                                <input type="range" min="0" max="100" value="${idrSliderPct}" id="xbExIdrSlider" class="xb-ex-slider"
+                                    oninput="onXbExIdrSlider(this.value)" onchange="onXbExIdrSlider(this.value)">
+                                <span id="xbExIdrSliderPct" class="xb-ex-slider-pct">${idrSliderPct}%</span>
+                            </div>
+                        </div>
 
-                            ${prov.isBank ? `
-                                <button type="button" class="xb-ex-bank-pick-btn" onclick="openXbExBankPicker()">
-                                    <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
-                                        <span class="xb-ex-monogram" style="background:${pTheme.bg};width:24px;height:24px;font-size:0.52rem;">${pTheme.mono}</span>
-                                        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(prov.provider)} — <span style="font-weight:600;color:var(--text-secondary);font-size:0.65rem;">${escXbEx(pTheme.full)}</span></span>
-                                    </span>
-                                    <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#38bdf8;flex-shrink:0;">Ganti ▼</span>
-                                </button>
+                        <div class="xb-ex-presets">
+                            ${bal >= 4 ? `
+                                <button type="button" class="xb-ex-pre-btn" onclick="onXbExIdrSlider(10)">10%</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="onXbExIdrSlider(25)">25%</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="onXbExIdrSlider(50)">50%</button>
+                                <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="onXbExIdrSlider(100)">MAX</button>
                             ` : `
-                                <button type="button" class="xb-ex-bank-pick-btn" onclick="openXbExEwalletPicker()">
-                                    <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
-                                        <span class="xb-ex-monogram" style="background:${pTheme.bg};width:24px;height:24px;font-size:0.52rem;">${pTheme.mono}</span>
-                                        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(prov.provider)} — <span style="font-weight:600;color:var(--text-secondary);font-size:0.65rem;">${escXbEx(pTheme.full)}</span></span>
-                                    </span>
-                                    <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#38bdf8;flex-shrink:0;">Select Wallet ▼</span>
-                                </button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="setXbExIdrAmt(5)">$5</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="setXbExIdrAmt(10)">$10</button>
+                                <button type="button" class="xb-ex-pre-btn" onclick="setXbExIdrAmt(25)">$25</button>
+                                <button type="button" class="xb-ex-pre-btn" style="color:#f43f5e;border-color:rgba(244,63,94,0.45);" onclick="setXbExIdrAmt(100)">$100</button>
                             `}
+                        </div>
 
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-                                <div>
-                                    <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">${escXbEx(prov.numLabel)}</div>
-                                    <input type="text" inputmode="${prov.isBank ? 'numeric' : 'tel'}" class="xb-ex-input" style="height:36px;"
-                                        value="${escXbEx(st.idrDest)}" placeholder="${escXbEx(prov.numPlaceholder)}"
-                                        oninput="window._xbExState.idrDest=this.value; updateXbExIdrVisualCard();">
-                                </div>
-                                <div>
-                                    <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">${escXbEx(prov.holderLabel)}</div>
-                                    <input type="text" class="xb-ex-input" style="height:36px;"
-                                        value="${escXbEx(st.idrHolder)}" placeholder="Nama Lengkap"
-                                        oninput="window._xbExState.idrHolder=this.value; updateXbExIdrVisualCard();">
-                                </div>
-                            </div>
-
-                            <div class="xb-ex-quote-box">
-                                <div class="xb-ex-qrow"><span>Live Market Rate</span><b id="xbExIdrRateLbl">${q.ready ? `1 USDT = ${fmtXbExIdr(q.idrRate)}` : 'Syncing live FX...'}</b></div>
-                                <div class="xb-ex-qrow"><span>Service &amp; Bank Fee</span><b id="xbExIdrFeeLbl">${q.ready ? `$${q.feeUsd.toFixed(2)} (${q.effPct.toFixed(1)}%) + Rp 2.500` : '...'}</b></div>
-                                <div class="xb-ex-qrow"><span>Net IDR Received</span><b id="xbExIdrNetOut" style="color:#34d399;font-size:0.74rem;">${q.ready ? fmtXbExIdr(q.netIdr) : 'Fetching rate...'}</b></div>
-                            </div>
-
-                            <button type="button" id="xbExIdrSubmitBtn" class="btn-ui primary" style="width:100%;height:41px;font-size:0.74rem;border-radius:11px;border:1px solid rgba(244,63,94,0.45);"
-                                ${!q.ready ? 'disabled' : ''} onclick="submitXbExIdrOrder()">
-                                ${!q.ready
-                                    ? '⏳ Fetching Live USD/IDR Rate...'
-                                    : (q.belowMin ? `Minimum Convert $${q.minUsd.toFixed(2)} USDT` : `Convert $${amt.toFixed(2)} ➔ ${fmtXbExIdr(q.netIdr)} (${prov.provider})`)}
+                        <div class="xb-ex-pay-grid">
+                            <button type="button" class="xb-ex-pay-btn ${prov.isBank ? 'active' : ''}"
+                                onclick="window._xbExState.idrPayType='bank'; renderXbExBody(true);">
+                                🏦 Transfer Bank
+                            </button>
+                            <button type="button" class="xb-ex-pay-btn ${!prov.isBank ? 'active' : ''}"
+                                onclick="window._xbExState.idrPayType='ewallet'; renderXbExBody(true);">
+                                📱 E-Wallet
                             </button>
                         </div>
+
+                        ${prov.isBank ? `
+                            <button type="button" class="xb-ex-bank-pick-btn" onclick="openXbExBankPicker()">
+                                <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                                    <span class="xb-ex-monogram" style="background:${pTheme.bg};width:24px;height:24px;font-size:0.52rem;">${pTheme.mono}</span>
+                                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(prov.provider)} — <span style="font-weight:600;color:var(--text-secondary);font-size:0.65rem;">${escXbEx(pTheme.full)}</span></span>
+                                </span>
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#38bdf8;flex-shrink:0;">Ganti ▼</span>
+                            </button>
+                        ` : `
+                            <button type="button" class="xb-ex-bank-pick-btn" onclick="openXbExEwalletPicker()">
+                                <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                                    <span class="xb-ex-monogram" style="background:${pTheme.bg};width:24px;height:24px;font-size:0.52rem;">${pTheme.mono}</span>
+                                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(prov.provider)} — <span style="font-weight:600;color:var(--text-secondary);font-size:0.65rem;">${escXbEx(pTheme.full)}</span></span>
+                                </span>
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#38bdf8;flex-shrink:0;">Select Wallet ▼</span>
+                            </button>
+                        `}
+
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+                            <div>
+                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">${escXbEx(prov.numLabel)}</div>
+                                <input type="text" inputmode="${prov.isBank ? 'numeric' : 'tel'}" class="xb-ex-input" style="height:36px;"
+                                    value="${escXbEx(st.idrDest)}" placeholder="${escXbEx(prov.numPlaceholder)}"
+                                    oninput="window._xbExState.idrDest=this.value; updateXbExIdrVisualCard();">
+                            </div>
+                            <div>
+                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;color:var(--text-muted);margin-bottom:4px;">${escXbEx(prov.holderLabel)}</div>
+                                <input type="text" class="xb-ex-input" style="height:36px;"
+                                    value="${escXbEx(st.idrHolder)}" placeholder="Nama Lengkap"
+                                    oninput="window._xbExState.idrHolder=this.value; updateXbExIdrVisualCard();">
+                            </div>
+                        </div>
+
+                        <div class="xb-ex-quote-box">
+                            <div class="xb-ex-qrow"><span>Live Market Rate</span><b id="xbExIdrRateLbl">${q.ready ? `1 USDT = ${fmtXbExIdr(q.idrRate)}` : 'Syncing live FX...'}</b></div>
+                            <div class="xb-ex-qrow"><span>Service &amp; Bank Fee</span><b id="xbExIdrFeeLbl">${q.ready ? `$${q.feeUsd.toFixed(2)} (${q.effPct.toFixed(1)}%) + Rp 2.500` : '...'}</b></div>
+                            <div class="xb-ex-qrow"><span>Net IDR Received</span><b id="xbExIdrNetOut" style="color:#34d399;font-size:0.74rem;">${q.ready ? fmtXbExIdr(q.netIdr) : 'Fetching rate...'}</b></div>
+                        </div>
                     `;
+                    const ctaHtml = `
+                        <button type="button" id="xbExIdrSubmitBtn" class="btn-ui primary" style="width:100%;height:40px;font-size:0.72rem;border-radius:10px;border:1px solid rgba(52,211,153,0.48);"
+                            ${!q.ready ? 'disabled' : ''} onclick="submitXbExIdrOrder()">
+                            ${!q.ready
+                                ? '⏳ Fetching Live USD/IDR Rate...'
+                                : (q.belowMin ? `Minimum Convert $${q.minUsd.toFixed(2)} USDT` : `🇮🇩 Convert $${amt.toFixed(2)} ➔ ${fmtXbExIdr(q.netIdr)} (${prov.provider})`)}
+                        </button>
+                    `;
+                    return { bodyHtml, ctaHtml, badge: prov.provider };
+                };
+
+                // =========================================================
+                // 🖥️ DESKTOP (>= 1100px): TOP BENTO 50:50 + 3 KOTAK SEJAJAR
+                // =========================================================
+                if (isPc3) {
+                    const swapP = buildSwapParts();
+                    const gasP  = buildGasParts();
+                    const idrP  = buildIdrParts();
+                    const exHeroSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0-3.5 3.5M7 4l3.5 3.5" stroke="#38bdf8"/><path d="M17 8v12m0 0 3.5-3.5M17 20l-3.5-3.5" stroke="#34d399"/></svg>`;
+                    const exDeskSvg = `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0-3 3m3-3 3 3"/><path d="M17 8v12m0 0 3-3m-3 3-3-3"/></svg>`;
+
+                    hub.innerHTML = `
+                        <!-- 1. TOP BENTO 50:50 (EXACT 116px HEIGHT SERAGAM DENGAN WALLET) -->
+                        <div class="xb-pc-mkt-top is-subplat">
+                            <div class="xb-pc-wal-brand-hero">
+                                <div class="xb-pc-wal-brand-row">
+                                    <span class="xb-pc-wal-logo-orb" style="color:#38bdf8;">${exHeroSvg}</span>
+                                    <h1 class="xb-pc-wal-brand-title"><span class="xb-brand-grad">XianBee-Tech</span> Exchange</h1>
+                                </div>
+                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;font-weight:700;color:var(--text-secondary);">
+                                    Instant Swap • Buy Crypto &amp; L2 Gas • Convert to IDR
+                                </div>
+                                <div class="xb-hero-plat-meta" style="margin-top:0;">
+                                    <span class="xb-mp-prim-pill">MULTI-CHAIN</span>
+                                    <span class="xb-mp-cnt-pill">● ${escXbEx(st.feedSource)}</span>
+                                </div>
+                            </div>
+
+                            <div class="xb-ex-collection">
+                                <div class="xb-ex-col-head">
+                                    <div class="xb-ex-col-brand full">
+                                        <div class="xb-ex-col-logo" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">
+                                            ${exDeskSvg}
+                                        </div>
+                                        <div style="min-width:0;flex:1;">
+                                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                                                <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                                                    <h2 class="xb-brand-grad" style="margin:0;font-weight:800;letter-spacing:-0.25px;">XianBee Exchange Desk</h2>
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="#38bdf8" style="flex-shrink:0;"><path d="M12 2l2.4 2.4 3.4-.5.9 3.3 3 1.7-1.1 3.2 1.1 3.2-3 1.7-.9 3.3-3.4-.5L12 22l-2.4-2.4-3.4.5-.9-3.3-3-1.7 1.1-3.2-1.1-3.2 3-1.7.9-3.3 3.4.5L12 2zm-1.2 13.4l5.2-5.2-1.4-1.4-3.8 3.8-1.6-1.6-1.4 1.4 3 3z"/></svg>
+                                                </div>
+                                                <button type="button" onclick="refreshXbExLivePrices(true)"
+                                                    style="border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.12);color:#38bdf8;border-radius:7px;padding:3px 9px;font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:800;cursor:pointer;flex-shrink:0;">
+                                                    ↻ ${st.lastSyncStr ? st.lastSyncStr.replace(' WIB','') : 'SYNC'}
+                                                </button>
+                                            </div>
+                                            <div id="xbExLiveMetaTxt" style="font-family:'JetBrains Mono',monospace;color:var(--text-secondary);">
+                                                ${escXbEx(st.feedSource)} • OxaPay Auto-Payout • Auto-Refund Guard
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="xb-ex-col-stats">
+                                    <div class="xb-ex-col-stat">
+                                        <div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-weight:700;">WALLET BAL</div>
+                                        <div id="xbExPcDeskBal" style="font-family:'JetBrains Mono',monospace;font-weight:800;color:#34d399;">$${bal.toFixed(2)} USDT</div>
+                                    </div>
+                                    <div class="xb-ex-col-stat">
+                                        <div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-weight:700;">LIVE RATE</div>
+                                        <div id="xbExPcDeskRate" style="font-family:'JetBrains Mono',monospace;font-weight:800;color:#38bdf8;">${idrTxt}</div>
+                                    </div>
+                                    <div class="xb-ex-col-stat">
+                                        <div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-weight:700;">NETWORKS</div>
+                                        <div style="font-family:'JetBrains Mono',monospace;font-weight:800;color:#c084fc;">${enabledCoins.length} Chains</div>
+                                    </div>
+                                    <div class="xb-ex-col-stat">
+                                        <div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-weight:700;">PAYOUT</div>
+                                        <div style="font-family:'JetBrains Mono',monospace;font-weight:800;color:#fbbf24;">Auto 24/7</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2. 3 KOTAK SEJAJAR: SWAP | BUY CRYPTO | CONVERT IDR -->
+                        <div class="xb-pc-ex-grid-3">
+                            <!-- KOTAK 1: INSTANT SWAP -->
+                            <div class="xb-pc-ex-col">
+                                <div class="xb-pc-ex-col-hdr">
+                                    <span class="xb-pc-ex-col-title">
+                                        <span class="xb-pc-ex-col-ico" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0-3 3m3-3 3 3M17 8v12m0 0 3-3m-3 3-3-3"/></svg>
+                                        </span>
+                                        <span>Instant Swap</span>
+                                    </span>
+                                    <span class="xb-ex-chip" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">${escXbEx(swapP.badge)}</span>
+                                </div>
+                                <div class="xb-pc-ex-col-body">${swapP.bodyHtml}</div>
+                                <div class="xb-pc-ex-col-foot">${swapP.ctaHtml}</div>
+                            </div>
+
+                            <!-- KOTAK 2: BUY CRYPTO & L2 GAS -->
+                            <div class="xb-pc-ex-col">
+                                <div class="xb-pc-ex-col-hdr">
+                                    <span class="xb-pc-ex-col-title">
+                                        <span class="xb-pc-ex-col-ico" style="color:#c084fc;border-color:rgba(192,132,252,0.45);">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                                        </span>
+                                        <span>Buy Crypto &amp; Gas</span>
+                                    </span>
+                                    <span class="xb-ex-chip" style="color:#c084fc;border-color:rgba(192,132,252,0.45);">${escXbEx(gasP.badge)}</span>
+                                </div>
+                                <div class="xb-pc-ex-col-body">${gasP.bodyHtml}</div>
+                                <div class="xb-pc-ex-col-foot">${gasP.ctaHtml}</div>
+                            </div>
+
+                            <!-- KOTAK 3: CONVERT TO IDR -->
+                            <div class="xb-pc-ex-col">
+                                <div class="xb-pc-ex-col-hdr">
+                                    <span class="xb-pc-ex-col-title">
+                                        <span class="xb-pc-ex-col-ico" style="color:#34d399;border-color:rgba(52,211,153,0.45);">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                                        </span>
+                                        <span>Convert to IDR</span>
+                                    </span>
+                                    <span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.45);">${escXbEx(idrP.badge)}</span>
+                                </div>
+                                <div class="xb-pc-ex-col-body">${idrP.bodyHtml}</div>
+                                <div class="xb-pc-ex-col-foot">${idrP.ctaHtml}</div>
+                            </div>
+                        </div>
+                    `;
+                    return;
                 }
+
+                // =========================================================
+                // 📱 MOBILE (< 1100px): 100% ORIGINAL SINGLE-PANEL VIEW
+                // =========================================================
+                let activePart;
+                if (st.mode === 'swap') activePart = buildSwapParts();
+                else if (st.mode === 'gas') activePart = buildGasParts();
+                else { st.mode = 'idr'; activePart = buildIdrParts(); }
 
                 hub.innerHTML = `
                     <div class="xb-ex-livebar">
@@ -12744,7 +13012,10 @@ const XB_EX_BANK_THEMES = {
                         </button>
                     </div>
 
-                    ${modeHtml}
+                    <div class="xb-ex-panel">
+                        ${activePart.bodyHtml}
+                        ${activePart.ctaHtml}
+                    </div>
                 `;
             }
 
@@ -13010,6 +13281,7 @@ const XB_EX_BANK_THEMES = {
             // ---------------- ORDER VALIDATORS -> OPEN 6-DIGIT PIN MODAL ----------------
             function submitXbExSwapOrder() {
                 const st = window._xbExState;
+                st.mode = 'swap';
                 const coin = getXbExCoin(st.swapTo);
                 const spot = getXbExSpot(coin);
                 const pay = parseFloat(st.swapPayUsd || '0') || 0;
@@ -13038,6 +13310,7 @@ const XB_EX_BANK_THEMES = {
 
             function submitXbExGasOrder() {
                 const st = window._xbExState;
+                st.mode = 'gas';
                 const coin = getXbExCoin(st.gasCoin);
                 const spot = getXbExSpot(coin);
                 const pkg = XB_EX_GAS_PKGS[st.gasPkgIdx] || XB_EX_GAS_PKGS[0];
@@ -13069,6 +13342,7 @@ const XB_EX_BANK_THEMES = {
 
             function submitXbExIdrOrder() {
                 const st = window._xbExState;
+                st.mode = 'idr';
                 const amt = parseFloat(st.idrAmountUsd || '0') || 0;
                 const q = calcXbExConvertIdrQuote(amt);
                 const prov = getXbExActiveIdrProvider();
@@ -19719,9 +19993,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             else if (actKey.startsWith('bst_') && accBst) accBst.classList.add('open');
             else if (actKey.startsWith('ws_') && accWs) accWs.classList.add('open');
 
-            // 3. Keep Desktop Cockpit Locked (Marketplace, Boost Service & Wallet)
-            const isDeskWallet = (activeTab === 'wallet' && !(window._xbExState && window._xbExState.walletTab === 'exchange'));
-            const lockMkt = (activeTab === 'home' || activeTab === 'boost' || isDeskWallet);
+            // 3. Keep Desktop Cockpit Locked (Marketplace, Boost Service, Wallet & Exchange)
+            const lockMkt = (activeTab === 'home' || activeTab === 'boost' || activeTab === 'wallet');
             document.body.classList.toggle('xb-pc-mkt-lock', lockMkt);
         }
 
@@ -21406,7 +21679,14 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             walHeroEl.className = 'xb-pc-wal-brand-hero';
             walHeroEl.innerHTML = `
                 <div class="xb-pc-wal-brand-row">
-                    <span class="xb-pc-wal-logo-orb"><img src="logo.png" alt="XianBee-Tech"></span>
+                    <span class="xb-pc-wal-logo-orb" style="color:#38bdf8;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v2" stroke="#38bdf8"/>
+                            <path d="M3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3" stroke="#818cf8"/>
+                            <rect x="15" y="11" width="7" height="5" rx="1.5" fill="rgba(52,211,153,0.22)" stroke="#34d399"/>
+                            <circle cx="18" cy="13.5" r="0.9" fill="#34d399" stroke="none"/>
+                        </svg>
+                    </span>
                     <h1 class="xb-pc-wal-brand-title"><span class="xb-brand-grad">XianBee-Tech</span> Wallet</h1>
                 </div>
                 <div style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;font-weight:700;color:var(--text-secondary);">
