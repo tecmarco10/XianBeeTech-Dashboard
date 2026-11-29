@@ -24812,8 +24812,28 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             btn.innerHTML = `<span>${json.auto_fulfill ? '● AUTO ON' : '○ PAUSED'}</span>`;
                         }
                     }
+                    const prevInvs = new Set((window._admBoostQueueCache || []).map(x => String(x && x.invoice_id || '')));
                     window._admBoostQueueCache = Array.isArray(json.orders) ? json.orders : [];
                     localStorage.setItem('xb_adm_boost_queue_cache', JSON.stringify(window._admBoostQueueCache.slice(0, 35)));
+
+                    // Auto-sync notif ke Web App PC bila ada order QUEUED/RUNNING baru dari device lain (HP/Buyer)
+                    if (prevInvs.size > 0) {
+                        const existingAdminNotifs = JSON.parse(localStorage.getItem('xb_admin_notifs') || '[]');
+                        window._admBoostQueueCache.forEach(o => {
+                            const oid = String(o && o.invoice_id || '');
+                            const ost = String(o && o.status || '').toUpperCase();
+                            if (!oid || prevInvs.has(oid) || !['QUEUED', 'RUNNING'].includes(ost)) return;
+                            const alreadyInFeed = existingAdminNotifs.some(n => String(n.title || '').includes(oid) || String(n.body || '').includes(oid));
+                            if (!alreadyInFeed && typeof pushInWebNotification === 'function') {
+                                pushInWebNotification(
+                                    'admin',
+                                    `🚀 NEW BOOST ORDER (${oid})`,
+                                    `🔹 <code>Invoice</code> ▸ <code>${oid}</code>\n🔹 <code>Service</code> ▸ <b>${String(o.service_type || 'boost').toUpperCase()} (+${o.qty || 0})</b>\n🔹 <code>Target</code> ▸ <code>${o.target_clean || o.target_url || '-'}</code>\n🔹 <code>Price</code> ▸ <b>$${Number(o.price_usd || 0).toFixed(2)} USDT</b>`
+                                );
+                                showToast(`🚀 New Boost Order masuk: ${oid}!`);
+                            }
+                        });
+                    }
                     if (notify) showToast(`✅ Synced ${window._admBoostQueueCache.length} boost order(s) & ${window._xbActivePatPoolCount} active PATs!`);
                 }
             } catch (e) {
@@ -38643,6 +38663,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         checkInitialAuthGate();
         switchTab('home');
         setInterval(updateAuthPortalTickers, 5000);
+        setInterval(() => {
+            if (activeTab === 'admin' && _adminActiveSubTab === 'boost_ops' && !document.querySelector('.modal-overlay.active')) {
+                if (typeof refreshAdminBoostOps === 'function') refreshAdminBoostOps(false);
+            }
+        }, 15000);
         setInterval(() => {
             if (activeTab === 'boost' && (!window._bstPlatform || window._bstPlatform === 'github') && document.getElementById('xbPcBoostMonitorCol')) {
                 syncBuyerBoostMonitorTerminal(false);
