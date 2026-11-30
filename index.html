@@ -26717,6 +26717,16 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         badge: '● Live',
                         badgeColor: '#38bdf8',
                         action: 'openStoreGlobal3DTelemetry()'
+                    },
+                    {
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`,
+                        accent: '#f472b6',
+                        title: 'Theme Studio',
+                        sub: '6 Themes • Global Sync & Lock',
+                        badge: (typeof getXbGlobalThemeBadge === 'function') ? getXbGlobalThemeBadge() : 'Obsidian',
+                        badgeColor: '#f472b6',
+                        span2: true,
+                        action: "execAdminCmd('manage_global_theme')"
                     }
                 ],
                 system: [
@@ -28850,6 +28860,8 @@ let _ghAgeCheckerResults = [];
                 openAdminFlashSaleManagerModal();
             } else if (cmd === 'manage_box_visibility') {
                 openAdminBoxVisibilityModal();
+            } else if (cmd === 'manage_global_theme') {
+                openAdminThemeStudioModal();
             } else if (cmd === 'open_admin_notifs') {
                 openNotificationsModal();
                 switchNotifFeed('admin');
@@ -41028,6 +41040,308 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         updateLangSwitchUI();
         xbTranslateNodeTree(document.body);
         _xbI18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    </script>
+
+    <!-- 🎨 MULTI-THEME STUDIO CSS & GLOBAL SYNC ENGINE -->
+    <style id="xbMultiThemeStudioCss">
+        [data-theme="cyber"] {
+            --bg-body: #050714;
+            --bg-surface: #090d20;
+            --bg-card: #0c1229;
+            --bg-input: #070b1a;
+            --bg-soft: rgba(0, 240, 255, 0.06);
+            --ex-card-bg: #0c1229;
+            --ex-hairline: rgba(0, 240, 255, 0.22);
+            --border-subtle: rgba(0, 240, 255, 0.2);
+            --border-focus: rgba(168, 85, 247, 0.65);
+            --accent-primary: #a855f7;
+            --accent-cyan: #00f0ff;
+            --grad-primary: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 55%, #ec4899 100%);
+            --grad-subtle: linear-gradient(135deg, rgba(0, 240, 255, 0.12) 0%, rgba(168, 85, 247, 0.14) 100%);
+        }
+        [data-theme="emerald"] {
+            --bg-body: #040f0b;
+            --bg-surface: #071912;
+            --bg-card: #0a2219;
+            --bg-input: #05140e;
+            --bg-soft: rgba(16, 185, 129, 0.08);
+            --ex-card-bg: #0a2219;
+            --ex-hairline: rgba(52, 211, 153, 0.24);
+            --border-subtle: rgba(52, 211, 153, 0.22);
+            --border-focus: rgba(52, 211, 153, 0.65);
+            --accent-primary: #10b981;
+            --accent-cyan: #34d399;
+            --grad-primary: linear-gradient(135deg, #059669 0%, #10b981 55%, #06b6d4 100%);
+            --grad-subtle: linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(6, 182, 212, 0.12) 100%);
+        }
+        [data-theme="gold"] {
+            --bg-body: #0d0a04;
+            --bg-surface: #161107;
+            --bg-card: #1d1609;
+            --bg-input: #110d05;
+            --bg-soft: rgba(245, 158, 11, 0.08);
+            --ex-card-bg: #1d1609;
+            --ex-hairline: rgba(251, 191, 36, 0.26);
+            --border-subtle: rgba(251, 191, 36, 0.22);
+            --border-focus: rgba(251, 191, 36, 0.68);
+            --accent-primary: #d97706;
+            --accent-cyan: #fbbf24;
+            --grad-primary: linear-gradient(135deg, #b45309 0%, #f59e0b 55%, #fde047 100%);
+            --grad-subtle: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(234, 179, 8, 0.12) 100%);
+        }
+        [data-theme="crimson"] {
+            --bg-body: #100508;
+            --bg-surface: #1a090e;
+            --bg-card: #220c13;
+            --bg-input: #14060a;
+            --bg-soft: rgba(239, 68, 68, 0.08);
+            --ex-card-bg: #220c13;
+            --ex-hairline: rgba(248, 113, 113, 0.26);
+            --border-subtle: rgba(248, 113, 113, 0.22);
+            --border-focus: rgba(244, 63, 94, 0.68);
+            --accent-primary: #dc2626;
+            --accent-cyan: #fb7185;
+            --grad-primary: linear-gradient(135deg, #be123c 0%, #ef4444 55%, #f97316 100%);
+            --grad-subtle: linear-gradient(135deg, rgba(239, 68, 68, 0.14) 0%, rgba(244, 63, 94, 0.12) 100%);
+        }
+
+        .xb-th-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .xb-th-card {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 9px 10px;
+            border-radius: 11px;
+            background: var(--bg-input);
+            border: 1.5px solid var(--ex-hairline);
+            cursor: pointer;
+            text-align: left;
+            transition: border-color 0.18s ease, transform 0.15s ease;
+        }
+        .xb-th-card:active { transform: scale(0.98); }
+        .xb-th-card.active {
+            border-color: var(--th-acc, #38bdf8);
+            box-shadow: 0 0 0 1px var(--th-acc, #38bdf8) inset, 0 6px 16px rgba(0, 0, 0, 0.35);
+        }
+        .xb-th-swatch {
+            height: 28px;
+            border-radius: 7px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.52rem;
+            font-weight: 800;
+        }
+    </style>
+
+    <script id="xbMultiThemeStudioJs">
+        const XB_THEME_CATALOG = [
+            { key: 'obsidian', name: 'Obsidian Dark',  sub: 'Default Executive Dark', bg: 'linear-gradient(135deg,#070b18,#1e293b)', acc: '#38bdf8', txt: '#f8fafc' },
+            { key: 'platinum', name: 'Platinum Light', sub: 'Clean Bright Mode',      bg: 'linear-gradient(135deg,#f1f5f9,#cbd5e1)', acc: '#2563eb', txt: '#0f172a' },
+            { key: 'cyber',    name: 'Cyber Neon',     sub: 'Cyan & Violet Matrix',   bg: 'linear-gradient(135deg,#050714,#2e1065)', acc: '#00f0ff', txt: '#e0f2fe' },
+            { key: 'emerald',  name: 'Emerald Vault',  sub: 'Matrix Security Green',  bg: 'linear-gradient(135deg,#040f0b,#064e3b)', acc: '#34d399', txt: '#d1fae5' },
+            { key: 'gold',     name: 'Royal Gold',     sub: 'VIP Luxury Amber',       bg: 'linear-gradient(135deg,#0d0a04,#78350f)', acc: '#fbbf24', txt: '#fef3c7' },
+            { key: 'crimson',  name: 'Crimson Ops',    sub: 'Red Stealth Command',    bg: 'linear-gradient(135deg,#100508,#7f1d1d)', acc: '#fb7185', txt: '#ffe4e6' }
+        ];
+
+        window._xbGlobalThemeCfg = (function () {
+            try {
+                return Object.assign({ theme: 'obsidian', locked: false, updated_ts: 0 }, JSON.parse(localStorage.getItem('xb_global_theme_cfg') || '{}'));
+            } catch (e) {
+                return { theme: 'obsidian', locked: false, updated_ts: 0 };
+            }
+        })();
+
+        function getXbGlobalThemeBadge() {
+            const cfg = window._xbGlobalThemeCfg || { theme: 'obsidian', locked: false };
+            const found = XB_THEME_CATALOG.find(t => t.key === cfg.theme) || XB_THEME_CATALOG[0];
+            return (cfg.locked ? '🔒 ' : '🎨 ') + found.name.split(' ')[0];
+        }
+
+        function applyXbCustomTheme(themeKey, saveUserPref = true) {
+            const valid = XB_THEME_CATALOG.some(t => t.key === themeKey) ? themeKey : 'obsidian';
+            document.documentElement.setAttribute('data-theme', valid);
+            try { currentTheme = valid; } catch (e) {}
+            window.currentTheme = valid;
+            if (saveUserPref) {
+                localStorage.setItem('xb_theme', valid);
+                localStorage.setItem('theme', valid);
+                localStorage.setItem('xb_user_picked_theme', valid);
+            }
+            if (typeof syncExchangeBottomLayout === 'function') {
+                setTimeout(syncExchangeBottomLayout, 40);
+            }
+        }
+
+        // Hook tombol ganti tema agar mendukung 6 tema + patuh Global Lock Admin
+        (function hookXbToggleTheme() {
+            const _origToggle = window.toggleTheme;
+            window.toggleTheme = function () {
+                const cfg = window._xbGlobalThemeCfg || { theme: 'obsidian', locked: false };
+                const isAdm = (typeof ADMIN_IDS !== 'undefined') && ADMIN_IDS.includes(String(currentUserId || ''));
+                if (cfg.locked && !isAdm) {
+                    const meta = XB_THEME_CATALOG.find(t => t.key === cfg.theme) || XB_THEME_CATALOG[0];
+                    applyXbCustomTheme(meta.key, false);
+                    if (typeof showToast === 'function') showToast(`🔒 Theme locked to ${meta.name} by Admin.`);
+                    return;
+                }
+                const cur = document.documentElement.getAttribute('data-theme') || 'obsidian';
+                const idx = XB_THEME_CATALOG.findIndex(t => t.key === cur);
+                const next = XB_THEME_CATALOG[(idx + 1) % XB_THEME_CATALOG.length];
+                applyXbCustomTheme(next.key, true);
+                if (typeof showToast === 'function') showToast(`🎨 Theme: ${next.name}`);
+            };
+            window._origToggleThemeFallback = _origToggle;
+        })();
+
+        async function pullGlobalThemeConfig(silent = true) {
+            try {
+                const res = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'get_global_theme_config' })
+                });
+                const json = await res.json();
+                if (json && json.result && json.config) {
+                    window._xbGlobalThemeCfg = json.config;
+                    localStorage.setItem('xb_global_theme_cfg', JSON.stringify(json.config));
+                    const userPicked = localStorage.getItem('xb_user_picked_theme');
+                    if (json.config.locked || !userPicked) {
+                        applyXbCustomTheme(json.config.theme || 'obsidian', false);
+                    }
+                    if (!silent && typeof showToast === 'function') showToast('🎨 Global theme synced!');
+                }
+            } catch (e) {}
+        }
+
+        window._xbThemeStudioDraft = null;
+
+        function openAdminThemeStudioModal() {
+            if (!ADMIN_IDS.includes(String(currentUserId || ''))) {
+                return showToast('🔒 Admin access only.');
+            }
+            const cfg = window._xbGlobalThemeCfg || { theme: 'obsidian', locked: false };
+            window._xbThemeStudioDraft = { theme: cfg.theme || 'obsidian', locked: Boolean(cfg.locked) };
+            renderAdminThemeStudioModal();
+        }
+
+        function selectDraftThemeStudio(tKey) {
+            if (!window._xbThemeStudioDraft) return;
+            window._xbThemeStudioDraft.theme = tKey;
+            applyXbCustomTheme(tKey, false); // Live preview langsung di layar
+            renderAdminThemeStudioModal();
+        }
+
+        function toggleDraftThemeLock() {
+            if (!window._xbThemeStudioDraft) return;
+            window._xbThemeStudioDraft.locked = !window._xbThemeStudioDraft.locked;
+            renderAdminThemeStudioModal();
+        }
+
+        async function saveAdminGlobalThemeConfig() {
+            const draft = window._xbThemeStudioDraft || { theme: 'obsidian', locked: false };
+            const btn = document.getElementById('btnSaveGlobalTheme');
+            if (btn) { btn.disabled = true; btn.innerText = '⏳ Saving Globally...'; }
+            try {
+                const res = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'set_global_theme_config',
+                        secret: getAdminSecret(),
+                        theme: draft.theme,
+                        locked: draft.locked
+                    })
+                });
+                const json = await res.json();
+                if (json && json.result && json.config) {
+                    window._xbGlobalThemeCfg = json.config;
+                    localStorage.setItem('xb_global_theme_cfg', JSON.stringify(json.config));
+                    applyXbCustomTheme(json.config.theme, true);
+                    showToast(`✅ Global Theme updated: ${json.config.theme.toUpperCase()}${json.config.locked ? ' (LOCKED)' : ''}!`);
+                    closeModal('paymentGatewayModal');
+                    if (activeTab === 'admin') renderViewport();
+                } else {
+                    showToast('❌ ' + ((json && json.error) || 'Failed to save theme config.'));
+                    if (btn) { btn.disabled = false; btn.innerText = '✅ Save & Apply Globally'; }
+                }
+            } catch (e) {
+                showToast('⚠️ Network error saving global theme.');
+                if (btn) { btn.disabled = false; btn.innerText = '✅ Save & Apply Globally'; }
+            }
+        }
+
+        function renderAdminThemeStudioModal() {
+            const modal = document.getElementById('paymentGatewayModal');
+            const body = document.getElementById('paymentGatewayBody');
+            if (!modal || !body) return;
+            modal.classList.remove('xb-fullpage-modal', 'xb-cyber-telem-modal', 'xb-bw-modal');
+            modal.classList.add('active');
+
+            const draft = window._xbThemeStudioDraft || { theme: 'obsidian', locked: false };
+            body.innerHTML = `
+                <div class="xb-ex-modal-hdr">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        <span class="xb-ex-gh-badge" style="width:30px;height:30px;background:linear-gradient(135deg,#ec4899,#7c3aed);border-color:rgba(255,255,255,0.35);">🎨</span>
+                        <div style="min-width:0;">
+                            <h3 class="xb-brand-grad" style="margin:0;font-size:0.88rem;font-weight:800;">Theme Studio (Global)</h3>
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:#34d399;font-weight:800;">LIVE PREVIEW • 6 STORE THEMES</div>
+                        </div>
+                    </div>
+                    <button type="button" class="xb-ex-mclose" onclick="closeModal('paymentGatewayModal')">✕</button>
+                </div>
+
+                <div class="xb-th-grid" style="margin-bottom:10px;">
+                    ${XB_THEME_CATALOG.map(t => {
+                        const isAct = draft.theme === t.key;
+                        return `
+                            <button type="button" class="xb-th-card ${isAct ? 'active' : ''}" style="--th-acc:${t.acc};" onclick="selectDraftThemeStudio('${t.key}')">
+                                <div class="xb-th-swatch" style="background:${t.bg};color:${t.txt};">
+                                    <span>${isAct ? '✓ ACTIVE' : t.key.toUpperCase()}</span>
+                                    <span style="width:10px;height:10px;border-radius:50%;background:${t.acc};display:inline-block;"></span>
+                                </div>
+                                <div>
+                                    <div style="font-size:0.72rem;font-weight:800;color:var(--text-primary);">${t.name}</div>
+                                    <div style="font-size:0.54rem;color:var(--text-muted);">${t.sub}</div>
+                                </div>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+
+                <div class="xb-wal-card" style="padding:9px 11px;margin-bottom:11px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <div style="min-width:0;flex:1;">
+                        <div style="font-size:0.72rem;font-weight:800;color:var(--text-primary);">🔒 Lock Theme for All Buyers</div>
+                        <div style="font-size:0.56rem;color:var(--text-secondary);">
+                            ${draft.locked ? 'ON: Semua pembeli otomatis memakai tema ini.' : 'OFF: Jadi tema default, pembeli tetap bebas ganti.'}
+                        </div>
+                    </div>
+                    <button type="button" class="xb-prf-toggle-pill ${draft.locked ? 'on' : ''}" onclick="toggleDraftThemeLock()" aria-label="Lock global theme"></button>
+                </div>
+
+                <div style="display:grid;grid-template-columns:0.85fr 1.5fr;gap:7px;">
+                    <button type="button" class="btn-ui secondary" style="padding:10px 6px;font-size:0.7rem;border-radius:10px;" onclick="selectDraftThemeStudio('obsidian')">♻️ Default</button>
+                    <button type="button" id="btnSaveGlobalTheme" class="btn-ui primary" style="padding:10px 8px;font-size:0.72rem;border-radius:10px;" onclick="saveAdminGlobalThemeConfig()">✅ Save &amp; Apply Globally</button>
+                </div>
+            `;
+        }
+
+        // Auto-apply saved theme & sync global config on boot
+        (function bootXbThemeStudio() {
+            const cfg = window._xbGlobalThemeCfg || { theme: 'obsidian', locked: false };
+            const userPicked = localStorage.getItem('xb_user_picked_theme');
+            if (cfg.locked) applyXbCustomTheme(cfg.theme, false);
+            else if (userPicked && XB_THEME_CATALOG.some(t => t.key === userPicked)) applyXbCustomTheme(userPicked, false);
+            setTimeout(() => pullGlobalThemeConfig(true), 600);
+            setInterval(() => pullGlobalThemeConfig(true), 60000);
+        })();
     </script>
 </body>
 </html>
