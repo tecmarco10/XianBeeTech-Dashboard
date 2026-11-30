@@ -18764,7 +18764,8 @@ function renderXbExBody(forceFull = false) {
                     { key: 'x_aged_21_23', tag: '2021–23', title: 'Standard Aged X', filter: 'AGED', tier: 'EPIC', cls: 'xb-tier-epic', usdt: 12.00, desc: 'Warmed aged X account resistant to shadowban.' },
                     { key: 'x_high_flw',   tag: '1K–10K+', title: 'High Followers X', filter: 'FLW', tier: 'LEGENDARY', cls: 'xb-tier-legendary', usdt: 25.00, desc: 'Aged X account with organic high follower count.' },
                     { key: 'x_crypto',     tag: 'WEB3',    title: 'Crypto & Airdrop Ready', filter: 'CRYPTO', tier: 'MYTHIC', cls: 'xb-tier-mythic', usdt: 35.00, desc: 'Pre-warmed Web3/CT engagement profile + 2FA.' },
-                    { key: 'x_blue',       tag: 'BLUE',    title: 'Verified Blue Ready', filter: 'CRYPTO', tier: 'RARE', cls: 'xb-tier-rare', usdt: 45.00, desc: 'High-trust X account eligible for Premium Blue.' }
+                    { key: 'x_blue',       tag: 'BLUE',    title: 'Verified Blue Ready', filter: 'CRYPTO', tier: 'RARE', cls: 'xb-tier-rare', usdt: 45.00, desc: 'High-trust X account eligible for Premium Blue.' },
+                    { key: 'x_ads',        tag: 'ADS/KOL', title: 'Ads & KOL Ready',     filter: 'FLW',    tier: 'EPIC', cls: 'xb-tier-epic', usdt: 32.00, desc: 'High-trust monetizable X account ready for Ads & KOL campaigns.' }
                 ]
             },
             discord: {
@@ -18780,7 +18781,8 @@ function renderXbExBody(forceFull = false) {
                     { key: 'dc_aged_21_23', tag: '2021–23', title: 'Warmed Discord', filter: 'AGED', tier: 'RARE', cls: 'xb-tier-rare', usdt: 8.00, desc: 'Phone & email verified aged Discord profile.' },
                     { key: 'dc_early',      tag: 'EARLY',   title: 'Early Supporter Badge', filter: 'BADGE', tier: 'MYTHIC', cls: 'xb-tier-mythic', usdt: 85.00, desc: 'Authentic Early Supporter legacy badge account.' },
                     { key: 'dc_dev',        tag: 'DEV',     title: 'Active Dev & HypeSquad', filter: 'BADGE', tier: 'EPIC', cls: 'xb-tier-epic', usdt: 18.00, desc: 'Unlocked Active Developer + HypeSquad badges.' },
-                    { key: 'dc_billing',    tag: 'NITRO',   title: 'Clean Billing & Nitro', filter: 'BILL', tier: 'LEGENDARY', cls: 'xb-tier-legendary', usdt: 22.00, desc: 'Clean billing history ready for server boosts.' }
+                    { key: 'dc_billing',    tag: 'CLEAN',   title: 'Clean Billing Mail',  filter: 'BILL',  tier: 'LEGENDARY', cls: 'xb-tier-legendary', usdt: 20.00, desc: 'Clean billing history with verified mail & full token.' },
+                    { key: 'dc_nitro',      tag: 'NITRO',   title: 'Nitro & Boosted',     filter: 'BILL',  tier: 'MYTHIC',    cls: 'xb-tier-mythic',    usdt: 28.00, desc: 'Active Nitro / Boost-ready Discord account for servers.' }
                 ]
             },
             reddit: {
@@ -19889,16 +19891,86 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const digYears = [];
             for (let y = startYr; y <= 2026; y++) digYears.push(String(y));
 
+            const XB_PC_SOCIAL_BENTO = {
+                x: [
+                    { k: 'x_high_flw', lbl: 'High Followers', png: 'https://img.icons8.com/ios-filled/48/ffffff/groups.png' },
+                    { k: 'x_crypto',   lbl: 'Crypto / Web3',  png: 'https://img.icons8.com/ios-filled/48/ffffff/bitcoin.png' },
+                    { k: 'x_blue',     lbl: 'Blue Verified',  png: 'https://img.icons8.com/ios-filled/48/ffffff/verified-account.png' },
+                    { k: 'x_ads',      lbl: 'Ads / KOL',      png: 'https://img.icons8.com/ios-filled/48/ffffff/commercial.png' }
+                ],
+                discord: [
+                    { k: 'dc_early',   lbl: 'Early Supporter', png: 'https://img.icons8.com/ios-filled/48/ffffff/crown.png' },
+                    { k: 'dc_dev',     lbl: 'Active Dev',      png: 'https://img.icons8.com/ios-filled/48/ffffff/code.png' },
+                    { k: 'dc_billing', lbl: 'Clean Billing',   png: 'https://img.icons8.com/ios-filled/48/ffffff/bank-card-back-side.png' },
+                    { k: 'dc_nitro',   lbl: 'Nitro / Boosted', png: 'https://img.icons8.com/ios-filled/48/ffffff/diamond.png' }
+                ],
+                reddit: [
+                    { k: 'rd_karma_1k',  lbl: 'Karma 1K–5K',  png: 'https://img.icons8.com/ios-filled/48/ffffff/combo-chart.png' },
+                    { k: 'rd_karma_10k', lbl: 'Karma 10K+',   png: 'https://img.icons8.com/ios-filled/48/ffffff/trophy.png' },
+                    { k: 'rd_crypto',    lbl: 'Crypto Ready', png: 'https://img.icons8.com/ios-filled/48/ffffff/bitcoin.png' },
+                    { k: 'rd_cqs',       lbl: 'High CQS',     png: 'https://img.icons8.com/ios-filled/48/ffffff/security-checked.png' }
+                ],
+                instagram: [
+                    { k: 'ig_flw_1k',  lbl: '1K–5K Flw',      png: 'https://img.icons8.com/ios-filled/48/ffffff/groups.png' },
+                    { k: 'ig_flw_10k', lbl: 'Creator 10K+',   png: 'https://img.icons8.com/ios-filled/48/ffffff/star.png' },
+                    { k: 'ig_biz',     lbl: 'Business & Ads', png: 'https://img.icons8.com/ios-filled/48/ffffff/briefcase.png' },
+                    { k: 'ig_og',      lbl: 'OG Email',       png: 'https://img.icons8.com/ios-filled/48/ffffff/new-post.png' }
+                ],
+                facebook: [
+                    { k: 'fb_mkt',        lbl: 'Marketplace',  png: 'https://img.icons8.com/ios-filled/48/ffffff/shop.png' },
+                    { k: 'fb_ads',        lbl: 'Verified Ads', png: 'https://img.icons8.com/ios-filled/48/ffffff/verified-account.png' },
+                    { k: 'fb_bm',         lbl: 'BM250 Ready',  png: 'https://img.icons8.com/ios-filled/48/ffffff/briefcase.png' },
+                    { k: 'fb_reinstated', lbl: 'Reinstated',   png: 'https://img.icons8.com/ios-filled/48/ffffff/security-checked.png' }
+                ],
+                tiktok: [
+                    { k: 'tt_flw_1k',    lbl: '1K+ Live',       png: 'https://img.icons8.com/ios-filled/48/ffffff/video-call.png' },
+                    { k: 'tt_flw_10k',   lbl: 'Creator 10K+',   png: 'https://img.icons8.com/ios-filled/48/ffffff/star.png' },
+                    { k: 'tt_affiliate', lbl: 'TikTok Shop',    png: 'https://img.icons8.com/ios-filled/48/ffffff/shopping-bag.png' },
+                    { k: 'tt_us_region', lbl: 'US / EU Region', png: 'https://img.icons8.com/ios-filled/48/ffffff/globe.png' }
+                ],
+                telegram: [
+                    { k: 'tg_bot_aged',  lbl: 'Aged Bot',   png: 'https://img.icons8.com/ios-filled/48/ffffff/bot.png' },
+                    { k: 'tg_premium',   lbl: 'TG Premium', png: 'https://img.icons8.com/ios-filled/48/ffffff/crown.png' },
+                    { k: 'tg_spamfree',  lbl: 'Spam-Free',  png: 'https://img.icons8.com/ios-filled/48/ffffff/security-checked.png' },
+                    { k: 'tg_id_region', lbl: 'ID / US SIM',png: 'https://img.icons8.com/ios-filled/48/ffffff/globe.png' }
+                ]
+            };
+
+            const socBentoItems = XB_PC_SOCIAL_BENTO[platKey] || null;
             const pcDigPanel = document.createElement('div');
             pcDigPanel.className = 'xb-pc-filter-panel';
             pcDigPanel.style.order = '3';
             pcDigPanel.innerHTML = `
-                <div class="xb-pc-fsec-lbl"><span>FEATURED CATALOGS</span></div>
-                <div class="xb-pc-feat-grid">
-                    ${plat.filters.map((f, idx) => `
-                        <button type="button" class="xb-ex-filter-chip ${idx === 0 ? 'span-full' : ''} ${!activeDigYr && _mpSubFilter === f.k ? 'active' : ''}" onclick="window._mpYearFilter='';${idx === 0 && platKey === 'email' ? '_mpEmailProv=\'ALL\';' : ''}${idx === 0 && platKey === 'cex' ? 'window._mpCexExch=\'ALL\';' : ''}setDigitalPlatformFilter('${f.k}')">${f.lbl}</button>
-                    `).join('')}
-                </div>
+                ${socBentoItems ? `
+                    <div class="xb-pc-fsec-lbl">
+                        <span>FEATURED CATALOGS</span>
+                        ${(!activeDigYr && _mpSubFilter !== 'ALL')
+                            ? `<button type="button" style="border:none;background:transparent;color:#f87171;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;cursor:pointer;padding:0;" onclick="window._mpYearFilter='';setDigitalPlatformFilter('ALL');">✕ All</button>`
+                            : `<span style="color:#38bdf8;">4 TIERS</span>`}
+                    </div>
+                    <div class="xb-pc-gh-bento">
+                        ${socBentoItems.map(item => {
+                            const cnt = (liveDigitalStock[item.k] || []).length;
+                            const isAct = (!activeDigYr && _mpSubFilter === item.k);
+                            return `
+                                <button type="button" class="xb-pc-gh-tile ${isAct ? 'active' : ''}" onclick="window._mpYearFilter='';setDigitalPlatformFilter(_mpSubFilter==='${item.k}'?'ALL':'${item.k}')">
+                                    <div class="xb-pc-gh-tile-top">
+                                        <img src="${item.png}" alt="" class="xb-pc-gh-png" loading="lazy">
+                                        <span class="xb-pc-gh-cnt ${cnt > 0 ? 'has-stock' : ''}">${cnt}</span>
+                                    </div>
+                                    <div class="xb-pc-gh-tile-lbl">${item.lbl}</div>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                ` : `
+                    <div class="xb-pc-fsec-lbl"><span>FEATURED CATALOGS</span></div>
+                    <div class="xb-pc-feat-grid">
+                        ${plat.filters.map((f, idx) => `
+                            <button type="button" class="xb-ex-filter-chip ${idx === 0 ? 'span-full' : ''} ${!activeDigYr && _mpSubFilter === f.k ? 'active' : ''}" onclick="window._mpYearFilter='';${idx === 0 && platKey === 'email' ? '_mpEmailProv=\'ALL\';' : ''}${idx === 0 && platKey === 'cex' ? 'window._mpCexExch=\'ALL\';' : ''}setDigitalPlatformFilter('${f.k}')">${f.lbl}</button>
+                        `).join('')}
+                    </div>
+                `}
 
                 <div class="xb-pc-fsec-lbl" style="margin-top:2px;">
                     <span>BY YEAR (${startYr}–2026)</span>
@@ -19941,7 +20013,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             // 4. VAULT CATEGORIES GRID (OTOMATIS PINDAH 0 STOCK KE PALING BAWAH)
             const q = String(_exSearchQuery || '').toLowerCase();
             let vList = plat.vaults.filter(v => {
-                const matchF = _mpSubFilter === 'ALL' || v.filter === _mpSubFilter;
+                const matchF = _mpSubFilter === 'ALL' || v.filter === _mpSubFilter || v.key === _mpSubFilter;
                 const matchP = platKey !== 'email' || _mpEmailProv === 'ALL' || v.prov === _mpEmailProv;
                 const matchCex = platKey !== 'cex' || activeCexExch === 'ALL' ||
                     `${v.key || ''} ${v.title || ''} ${v.tag || ''} ${v.desc || ''}`.toLowerCase().includes(activeCexExch);
@@ -20115,12 +20187,23 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 }
 
                 // 2. SPECIAL / FEATURED CATALOG TIERS DI BAWAH KOTAK TAHUN
+                const singleDirectAccs = (vList.length === 1 && _mpSubFilter === vList[0].key)
+                    ? (liveDigitalStock[vList[0].key] || [])
+                    : [];
+
                 const digTitleDiv = document.createElement('div');
                 digTitleDiv.className = 'xb-ex-special-hdr';
-                digTitleDiv.innerHTML = `<div class="xb-ex-special-title">${subBrandLbl.toUpperCase()} - SPECIAL TIERS</div><div class="xb-pc-pillar-cnt">${vList.length}</div>`;
+                digTitleDiv.innerHTML = singleDirectAccs.length > 0
+                    ? `<div class="xb-ex-special-title">${subBrandLbl.toUpperCase()} - ${vList[0].title.toUpperCase()}</div><div class="xb-pc-pillar-cnt">${singleDirectAccs.length}</div>`
+                    : `<div class="xb-ex-special-title">${subBrandLbl.toUpperCase()} - SPECIAL TIERS</div><div class="xb-pc-pillar-cnt">${vList.length}</div>`;
                 hTrack.appendChild(digTitleDiv);
 
-                if (vList.length > 0) {
+                if (singleDirectAccs.length > 0) {
+                    const accGrid = document.createElement('div');
+                    accGrid.className = 'xb-ex-acc-grid';
+                    singleDirectAccs.forEach(a => accGrid.appendChild(createDigitalSpecificAccountCard(a, plat, vList[0].key)));
+                    hTrack.appendChild(accGrid);
+                } else if (vList.length > 0) {
                     const grid = document.createElement('div');
                     grid.className = 'grid-years-2col';
                     const oddTopSpan = (vList.length % 2 === 1);
