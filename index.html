@@ -19682,8 +19682,12 @@ function renderXbExBody(forceFull = false) {
             const dispTag = plat.key === 'cex'
                 ? `${acc.year || 'AGED'} • ${isCexKyc ? 'KYC VERIFIED' : 'NO KYC'}`
                 : String(acc.year || acc.metric2 || plat.shortName);
-            const m1Val = acc.metric1 !== undefined && acc.metric1 !== '' ? acc.metric1 : (plat.key === 'cex' ? (isCexKyc ? 'KYC Verified' : 'No KYC') : (acc.followers || '-'));
-            const m2Val = acc.metric2 !== undefined && acc.metric2 !== '' ? acc.metric2 : (acc.year || '-');
+            const m1Val = (acc.metric1 !== undefined && acc.metric1 !== null && String(acc.metric1).trim() !== '')
+                ? acc.metric1
+                : (plat.key === 'cex' ? (isCexKyc ? 'KYC Verified' : 'No KYC') : ((acc.followers !== undefined && acc.followers !== null && String(acc.followers).trim() !== '') ? acc.followers : '-'));
+            const m2Val = (acc.metric2 !== undefined && acc.metric2 !== null && String(acc.metric2).trim() !== '')
+                ? acc.metric2
+                : (acc.year || '-');
             const viewUrl = resolveDigitalProfileUrl(plat.key, handle, acc.url);
             let pubHandle = handle.startsWith('@') || plat.key === 'cex' || plat.key === 'email' ? handle : '@' + handle;
             if ((plat.key === 'cex' || plat.key === 'email') && handle.indexOf('@') > 0) {
