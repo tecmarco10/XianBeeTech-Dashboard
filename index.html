@@ -15369,66 +15369,129 @@ function renderXbExBody(forceFull = false) {
     </div>
 
     <!-- =========================================================
-         🪟 MODAL 1: DIRECT BUY & CONFIGURATOR (BALANCE OR CRYPTO INSTANT)
+         🪟 MODAL 1: EXECUTIVE ON-DEMAND & DIRECT ORDER CONFIGURATOR
          ========================================================= -->
     <div class="modal-overlay" id="directOrderModal">
-        <div class="modal-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <span class="item-tag" id="ordModalTag" style="margin:0;">DIRECT WEB ORDER</span>
-                <button class="top-pill" onclick="closeModal('directOrderModal')">✕</button>
+        <div class="modal-box" style="padding:15px;border:1px solid var(--ex-hairline);background:var(--bg-surface);">
+            <style>
+                .xb-ord-png { width:14px; height:14px; object-fit:contain; display:block; flex-shrink:0; pointer-events:none; }
+                [data-theme="platinum"] .btn-ui.secondary .xb-ord-png,
+                [data-theme="platinum"] .xb-ord-meta-chip .xb-ord-png { filter:invert(1); opacity:0.8; }
+                .xb-ord-meta-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:11px; }
+                .xb-ord-meta-chip { background:var(--bg-input); border:1px solid var(--ex-hairline); border-radius:9px; padding:6px 7px; display:flex; flex-direction:column; gap:2px; font-family:'JetBrains Mono',monospace; }
+                .xb-ord-meta-k { font-size:0.46rem; font-weight:800; color:var(--text-muted); letter-spacing:0.4px; }
+                .xb-ord-meta-v { font-size:0.61rem; font-weight:800; color:var(--text-primary); display:inline-flex; align-items:center; gap:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+                .xb-ord-qty-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+                .xb-ord-qty-btn { height:32px; border-radius:8px; border:1px solid var(--ex-hairline); background:var(--bg-input); color:var(--text-secondary); font-family:'JetBrains Mono',monospace; font-size:0.66rem; font-weight:800; cursor:pointer; transition:0.15s ease; }
+                .xb-ord-qty-btn.active { background:var(--grad-primary); border-color:rgba(125,211,252,0.7); color:#ffffff; }
+                .xb-ord-actions-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+                .xb-ord-actions-grid .btn-ui { height:40px; padding:0 10px; font-size:0.72rem; border-radius:10px; min-width:0; }
+            </style>
+
+            <div class="xb-ex-modal-hdr" style="margin-bottom:10px;">
+                <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+                    <span id="ordModalIconBox" class="xb-ex-gh-badge" style="width:32px;height:32px;background:var(--bg-input);border-color:rgba(56,189,248,0.45);color:#38bdf8;">
+                        <img src="https://img.icons8.com/ios-filled/48/ffffff/lightning-bolt.png" alt="" class="xb-ord-png">
+                    </span>
+                    <div style="min-width:0;flex:1;">
+                        <span id="ordModalTag" style="display:block;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;letter-spacing:0.6px;color:#38bdf8;text-transform:uppercase;">ON-DEMAND SOURCING</span>
+                        <h3 id="ordModalTitle" style="margin:1px 0 0;font-size:0.95rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Product Title</h3>
+                    </div>
+                </div>
+                <button type="button" class="xb-ex-mclose" onclick="closeModal('directOrderModal')">✕</button>
             </div>
-            <h3 style="margin:0 0 4px 0;font-size:1.15rem;" id="ordModalTitle">Product Title</h3>
-            <p style="margin:0 0 14px 0;font-size:0.78rem;color:var(--text-secondary);" id="ordModalDesc"></p>
+
+            <p id="ordModalDesc" style="margin:0 0 10px 0;font-size:0.72rem;color:var(--text-secondary);line-height:1.45;"></p>
+
+            <!-- ON-DEMAND SLA & ESCROW STRIP (AUTO-SHOWN FOR ON-DEMAND ORDERS) -->
+            <div id="ordOnDemandMetaStrip" class="xb-ord-meta-strip" style="display:none;">
+                <div class="xb-ord-meta-chip">
+                    <span class="xb-ord-meta-k">EST. SOURCING</span>
+                    <span class="xb-ord-meta-v" style="color:#38bdf8;">1–6 Hours</span>
+                </div>
+                <div class="xb-ord-meta-chip">
+                    <span class="xb-ord-meta-k">DELIVERY</span>
+                    <span class="xb-ord-meta-v" style="color:#34d399;">Vault + TG DM</span>
+                </div>
+                <div class="xb-ord-meta-chip">
+                    <span class="xb-ord-meta-k">PROTECTION</span>
+                    <span class="xb-ord-meta-v" style="color:#fbbf24;">100% Refund</span>
+                </div>
+            </div>
 
             <!-- Speed / Variant Selector -->
-            <div class="form-group" id="ordVariantBox" style="display:none;">
-                <label>Select Service Tier / Speed:</label>
+            <div class="form-group" id="ordVariantBox" style="display:none;margin-bottom:10px;">
+                <label style="font-size:0.62rem;">Select Service Tier / Speed:</label>
                 <div class="subtabs-grid" id="ordVariantPills" style="margin-bottom:0;"></div>
             </div>
 
-            <!-- Target Input -->
-            <div class="form-group" id="ordTargetBox">
-                <label id="ordTargetLabel">Target Username / Repository / Email / ID:</label>
-                <input type="text" class="form-input" id="ordTargetInput" placeholder="Enter target username, repo link, or email...">
+            <!-- On-Demand Quantity Selector (1x / 2x / 3x / 5x) -->
+            <div class="form-group" id="ordOnDemandQtyBox" style="display:none;margin-bottom:10px;">
+                <label style="font-size:0.62rem;display:flex;justify-content:space-between;">
+                    <span>ORDER QUANTITY</span>
+                    <span id="ordUnitPriceHint" style="color:#34d399;font-family:'JetBrains Mono',monospace;"></span>
+                </label>
+                <div class="xb-ord-qty-grid" id="ordOnDemandQtyPills">
+                    <button type="button" class="xb-ord-qty-btn active" data-qty="1" onclick="setDirectOnDemandQty(1)">1 Account</button>
+                    <button type="button" class="xb-ord-qty-btn" data-qty="2" onclick="setDirectOnDemandQty(2)">2 Accounts</button>
+                    <button type="button" class="xb-ord-qty-btn" data-qty="3" onclick="setDirectOnDemandQty(3)">3 Accounts</button>
+                    <button type="button" class="xb-ord-qty-btn" data-qty="5" onclick="setDirectOnDemandQty(5)">5 Accounts</button>
+                </div>
+            </div>
+
+            <!-- Target / Delivery Contact Input -->
+            <div class="form-group" id="ordTargetBox" style="margin-bottom:10px;">
+                <label id="ordTargetLabel" style="font-size:0.62rem;">Delivery Contact (Telegram @username / Email):</label>
+                <input type="text" class="form-input" id="ordTargetInput" style="height:38px;padding:0 12px;font-size:0.78rem;" placeholder="@username or email for delivery...">
                 <div id="ordGithubPreview" style="display:none;margin-top:8px;padding:10px;border-radius:10px;background:var(--bg-soft);border:1px solid var(--border-focus);font-size:0.76rem;font-weight:700;"></div>
             </div>
 
-            <!-- Quantity Input -->
-            <div class="form-group" id="ordQtyBox" style="display:none;">
-                <label>Quantity (Min 10 Units • 5% Off for 200+ Units):</label>
+            <!-- Optional Specs / Notes (On-Demand Only) -->
+            <div class="form-group" id="ordNotesBox" style="display:none;margin-bottom:10px;">
+                <label style="font-size:0.62rem;display:flex;justify-content:space-between;">
+                    <span>PREFERRED SPECS / NOTES</span>
+                    <span style="color:var(--text-muted);">OPTIONAL</span>
+                </label>
+                <input type="text" class="form-input" id="ordNotesInput" style="height:36px;padding:0 12px;font-size:0.74rem;" placeholder="e.g. Region ID/Global, Outlook Mail, specific year...">
+            </div>
+
+            <!-- Unit Quantity Input (Boost Services) -->
+            <div class="form-group" id="ordQtyBox" style="display:none;margin-bottom:10px;">
+                <label style="font-size:0.62rem;">Quantity (Min 10 Units • 5% Off for 200+ Units):</label>
                 <input type="number" class="form-input" id="ordQtyInput" value="100" min="10" oninput="recalcDirectModal()">
             </div>
 
             <!-- Price & Balance Summary -->
-            <div style="background:var(--bg-soft);border:1px solid var(--border-subtle);padding:12px 14px;border-radius:12px;margin-bottom:16px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                    <span style="font-size:0.8rem;color:var(--text-secondary);font-weight:700;">Total Price:</span>
-                    <span class="price-chip" id="ordModalTotal">0.00 USDT</span>
+            <div class="xb-wal-card" style="padding:10px 12px;margin-bottom:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;font-weight:800;color:var(--text-secondary);">TOTAL PAYMENT</span>
+                    <span class="price-chip" id="ordModalTotal" style="padding:4px 9px;font-size:0.8rem;">0.00 USDT</span>
                 </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:var(--text-muted);font-weight:700;">
-                    <span>Your Available Balance:</span>
-                    <span id="ordModalUserBal" style="font-family:'JetBrains Mono',monospace;color:var(--text-primary);">0.00 USDT</span>
+                <hr class="xb-wal-hr" style="margin:5px 0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--text-muted);font-weight:700;">
+                    <span>Available Balance</span>
+                    <span id="ordModalUserBal" style="color:#38bdf8;font-weight:800;">0.00 USDT</span>
                 </div>
             </div>
 
-            <!-- 4 INSTANT ACTIONS: BALANCE, USDT CRYPTO, IDR (QRIS/BANK/DANA), OR ADD CART -->
-            <div style="display:flex;flex-direction:column;gap:8px;">
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button class="btn-ui buy-now" style="flex:1;padding:12px;" onclick="executeDirectPayment('balance')">
-                        ⚡ Pay with Balance
-                    </button>
-                    <button class="btn-ui primary" style="flex:1;padding:12px;" onclick="executeDirectPayment('crypto')">
-                        🪙 Pay USDT (OxaPay)
-                    </button>
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button class="btn-ui secondary" style="flex:1;padding:11px;border-color:var(--accent-cyan);color:var(--accent-cyan);" onclick="executeDirectPayment('idr')">
-                        🇮🇩 Pay IDR (QRIS / Bank / DANA)
-                    </button>
-                    <button class="btn-ui secondary" style="flex:1;padding:11px;" onclick="addConfiguredItemToCart()">
-                        🛒 Add to Cart
-                    </button>
-                </div>
+            <!-- 4 CLEAN ACTIONS (MONOCHROME PNG ICONS) -->
+            <div class="xb-ord-actions-grid">
+                <button type="button" class="btn-ui buy-now" onclick="executeDirectPayment('balance')">
+                    <img src="https://img.icons8.com/ios-filled/48/34d399/wallet.png" alt="" class="xb-ord-png">
+                    <span>Pay Balance</span>
+                </button>
+                <button type="button" class="btn-ui primary" onclick="executeDirectPayment('crypto')">
+                    <img src="https://img.icons8.com/ios-filled/48/ffffff/coins.png" alt="" class="xb-ord-png">
+                    <span>Pay USDT</span>
+                </button>
+                <button type="button" class="btn-ui secondary" style="border-color:rgba(56,189,248,0.5);color:#38bdf8;" onclick="executeDirectPayment('idr')">
+                    <img src="https://img.icons8.com/ios-filled/48/38bdf8/bank-cards.png" alt="" class="xb-ord-png">
+                    <span>Pay Local IDR</span>
+                </button>
+                <button type="button" class="btn-ui secondary" onclick="addConfiguredItemToCart()">
+                    <img src="https://img.icons8.com/ios-filled/48/ffffff/shopping-cart.png" alt="" class="xb-ord-png">
+                    <span>Add to Cart</span>
+                </button>
             </div>
         </div>
     </div>
@@ -19495,18 +19558,23 @@ function renderXbExBody(forceFull = false) {
             const info = findDigitalVaultDef(catKey);
             if (!info) return;
             const { plat, vault } = info;
+            const iconSvg = (vault.brand && XB_MP_SVGS[vault.brand]) ? XB_MP_SVGS[vault.brand] : XB_MP_SVGS[plat.key];
 
             openDirectOrderModal({
-                id: `${catKey}_preorder`,
+                id: `${catKey}_ondemand`,
                 platform: plat.key,
                 yearKey: vault.tag,
                 isAccount: false,
-                tag: `PRE-ORDER • ${plat.shortName.toUpperCase()}`,
+                isOnDemand: true,
+                iconSvg: iconSvg,
+                accent: vault.accent || plat.accent,
+                tag: `ON-DEMAND • ${plat.shortName.toUpperCase()}`,
                 title: `${vault.title}`,
-                desc: `${vault.desc} Currently 0 instant stock — place a Direct Pre-Order and our desk will deliver verified credentials directly to your Vault & Telegram.`,
+                desc: `${vault.desc} Instant stock is currently 0 — place an On-Demand Order and our desk will source & deliver verified credentials directly to your Vault & Telegram.`,
                 usdt: vault.usdt,
                 tiers: null,
-                prompt: `Delivery Contact (Telegram @username / Email) & Preferred Specs:`
+                prompt: `Delivery Contact (Telegram @username or Email):`,
+                placeholder: `e.g. @${String(currentUsername || 'username').replace(/^@+/, '')} or email@domain.com`
             });
         }
 
@@ -19543,7 +19611,7 @@ function renderXbExBody(forceFull = false) {
                 </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 2px;">
                     <div style="min-width:0;">
-                        <div style="font-family:'JetBrains Mono',monospace;font-size:0.46rem;color:var(--text-muted);font-weight:700;">${hasStock ? 'FLOOR PRICE' : 'PRE-ORDER'}</div>
+                        <div style="font-family:'JetBrains Mono',monospace;font-size:0.46rem;color:var(--text-muted);font-weight:700;">${hasStock ? 'FLOOR PRICE' : 'ON-DEMAND'}</div>
                         <div style="font-family:'JetBrains Mono',monospace;font-size:0.73rem;font-weight:800;color:var(--success);white-space:nowrap;">${fmtPrice(minPrice)}</div>
                     </div>
                     <div style="text-align:right;min-width:0;">
@@ -19552,7 +19620,7 @@ function renderXbExBody(forceFull = false) {
                     </div>
                 </div>
                 <button type="button" class="btn-ui ${hasStock ? 'primary' : 'secondary'}" style="width:100%;padding:7px 6px;font-size:0.64rem;border-radius:9px;white-space:nowrap;${!hasStock ? `border-color:${plat.border};color:${cardAcc};` : ''}" onclick="${actionFn}">
-                    ${hasStock ? `View Stock (${list.length})` : '⚡ Pre-Order / Direct'}
+                    ${hasStock ? `View Stock (${list.length})` : `<img src="https://img.icons8.com/ios-filled/48/ffffff/delivery.png" alt="" class="xb-ord-png" style="width:12px;height:12px;opacity:0.85;"><span>On-Demand Order</span>`}
                 </button>
             `;
             return card;
@@ -20305,7 +20373,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         cardEl.style.cssText = `padding:9px;gap:7px;--mp-acc:${subBrandAcc};--mp-border:${plat.border};--mp-glow:${plat.glow};--mp-bg1:${plat.bg1};--mp-bg2:${plat.bg2};--mp-light:${plat.light};`;
                         const openAct = hasStk
                             ? `window._mpYearFilter='${yc.yr}'; renderViewport();`
-                            : `openDirectOrderModal({ id:'${platKey}_${subBrandFilterKey || 'all'}_${yc.yr}_pre', platform:'${platKey}', yearKey:'${yc.yr}', isAccount:false, tag:'PRE-ORDER • ${subBrandLbl.toUpperCase()}', title:'${subBrandLbl} Account (${yc.yr})', desc:'Direct Pre-Order for verified ${subBrandLbl} (${yc.yr}) with ${plat.credHint}.', usdt:${yc.minUsdt}, prompt:'Delivery Contact (Telegram @username / Email) & Preferred Specs:' })`;
+                            : `openDirectOrderModal({ id:'${platKey}_${subBrandFilterKey || 'all'}_${yc.yr}_ondemand', platform:'${platKey}', yearKey:'${yc.yr}', isAccount:false, isOnDemand:true, accent:'${subBrandAcc}', tag:'ON-DEMAND • ${subBrandLbl.toUpperCase()}', title:'${subBrandLbl} Account (${yc.yr})', desc:'On-Demand Sourcing for verified ${subBrandLbl} (${yc.yr}) with ${plat.credHint}. Credentials delivered directly to your Vault & Telegram.', usdt:${yc.minUsdt}, prompt:'Delivery Contact (Telegram @username or Email):' })`;
                         cardEl.innerHTML = `
                             <div class="xb-ex-art mp-art-themed" onclick="${openAct}" style="cursor:pointer;">
                                 <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;position:relative;z-index:1;">
@@ -33316,20 +33384,64 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }, 15000);
         window.addEventListener('focus', () => syncCloudStateWithGSheet('pull'));
 
+        let modalOnDemandQty = 1;
+
+        function setDirectOnDemandQty(qNum) {
+            modalOnDemandQty = Math.max(1, parseInt(qNum, 10) || 1);
+            document.querySelectorAll('#ordOnDemandQtyPills .xb-ord-qty-btn').forEach(btn => {
+                btn.classList.toggle('active', parseInt(btn.getAttribute('data-qty'), 10) === modalOnDemandQty);
+            });
+            recalcDirectModal();
+        }
+
         function openDirectOrderModal(item) {
             modalProduct = item;
             modalUnitPrice = item.usdt;
+            modalOnDemandQty = 1;
             modalTierLabel = item.tiers ? item.tiers[0].name : 'Standard';
             modalSpeedCode = (item.tiers && item.tiers[0].spd) ? item.tiers[0].spd : 'reg';
 
-            document.getElementById('ordModalTag').innerText = item.tag || 'DIRECT ORDER';
+            const isOD = Boolean(item.isOnDemand || String(item.id || '').includes('ondemand') || String(item.id || '').includes('preorder'));
+            const accCol = item.accent || '#38bdf8';
+
+            const tagEl = document.getElementById('ordModalTag');
+            if (tagEl) {
+                tagEl.innerText = item.tag || (isOD ? 'ON-DEMAND SOURCING' : 'DIRECT ORDER');
+                tagEl.style.color = accCol;
+            }
+            const iconBox = document.getElementById('ordModalIconBox');
+            if (iconBox) {
+                iconBox.style.color = accCol;
+                iconBox.style.borderColor = accCol;
+                iconBox.innerHTML = item.iconSvg
+                    ? item.iconSvg
+                    : `<img src="https://img.icons8.com/ios-filled/48/ffffff/${isOD ? 'delivery' : 'lightning-bolt'}.png" alt="" class="xb-ord-png">`;
+            }
+
             document.getElementById('ordModalTitle').innerText = item.title;
             document.getElementById('ordModalDesc').innerText = item.desc;
-            document.getElementById('ordTargetLabel').innerText = item.prompt || 'Target / Delivery Email:';
+            document.getElementById('ordTargetLabel').innerText = item.prompt || (isOD ? 'Delivery Contact (Telegram @username or Email):' : 'Target / Delivery Email:');
+
             const inp = document.getElementById('ordTargetInput');
             inp.readOnly = false;
-            if (!item.isAccount) inp.value = '';
+            inp.placeholder = item.placeholder || (isOD ? 'e.g. @username or email@domain.com' : 'Enter target username or delivery email...');
+            if (isOD) {
+                const cleanU = String(currentUsername || '').replace(/^@+/, '').trim();
+                inp.value = (cleanU && cleanU !== 'XianBeeClient' && cleanU !== 'GuestPreview' && cleanU !== 'GuestClient') ? `@${cleanU}` : '';
+            } else if (!item.isAccount) {
+                inp.value = '';
+            }
             document.getElementById('ordGithubPreview').style.display = 'none';
+
+            const metaStrip = document.getElementById('ordOnDemandMetaStrip');
+            const odQtyBox = document.getElementById('ordOnDemandQtyBox');
+            const notesBox = document.getElementById('ordNotesBox');
+            const notesInp = document.getElementById('ordNotesInput');
+            if (metaStrip) metaStrip.style.display = isOD ? 'grid' : 'none';
+            if (odQtyBox) odQtyBox.style.display = isOD ? 'block' : 'none';
+            if (notesBox) notesBox.style.display = isOD ? 'block' : 'none';
+            if (notesInp) notesInp.value = '';
+            if (isOD) setDirectOnDemandQty(1);
 
             const varBox = document.getElementById('ordVariantBox');
             const varPills = document.getElementById('ordVariantPills');
@@ -33368,11 +33480,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function recalcDirectModal() {
             if (!modalProduct) return;
+            const isOD = Boolean(modalProduct.isOnDemand || String(modalProduct.id || '').includes('ondemand') || String(modalProduct.id || '').includes('preorder'));
             let totalUsdt = modalUnitPrice;
             if (modalProduct.isUnit) {
                 const q = Math.max(10, parseInt(document.getElementById('ordQtyInput').value) || 10);
                 const mult = q >= 200 ? 0.95 : 1.0;
                 totalUsdt = q * modalUnitPrice * mult;
+            } else if (isOD) {
+                totalUsdt = modalUnitPrice * modalOnDemandQty;
+                const hintEl = document.getElementById('ordUnitPriceHint');
+                if (hintEl) hintEl.innerText = `${fmtPrice(modalUnitPrice)} / acc`;
             }
             document.getElementById('ordModalTotal').innerText = fmtPrice(totalUsdt);
             document.getElementById('ordModalUserBal').innerText = fmtPrice(userBalanceUsdt);
@@ -33407,18 +33524,29 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         });
 
         function buildCurrentModalOrderObj() {
-            const target = document.getElementById('ordTargetInput').value.trim();
+            const targetRaw = document.getElementById('ordTargetInput').value.trim();
+            const notesRaw = (document.getElementById('ordNotesInput')?.value || '').trim();
+            const isOD = Boolean(modalProduct.isOnDemand || String(modalProduct.id || '').includes('ondemand') || String(modalProduct.id || '').includes('preorder'));
             let qty = 1;
             let totalUsdt = modalUnitPrice;
             let title = modalProduct.title;
+
             if (modalProduct.isUnit) {
                 qty = Math.max(10, parseInt(document.getElementById('ordQtyInput').value) || 10);
                 const mult = qty >= 200 ? 0.95 : 1.0;
                 totalUsdt = qty * modalUnitPrice * mult;
                 title = `${modalProduct.title} (${qty} Units • ${modalTierLabel})`;
+            } else if (isOD) {
+                qty = modalOnDemandQty;
+                totalUsdt = Number((modalUnitPrice * qty).toFixed(2));
+                title = qty > 1 ? `${modalProduct.title} [${qty}x On-Demand]` : `${modalProduct.title} [On-Demand]`;
             } else if (modalProduct.tiers) {
                 title = `${modalProduct.title} [${modalTierLabel}]`;
             }
+
+            const contactStr = targetRaw || `@${currentUsername}`;
+            const finalTarget = (isOD && notesRaw) ? `${contactStr} | Specs: ${notesRaw}` : contactStr;
+
             return {
                 id: modalProduct.id + '-' + Date.now(),
                 platform: modalProduct.platform || (modalProduct.accountData && modalProduct.accountData.platform) || 'github',
@@ -33430,7 +33558,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 speed: modalSpeedCode,
                 qty: qty,
                 title: title,
-                target: target || `@${currentUsername}`,
+                target: finalTarget,
                 usdt: totalUsdt
             };
         }
