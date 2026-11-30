@@ -19650,6 +19650,29 @@ function renderXbExBody(forceFull = false) {
             return list.find(item => hint === item.k || hint.includes(item.k)) || null;
         }
 
+        function resolveDigitalProfileUrl(platKey, rawHandle, rawUrl = '') {
+            const u = String(rawUrl || '').trim();
+            if (u && u !== '-') {
+                return /^https?:\/\//i.test(u) ? u : ('https://' + u.replace(/^\/+/, ''));
+            }
+            const p = String(platKey || '').toLowerCase().trim();
+            const clean = String(rawHandle || '').trim()
+                .replace(/^https?:\/\/[^\/]+\//i, '')
+                .replace(/^@+/, '')
+                .replace(/^u\//i, '')
+                .replace(/\/+$/, '');
+            if (!clean || clean === '-' || clean.includes('@') || /\s/.test(clean)) return '';
+
+            if (p === 'x') return `https://x.com/${encodeURIComponent(clean)}`;
+            if (p === 'instagram') return `https://www.instagram.com/${encodeURIComponent(clean)}/`;
+            if (p === 'tiktok') return `https://www.tiktok.com/@${encodeURIComponent(clean)}`;
+            if (p === 'reddit') return `https://www.reddit.com/user/${encodeURIComponent(clean)}`;
+            if (p === 'facebook') return `https://www.facebook.com/${encodeURIComponent(clean)}`;
+            if (p === 'telegram') return `https://t.me/${encodeURIComponent(clean)}`;
+            if (p === 'discord' && /^\d{15,22}$/.test(clean)) return `https://discord.com/users/${clean}`;
+            return '';
+        }
+
         function createDigitalSpecificAccountCard(acc, plat, catKey) {
             const prc = acc._computed_usdt || parseFloat(acc.price_usd || 15) || 15;
             const handle = String(acc.username || 'Account');
@@ -19661,7 +19684,7 @@ function renderXbExBody(forceFull = false) {
                 : String(acc.year || acc.metric2 || plat.shortName);
             const m1Val = acc.metric1 !== undefined && acc.metric1 !== '' ? acc.metric1 : (plat.key === 'cex' ? (isCexKyc ? 'KYC Verified' : 'No KYC') : (acc.followers || '-'));
             const m2Val = acc.metric2 !== undefined && acc.metric2 !== '' ? acc.metric2 : (acc.year || '-');
-            const viewUrl = acc.url || '';
+            const viewUrl = resolveDigitalProfileUrl(plat.key, handle, acc.url);
             let pubHandle = handle.startsWith('@') || plat.key === 'cex' || plat.key === 'email' ? handle : '@' + handle;
             if ((plat.key === 'cex' || plat.key === 'email') && handle.indexOf('@') > 0) {
                 const emParts = handle.split('@');
@@ -21891,7 +21914,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         twofa: acc.twofa || '-',
                         email: acc.email || '-',
                         extraCred: extraVal,
-                        url: acc.url || (isGh ? `https://github.com/${acc.username}` : ''),
+                        url: acc.url || (isGh ? `https://github.com/${acc.username}` : (typeof resolveDigitalProfileUrl === 'function' ? resolveDigitalProfileUrl(platKey, acc.username, '') : '')),
                         followers: acc.followers || acc.metric1 || 0,
                         repos: acc.repos || acc.metric2 || 0,
                         priceUsdt: parseFloat(item.usdt || 0).toFixed(2)
