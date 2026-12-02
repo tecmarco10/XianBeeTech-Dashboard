@@ -43528,7 +43528,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 sWrap.appendChild(kbd);
             }
 
-            // 📱 MOBILE POLISH ENGINE (< 1100px ONLY — EXACT 6px VISUAL GAP, 3x2 BUILDER ON TOP)
+            // 📱 MOBILE POLISH ENGINE (< 1100px ONLY — ZERO-GLITCH SYNC, EXACT 6px GAP & BADGE FIX)
             if (!document.getElementById('xbMobilePolishCss')) {
                 const mobStyle = document.createElement('style');
                 mobStyle.id = 'xbMobilePolishCss';
@@ -43614,7 +43614,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
                             gap: 6px !important;
                             width: 100% !important;
-                            margin: 4px 0 8px 0 !important;
+                            margin: 0 !important;
                             padding: 0 !important;
                             box-sizing: border-box !important;
                         }
@@ -43623,8 +43623,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             width: 100% !important;
                             min-width: 0 !important;
                             max-width: 100% !important;
-                            height: 68px !important;
-                            min-height: 68px !important;
+                            height: 66px !important;
+                            min-height: 66px !important;
                             background: rgba(11, 17, 34, 0.88) !important;
                             color: var(--text-primary) !important;
                             border: 1px solid var(--ex-hairline) !important;
@@ -43639,7 +43639,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             text-align: center !important;
                             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
                             cursor: pointer !important;
-                            transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease !important;
+                            transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease !important;
                         }
                         html body #xbMobAbBentoGrid > button:active {
                             transform: scale(0.97) !important;
@@ -43696,6 +43696,31 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             font-weight: 800;
                             color: #38bdf8;
                             line-height: 1;
+                        }
+
+                        /* SAMARATAKAN LABEL ACCOUNT BUILDER & SELECT GITHUB METRIC / PUBLIC METRICS */
+                        html body .container .xb-mob-sec-hdr {
+                            display: flex !important;
+                            align-items: center !important;
+                            justify-content: space-between !important;
+                            gap: 8px !important;
+                            width: 100% !important;
+                            padding: 0 !important;
+                            line-height: 1.2 !important;
+                        }
+
+                        /* FIX TOMBOL PUTIH BAWAAN DI ACCOUNT ACCESS METHOD / CRON / BADGE BUNDLES */
+                        :root:not([data-theme="platinum"]) .container .xb-mob-dark-btn {
+                            background: var(--bg-input) !important;
+                            color: var(--text-primary) !important;
+                            border: 1px solid var(--ex-hairline) !important;
+                            border-radius: 9px !important;
+                            box-shadow: none !important;
+                        }
+                        :root:not([data-theme="platinum"]) .container .xb-mob-dark-btn.active {
+                            border-color: #38bdf8 !important;
+                            background: rgba(56, 189, 248, 0.16) !important;
+                            color: #ffffff !important;
                         }
 
                         /* TAB PRO GELAP FOLLOWERS PACKS / MASTER PACKS */
@@ -43773,6 +43798,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
                             gap: 5px !important;
                             width: 100% !important;
+                            margin: 0 !important;
+                            padding: 0 !important;
                         }
                         html body .container .xb-mob-metric-grid > button {
                             min-width: 0 !important;
@@ -43799,8 +43826,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             if (!window._xbMobBoostFixBound) {
                 window._xbMobBoostFixBound = true;
-                let mobFixTimer = null;
                 let mobApplying = false;
+                let mobObserver = null;
 
                 const isElVisible = (el) => {
                     if (!el || el.nodeType !== 1) return false;
@@ -43809,7 +43836,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     return r.width > 0 && r.height > 0;
                 };
 
-                // Cari kotak kartu VISUAL pertama di dalam .container (bukan wrapper transparan)
                 const findFirstVisualBox = (root) => {
                     let cur = root;
                     for (let depth = 0; depth < 6; depth++) {
@@ -43847,7 +43873,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         if (sRect.bottom > 40 && firstBox) {
                             const curMargin = parseFloat(getComputedStyle(cont).marginTop) || 0;
                             const actualGap = firstBox.getBoundingClientRect().top - sRect.bottom;
-                            const targetGap = 6; // Samakan persis 6px dengan jarak antar kotak di bawahnya
+                            const targetGap = 6;
                             if (Math.abs(actualGap - targetGap) > 1) {
                                 const nextMargin = Math.max(-40, Math.round(curMargin + (targetGap - actualGap)));
                                 cont.style.setProperty('margin-top', nextMargin + 'px', 'important');
@@ -43865,12 +43891,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 };
 
                 const AB_ICON_MAP = [
-                    { rgx: /commit/i,        lbl: 'Commits',    png: 'https://img.icons8.com/ios-filled/48/ffffff/source-code.png' },
-                    { rgx: /repo/i,          lbl: 'Dev Repos',  png: 'https://img.icons8.com/ios-filled/48/ffffff/opened-folder.png' },
-                    { rgx: /readme|bio/i,    lbl: 'README/Bio', png: 'https://img.icons8.com/ios-filled/48/ffffff/document.png' },
-                    { rgx: /workflow/i,      lbl: 'Workflow',   png: 'https://img.icons8.com/ios-filled/48/ffffff/settings.png' },
-                    { rgx: /badge/i,         lbl: 'Badges',     png: 'https://img.icons8.com/ios-filled/48/ffffff/prize.png' },
-                    { rgx: /stack/i,         lbl: 'Dev Stack',  png: 'https://img.icons8.com/ios-filled/48/ffffff/layers.png' }
+                    { key: 'commits',  rgx: /\bcommit/i,     lbl: 'Commits',    png: 'https://img.icons8.com/ios-filled/48/ffffff/source-code.png' },
+                    { key: 'repos',    rgx: /dev\s*repo/i,   lbl: 'Dev Repos',  png: 'https://img.icons8.com/ios-filled/48/ffffff/opened-folder.png' },
+                    { key: 'readme',   rgx: /readme|bio/i,   lbl: 'README/Bio', png: 'https://img.icons8.com/ios-filled/48/ffffff/document.png' },
+                    { key: 'workflow', rgx: /\bworkflow/i,   lbl: 'Workflow',   png: 'https://img.icons8.com/ios-filled/48/ffffff/settings.png' },
+                    { key: 'badges',   rgx: /\bbadges?\b/i,  lbl: 'Badges',     png: 'https://img.icons8.com/ios-filled/48/ffffff/prize.png' },
+                    { key: 'stack',    rgx: /dev\s*stack/i,  lbl: 'Dev Stack',  png: 'https://img.icons8.com/ios-filled/48/ffffff/layers.png' }
                 ];
 
                 const findCommonAncestor = (a, b) => {
@@ -43910,11 +43936,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         const container = document.querySelector('.container');
                         if (!container) return;
 
-                        // 1. Sembunyikan banner duplikat "Omni 3-in-1" di HP
+                        // 1. Sembunyikan banner duplikat "Omni 3-in-1" di HP (sinkron sebelum paint)
                         const dupCands = Array.from(container.querySelectorAll('div, section')).filter(el => {
                             if (el.querySelector('input, textarea, select')) return false;
                             const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-                            return /Omni 3-in-1/i.test(t) && /GitHub Boost Service/i.test(t) && !/SELECT GITHUB METRIC|Social Media|E-Commerce/i.test(t) && t.length < 300;
+                            return /Omni 3-in-1/i.test(t) && /GitHub Boost Service/i.test(t) && !/SELECT GITHUB METRIC|PUBLIC METRICS|Social Media|E-Commerce/i.test(t) && t.length < 300;
                         });
                         dupCands.forEach(el => {
                             const hasOuterMatch = dupCands.some(o => o !== el && o.contains(el));
@@ -43924,120 +43950,167 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             }
                         });
 
-                        // 2. Ambil HANYA tombol VISIBLE untuk SELECT GITHUB METRIC
+                        // 2. Ambil 4 tombol VISIBLE untuk SELECT GITHUB METRIC / PUBLIC METRICS
                         const metBtns = Array.from(container.querySelectorAll('button')).filter(b =>
                             isElVisible(b) &&
-                            /(Followers|Stars|Forks|Watchers)/i.test(b.textContent || '') &&
-                            /(USDT|Rp)/i.test(b.textContent || '')
+                            /\b(Followers|Stars|Forks|Watchers)\b/i.test(b.textContent || '') &&
+                            /(USDT\/u|Rp)/i.test(b.textContent || '')
                         );
                         const metGrid = metBtns.length >= 2 ? findCommonAncestor(metBtns[0], metBtns[1]) : null;
                         if (metGrid) metGrid.classList.add('xb-mob-metric-grid');
 
-                        // 3. Ambil HANYA tombol VISIBLE untuk ACCOUNT BUILDER -> BUNGKUS PAKSA KE GRID 3x2 MURNI
-                        const abBtns = Array.from(container.querySelectorAll('button')).filter(b =>
+                        // 3. FIX BUG BADGE: Cari tombol "Commits" dulu lalu HANYA ambil 6 saudara di container yang sama!
+                        //    Tombol paket "Badges 12.00 USDT" / "7.50 USDT" di bagian bawah TIDAK PERNAH ikut ketarik.
+                        const commitsBtn = Array.from(container.querySelectorAll('button')).find(b =>
                             isElVisible(b) &&
-                            /Commits|Dev Repos|README\/Bio|Workflow|Badges|Dev Stack/i.test(b.textContent || '') &&
-                            /(USDT|Rp)/i.test(b.textContent || '')
+                            /\bCommits\b/i.test(b.textContent || '') &&
+                            /(USDT|Rp)/i.test(b.textContent || '') &&
+                            (b.textContent || '').replace(/\s+/g, ' ').trim().length < 40
                         );
-                        if (abBtns.length >= 2) {
-                            // Cari atau buat wrapper grid 3x2 KHUSUS untuk 6 tombol visible ini
-                            let abGrid = document.getElementById('xbMobAbBentoGrid');
-                            const alreadyWrapped = abGrid && isElVisible(abGrid) && abBtns.every(b => b.parentElement === abGrid);
-                            if (!alreadyWrapped) {
-                                if (abGrid && abGrid.parentElement) abGrid.removeAttribute('id');
-                                abGrid = document.createElement('div');
-                                abGrid.id = 'xbMobAbBentoGrid';
-                                const firstParent = abBtns[0].parentElement;
-                                firstParent.insertBefore(abGrid, abBtns[0]);
-                                const oldParents = new Set();
-                                abBtns.forEach(b => {
-                                    if (b.parentElement && b.parentElement !== firstParent) oldParents.add(b.parentElement);
-                                    abGrid.appendChild(b);
-                                });
-                                oldParents.forEach(p => {
-                                    if (p.children.length === 0 && !(p.textContent || '').trim()) {
-                                        p.style.setProperty('display', 'none', 'important');
-                                    }
-                                });
-                            }
 
-                            // Kunci grid 3 kolom x 2 baris langsung via inline !important
-                            abGrid.style.setProperty('display', 'grid', 'important');
-                            abGrid.style.setProperty('grid-template-columns', 'repeat(3, minmax(0, 1fr))', 'important');
-                            abGrid.style.setProperty('gap', '6px', 'important');
-                            abGrid.style.setProperty('width', '100%', 'important');
-                            abGrid.style.setProperty('margin', '4px 0 8px 0', 'important');
-                            abGrid.style.setProperty('padding', '0', 'important');
-
-                            abBtns.forEach(b => {
-                                b.style.setProperty('display', 'flex', 'important');
-                                b.style.setProperty('flex-direction', 'column', 'important');
-                                b.style.setProperty('align-items', 'center', 'important');
-                                b.style.setProperty('justify-content', 'center', 'important');
-                                b.style.setProperty('grid-column', 'auto', 'important');
-                                b.style.setProperty('width', '100%', 'important');
-                                b.style.setProperty('min-width', '0', 'important');
-                                b.style.setProperty('max-width', '100%', 'important');
-                                b.style.setProperty('margin', '0', 'important');
-                                if (b.dataset.xbBentoDone !== '1') {
-                                    const rawTxt = (b.textContent || '').replace(/\s+/g, ' ').trim();
-                                    const def = AB_ICON_MAP.find(m => m.rgx.test(rawTxt));
-                                    const prcMatch = rawTxt.match(/([\d.,]+\s*USDT\+?|Rp\s*[\d.,]+\+?)/i);
-                                    const prcTxt = prcMatch ? prcMatch[1] : '';
-                                    if (def) {
-                                        b.dataset.xbBentoDone = '1';
-                                        b.innerHTML = `
-                                            <span class="xb-mob-ab-ico"><img src="${def.png}" alt="" loading="lazy"></span>
-                                            <span class="xb-mob-ab-name">${def.lbl}</span>
-                                            <span class="xb-mob-ab-price">${prcTxt}</span>
-                                        `;
-                                    }
-                                }
-                                if (!b.dataset.xbAbClickBound) {
-                                    b.dataset.xbAbClickBound = '1';
-                                    b.addEventListener('click', () => {
-                                        abBtns.forEach(x => x.classList.remove('xb-ab-sel'));
-                                        b.classList.add('xb-ab-sel');
-                                    });
-                                }
+                        if (commitsBtn && commitsBtn.parentElement) {
+                            const abSourceParent = commitsBtn.parentElement;
+                            const seenKeys = new Set();
+                            const abBtns = Array.from(abSourceParent.children).filter(el => {
+                                if (el.tagName !== 'BUTTON' || !isElVisible(el)) return false;
+                                const raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                                if (raw.length > 48 || !/(USDT|Rp)/i.test(raw)) return false;
+                                const def = AB_ICON_MAP.find(m => m.rgx.test(raw));
+                                if (!def || seenKeys.has(def.key)) return false;
+                                seenKeys.add(def.key);
+                                return true;
                             });
 
-                            // PINDAH PAKSA: ACCOUNT BUILDER (Label + 3x2 Grid) KE ATAS SELECT GITHUB METRIC
-                            if (metBtns.length >= 2) {
-                                const cardRoot = findCommonAncestor(metBtns[0], abGrid);
-                                if (cardRoot && cardRoot !== container && cardRoot !== document.body) {
-                                    const metHdrEl = findDeepestVisibleMatch(cardRoot, /SELECT GITHUB METRIC/i, /ACCOUNT BUILDER/i);
-                                    const abHdrEl = findDeepestVisibleMatch(cardRoot, /ACCOUNT BUILDER/i, /SELECT GITHUB METRIC/i);
+                            if (abBtns.length >= 4) {
+                                // Gunakan container asli langsung kalau isinya murni 6 tombol (nol wrapper ganda -> jarak rapi!)
+                                let abGrid = null;
+                                if (abSourceParent.children.length === abBtns.length) {
+                                    abGrid = abSourceParent;
+                                    const prevIdEl = document.getElementById('xbMobAbBentoGrid');
+                                    if (prevIdEl && prevIdEl !== abGrid) prevIdEl.removeAttribute('id');
+                                    abGrid.id = 'xbMobAbBentoGrid';
+                                } else {
+                                    abGrid = document.getElementById('xbMobAbBentoGrid');
+                                    if (!abGrid || !abBtns.every(b => b.parentElement === abGrid)) {
+                                        if (abGrid) abGrid.removeAttribute('id');
+                                        abGrid = document.createElement('div');
+                                        abGrid.id = 'xbMobAbBentoGrid';
+                                        abSourceParent.insertBefore(abGrid, abBtns[0]);
+                                        abBtns.forEach(b => abGrid.appendChild(b));
+                                    }
+                                }
 
-                                    const metHdrChild = metHdrEl ? directChildUnder(cardRoot, metHdrEl) : null;
-                                    const metGridChild = directChildUnder(cardRoot, metBtns[0]);
-                                    const abHdrChild = abHdrEl ? directChildUnder(cardRoot, abHdrEl) : null;
-                                    const abGridChild = directChildUnder(cardRoot, abGrid);
+                                abGrid.style.setProperty('display', 'grid', 'important');
+                                abGrid.style.setProperty('grid-template-columns', 'repeat(3, minmax(0, 1fr))', 'important');
+                                abGrid.style.setProperty('gap', '6px', 'important');
+                                abGrid.style.setProperty('width', '100%', 'important');
+                                abGrid.style.setProperty('margin', '0', 'important');
+                                abGrid.style.setProperty('padding', '0', 'important');
 
-                                    const kids = Array.from(cardRoot.children);
-                                    const metIndices = [metHdrChild, metGridChild]
-                                        .filter(Boolean)
-                                        .map(el => ({ el, idx: kids.indexOf(el) }))
-                                        .filter(x => x.idx >= 0)
-                                        .sort((a, b) => a.idx - b.idx);
-                                    const targetAnchor = metIndices.length ? metIndices[0].el : null;
+                                abBtns.forEach(b => {
+                                    b.style.setProperty('display', 'flex', 'important');
+                                    b.style.setProperty('flex-direction', 'column', 'important');
+                                    b.style.setProperty('align-items', 'center', 'important');
+                                    b.style.setProperty('justify-content', 'center', 'important');
+                                    b.style.setProperty('grid-column', 'auto', 'important');
+                                    b.style.setProperty('width', '100%', 'important');
+                                    b.style.setProperty('min-width', '0', 'important');
+                                    b.style.setProperty('max-width', '100%', 'important');
+                                    b.style.setProperty('margin', '0', 'important');
+                                    if (b.dataset.xbBentoDone !== '1') {
+                                        const rawTxt = (b.textContent || '').replace(/\s+/g, ' ').trim();
+                                        const def = AB_ICON_MAP.find(m => m.rgx.test(rawTxt));
+                                        const prcMatch = rawTxt.match(/([\d.,]+\s*USDT\+?|Rp\s*[\d.,]+\+?)/i);
+                                        const prcTxt = prcMatch ? prcMatch[1] : '';
+                                        if (def) {
+                                            b.dataset.xbBentoDone = '1';
+                                            b.innerHTML = `
+                                                <span class="xb-mob-ab-ico"><img src="${def.png}" alt="" loading="lazy"></span>
+                                                <span class="xb-mob-ab-name">${def.lbl}</span>
+                                                <span class="xb-mob-ab-price">${prcTxt}</span>
+                                            `;
+                                        }
+                                    }
+                                    if (!b.dataset.xbAbClickBound) {
+                                        b.dataset.xbAbClickBound = '1';
+                                        b.addEventListener('click', () => {
+                                            abBtns.forEach(x => x.classList.remove('xb-ab-sel'));
+                                            b.classList.add('xb-ab-sel');
+                                        });
+                                    }
+                                });
 
-                                    if (targetAnchor && abGridChild && abGridChild !== targetAnchor) {
-                                        if (abHdrChild && abHdrChild !== targetAnchor && abHdrChild !== abGridChild) {
-                                            if (targetAnchor.compareDocumentPosition(abHdrChild) & Node.DOCUMENT_POSITION_FOLLOWING) {
-                                                cardRoot.insertBefore(abHdrChild, targetAnchor);
+                                // 4. PINDAH ACCOUNT BUILDER KE ATAS + SAMARATAKAN SPACING ATAS/BAWAH KEDUA SEKSI
+                                if (metGrid) {
+                                    const cardRoot = findCommonAncestor(metGrid, abGrid);
+                                    if (cardRoot && cardRoot !== container && cardRoot !== document.body) {
+                                        const metHdrEl = findDeepestVisibleMatch(cardRoot, /SELECT GITHUB METRIC|PUBLIC METRICS/i, /ACCOUNT BUILDER/i);
+                                        const abHdrEl = findDeepestVisibleMatch(cardRoot, /ACCOUNT BUILDER/i, /SELECT GITHUB METRIC|PUBLIC METRICS/i);
+
+                                        const metHdrChild = metHdrEl ? directChildUnder(cardRoot, metHdrEl) : null;
+                                        const metGridChild = directChildUnder(cardRoot, metGrid);
+                                        const abHdrChild = abHdrEl ? directChildUnder(cardRoot, abHdrEl) : null;
+                                        const abGridChild = directChildUnder(cardRoot, abGrid);
+
+                                        const kids = Array.from(cardRoot.children);
+                                        const metIndices = [metHdrChild, metGridChild]
+                                            .filter(Boolean)
+                                            .map(el => ({ el, idx: kids.indexOf(el) }))
+                                            .filter(x => x.idx >= 0)
+                                            .sort((a, b) => a.idx - b.idx);
+                                        const targetAnchor = metIndices.length ? metIndices[0].el : null;
+
+                                        if (targetAnchor && abGridChild && abGridChild !== targetAnchor) {
+                                            if (abHdrChild && abHdrChild !== targetAnchor && abHdrChild !== abGridChild) {
+                                                if (targetAnchor.compareDocumentPosition(abHdrChild) & Node.DOCUMENT_POSITION_FOLLOWING) {
+                                                    cardRoot.insertBefore(abHdrChild, targetAnchor);
+                                                }
+                                            }
+                                            if (targetAnchor.compareDocumentPosition(abGridChild) & Node.DOCUMENT_POSITION_FOLLOWING) {
+                                                cardRoot.insertBefore(abGridChild, targetAnchor);
                                             }
                                         }
-                                        if (targetAnchor.compareDocumentPosition(abGridChild) & Node.DOCUMENT_POSITION_FOLLOWING) {
-                                            cardRoot.insertBefore(abGridChild, targetAnchor);
-                                        }
-                                        targetAnchor.style.setProperty('margin-top', '6px', 'important');
+
+                                        // Hitung row-gap asli parent agar jarak label -> grid PERSIS 6px & jarak antar seksi PERSIS 10px
+                                        const cardRowGap = parseFloat(getComputedStyle(cardRoot).rowGap) || 0;
+                                        const alignHeaderAndGrid = (hdrEl, gridEl, isFirstSection) => {
+                                            if (!hdrEl) return;
+                                            hdrEl.classList.add('xb-mob-sec-hdr');
+                                            const sameParentAsGrid = gridEl && hdrEl.parentElement === gridEl.parentElement;
+                                            const pGap = sameParentAsGrid ? (parseFloat(getComputedStyle(hdrEl.parentElement).rowGap) || 0) : 0;
+                                            const topGapWant = isFirstSection ? 8 : 12;
+                                            const hdrTopMargin = hdrEl.parentElement === cardRoot ? (topGapWant - cardRowGap) : topGapWant;
+                                            const hdrBotMargin = sameParentAsGrid ? (6 - pGap) : 6;
+                                            hdrEl.style.setProperty('margin-top', hdrTopMargin + 'px', 'important');
+                                            hdrEl.style.setProperty('margin-bottom', hdrBotMargin + 'px', 'important');
+                                            if (gridEl) {
+                                                gridEl.style.setProperty('margin-top', '0px', 'important');
+                                                gridEl.style.setProperty('margin-bottom', '0px', 'important');
+                                            }
+                                        };
+
+                                        // Pastikan baris header tidak membungkus teks terpecah jika di dalam wrapper
+                                        const abHdrBox = (abHdrChild && abHdrChild !== abGridChild) ? abHdrChild : abHdrEl;
+                                        const metHdrBox = (metHdrChild && metHdrChild !== metGridChild) ? metHdrChild : metHdrEl;
+                                        alignHeaderAndGrid(abHdrBox, abGrid, true);
+                                        alignHeaderAndGrid(metHdrBox, metGrid, false);
                                     }
                                 }
                             }
                         }
 
-                        // 4. Tab Pro Gelap untuk Followers Packs / Master Packs
+                        // 5. Rapikan tombol putih default browser di dalam Boost (PAT Access, Cron, Time Window, Badge Pack)
+                        if (document.documentElement.getAttribute('data-theme') !== 'platinum') {
+                            Array.from(container.querySelectorAll('button')).forEach(btn => {
+                                if (!isElVisible(btn) || btn.closest('#xbMobAbBentoGrid') || btn.classList.contains('xb-mob-packs-btn')) return;
+                                const bg = getComputedStyle(btn).backgroundColor;
+                                if (bg === 'rgb(239, 239, 239)' || bg === 'rgb(240, 240, 240)' || bg === 'rgb(255, 255, 255)') {
+                                    btn.classList.add('xb-mob-dark-btn');
+                                }
+                            });
+                        }
+
+                        // 6. Tab Pro Gelap untuk Followers Packs / Master Packs
                         const packBtns = Array.from(container.querySelectorAll('button')).filter(b =>
                             isElVisible(b) && /\b(Followers|Stars|Forks|Watchers|Master)\s+Packs\b/i.test(b.textContent || '')
                         );
@@ -44067,7 +44140,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             });
                         }
 
-                        // 5. Anti overflow Target Username + tombol Scan & 5-Speed Track
+                        // 7. Anti overflow Target Username + tombol Scan & 5-Speed Track
                         const targetInps = Array.from(container.querySelectorAll('input')).filter(inp =>
                             isElVisible(inp) && /username|github\.com/i.test(inp.placeholder || '')
                         );
@@ -44084,26 +44157,25 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             spdBtns[0].parentElement.classList.add('xb-mob-speed-grid');
                         }
 
-                        // Sinkronkan jarak 6px setelah seluruh DOM beres
                         syncMobileLayoutMetrics();
                     } finally {
+                        if (mobObserver) mobObserver.takeRecords();
                         mobApplying = false;
                     }
                 };
 
-                const schedMobFix = () => {
-                    clearTimeout(mobFixTimer);
-                    mobFixTimer = setTimeout(applyMobileBoostPolish, 45);
-                };
+                // ZERO-GLITCH: Jalankan sinkron tepat sebelum browser paint (tanpa setTimeout 45ms!)
+                const runMobSyncNow = () => applyMobileBoostPolish();
 
                 applyMobileBoostPolish();
-                setTimeout(syncMobileLayoutMetrics, 220);
-                setTimeout(syncMobileLayoutMetrics, 700);
-                window.addEventListener('resize', schedMobFix);
-                document.addEventListener('click', schedMobFix, true);
+                setTimeout(syncMobileLayoutMetrics, 180);
+                setTimeout(syncMobileLayoutMetrics, 600);
+                window.addEventListener('resize', runMobSyncNow);
+                document.addEventListener('click', () => requestAnimationFrame(runMobSyncNow), true);
                 const cEl = document.querySelector('.container');
                 if (cEl && typeof MutationObserver !== 'undefined') {
-                    new MutationObserver(schedMobFix).observe(cEl, { childList: true, subtree: true });
+                    mobObserver = new MutationObserver(runMobSyncNow);
+                    mobObserver.observe(cEl, { childList: true, subtree: true });
                 }
             }
             if (!window._xbCtrlKBound) {
