@@ -10036,29 +10036,29 @@
                 border: none !important;
                 box-shadow: none !important;
             }
-            /* BOOST ORDERS: SELALU 2 KOLOM SEJAJAR (2x2) & KOMPAK DI DESKTOP */
+            /* BOOST ORDERS: HANYA KARTU ORDER YANG 2x2 — NON-KARTU FULL-WIDTH BERSIH */
             .xb-pv-boost-grid {
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 9px !important;
+                gap: 10px !important;
                 align-items: stretch !important;
             }
-            .xb-pv-boost-grid > * {
+            .xb-pv-boost-grid > .xb-pv-is-boost-card {
                 margin: 0 !important;
-                padding: 10px !important;
+                padding: 11px !important;
                 min-width: 0 !important;
-                height: 100%;
+                height: 100% !important;
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: space-between !important;
-                gap: 7px !important;
+                gap: 8px !important;
                 box-sizing: border-box !important;
             }
-            .xb-pv-boost-grid > * > div {
+            .xb-pv-boost-grid > .xb-pv-is-boost-card > div {
                 min-width: 0 !important;
                 gap: 5px !important;
             }
-            .xb-pv-boost-grid button {
+            .xb-pv-boost-grid > .xb-pv-is-boost-card button {
                 font-size: 0.62rem !important;
                 padding: 7px 6px !important;
                 min-width: 0 !important;
@@ -10066,27 +10066,100 @@
                 overflow: hidden !important;
                 text-overflow: ellipsis !important;
             }
+            .xb-pv-boost-grid > .xb-pv-boost-span-full {
+                grid-column: 1 / -1 !important;
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 2px 0 0 0 !important;
+                box-sizing: border-box !important;
+            }
 
-            /* FREE TOOLS: 2 KOTAK SEJAJAR LANGSUNG TAMPIL (SHADOWBAN SCANNER | LIVE 2FA) */
+            /* FREE TOOLS: 2 KOTAK PRO FULL-HEIGHT SEJAJAR DARI ATAS SAMPAI BAWAH */
+            .xb-pv-scroll.is-tools-fit {
+                overflow: hidden !important;
+                padding: 10px !important;
+            }
             .xb-pv-tools-grid-2 {
+                flex: 1 1 0;
+                height: 100%;
+                min-height: 0;
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 10px;
-                align-items: start;
+                align-items: stretch;
                 width: 100%;
                 min-width: 0;
             }
             .xb-pv-tool-card {
+                height: 100%;
+                min-height: 0;
                 border: 1px solid var(--ex-hairline);
-                background: rgba(8, 13, 28, 0.72);
+                background: linear-gradient(180deg, rgba(10, 16, 34, 0.86), rgba(6, 10, 22, 0.92));
                 border-radius: 13px;
-                padding: 12px;
+                padding: 13px;
                 display: flex;
                 flex-direction: column;
-                gap: 9px;
+                gap: 10px;
                 min-width: 0;
+                overflow: hidden;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
             }
-            [data-theme="platinum"] .xb-pv-tool-card { background: #ffffff; }
+            [data-theme="platinum"] .xb-pv-tool-card {
+                background: #ffffff;
+                box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+            }
+            .xb-pv-tool-body {
+                flex: 1 1 0;
+                min-height: 0;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                padding-right: 2px;
+            }
+            .xb-pv-tool-body::-webkit-scrollbar { width: 4px !important; }
+            .xb-pv-tool-body::-webkit-scrollbar-thumb {
+                background: linear-gradient(180deg, #38bdf8, #8b5cf6) !important;
+                border-radius: 99px !important;
+            }
+            .xb-pv-tool-kv-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px;
+            }
+            .xb-pv-tool-kv {
+                border: 1px solid var(--ex-hairline);
+                background: var(--bg-input);
+                border-radius: 9px;
+                padding: 8px 9px;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                font-family: 'JetBrains Mono', monospace;
+            }
+            .xb-pv-tool-vrow {
+                width: 100%;
+                border: 1px solid var(--ex-hairline);
+                background: var(--bg-input);
+                border-radius: 9px;
+                padding: 7px 9px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                cursor: pointer;
+                color: var(--text-primary);
+                text-align: left;
+                transition: 0.14s ease;
+            }
+            .xb-pv-tool-vrow:hover {
+                border-color: rgba(56, 189, 248, 0.6);
+                background: rgba(56, 189, 248, 0.08);
+            }
+            .xb-pv-tool-vrow.active {
+                border-color: #34d399;
+                background: rgba(16, 185, 129, 0.12);
+            }
 
             /* RE-CHECK NOW PILLS & HEALTH BADGES */
             .xb-pv-recheck-pill {
@@ -23152,7 +23225,11 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 boostStats: { total: 0, active: 0, done: 0 },
                 healthMap: (function() { try { return JSON.parse(sessionStorage.getItem('xb_pv_health_map') || '{}'); } catch (e) { return {}; } })(),
                 checkingKey: '',
-                batchChecking: false
+                batchChecking: false,
+                scanQuery: '',
+                scanLoading: false,
+                scanData: null,
+                scanError: ''
             };
 
             function escV(s) {
@@ -23204,7 +23281,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 return sha1Bytes(oPad.concat(sha1Bytes(iPad.concat(msg))));
             }
 
-            function computeTotp(rawSecret) {
+            function computeTotp(rawSecret, stepOffset = 0) {
                 const clean = String(rawSecret || '').replace(/[\s\-]/g, '').replace(/=+$/g, '').toUpperCase();
                 if (!clean || clean === '-' || clean.length < 8 || !/^[A-Z2-7]+$/.test(clean)) return null;
                 const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -23219,7 +23296,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     }
                 }
                 const epoch = Math.floor(Date.now() / 1000);
-                const counter = Math.floor(epoch / 30);
+                const counter = Math.floor(epoch / 30) + (stepOffset || 0);
                 const rem = 30 - (epoch % 30);
                 const hi = Math.floor(counter / 0x100000000);
                 const lo = counter >>> 0;
@@ -23363,9 +23440,9 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             // Precision chrome stripper: ONLY hides the duplicate mobile "My Digital Assets" box & duplicate 3-tab bar — NEVER blanks content
             function stripDuplicateMobileChromeAndStyle(root) {
                 if (!root) return;
-                root.querySelectorAll('.xb-pv-dup-hide').forEach(el => el.classList.remove('xb-pv-dup-hide'));
-                root.querySelectorAll('.xb-pv-boost-grid').forEach(el => el.classList.remove('xb-pv-boost-grid'));
-                root.querySelectorAll('.xb-pv-boost-card-hide').forEach(el => el.classList.remove('xb-pv-boost-card-hide'));
+                root.querySelectorAll('.xb-pv-dup-hide, .xb-pv-boost-grid, .xb-pv-boost-card-hide, .xb-pv-is-boost-card, .xb-pv-boost-span-full').forEach(el => {
+                    el.classList.remove('xb-pv-dup-hide', 'xb-pv-boost-grid', 'xb-pv-boost-card-hide', 'xb-pv-is-boost-card', 'xb-pv-boost-span-full');
+                });
 
                 const allEls = Array.from(root.querySelectorAll('div, section, header, nav'));
 
@@ -23422,6 +23499,18 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         const parentGrid = cards[0].parentElement;
                         if (parentGrid && parentGrid !== root && !parentGrid.classList.contains('xb-pv-dup-hide')) {
                             parentGrid.classList.add('xb-pv-boost-grid');
+                            Array.from(parentGrid.children).forEach(child => {
+                                if (cards.includes(child)) {
+                                    child.classList.add('xb-pv-is-boost-card');
+                                } else {
+                                    const cTxt = (child.textContent || '').trim();
+                                    if (/MY GITHUB BOOST ORDERS|MY ACTIVE BOOST ORDERS/i.test(cTxt) && !child.querySelector('input')) {
+                                        child.classList.add('xb-pv-dup-hide');
+                                    } else {
+                                        child.classList.add('xb-pv-boost-span-full');
+                                    }
+                                }
+                            });
                         }
                         cards.forEach(card => {
                             const t = (card.textContent || '').toUpperCase();
@@ -23434,24 +23523,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
 
                     state.boostStats = { total: cards.length, active: activeCnt, done: doneCnt };
                     syncBoostTelemetryUi();
-                }
-
-                // 4. In Free Tools mode: pastikan Shadowban Scanner aktif & sembunyikan sub-tab duplikat (karena 2 kotak langsung tampil sejajar)
-                if (state.mode === 'tools') {
-                    const toolSubBtns = Array.from(root.querySelectorAll('button')).filter(b =>
-                        !b.closest('.xb-pv-dup-hide') && /scan shadowban|live 2fa code/i.test((b.textContent || '').trim())
-                    );
-                    if (toolSubBtns.length >= 2) {
-                        const scanBtn = toolSubBtns.find(b => /scan shadowban/i.test(b.textContent || ''));
-                        if (scanBtn && !scanBtn.classList.contains('active') && !scanBtn.dataset.xbForcedScan) {
-                            scanBtn.dataset.xbForcedScan = '1';
-                            scanBtn.click();
-                        }
-                        const bar = scanBtn ? scanBtn.parentElement : toolSubBtns[0].parentElement;
-                        if (bar && bar !== root && (bar.textContent || '').trim().length < 90) {
-                            bar.classList.add('xb-pv-dup-hide');
-                        }
-                    }
                 }
             }
 
@@ -23512,9 +23583,14 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     const res = computeTotp(sec);
                     if (!res) return;
                     const codeEl = el.querySelector('.js-pv-code');
+                    const nextEl = el.querySelector('.js-pv-next-code');
                     const remEl = el.querySelector('.js-pv-rem');
                     const fillEl = el.querySelector('.js-pv-fill');
                     if (codeEl) codeEl.textContent = res.fmt;
+                    if (nextEl) {
+                        const nxt = computeTotp(sec, 1);
+                        if (nxt) nextEl.textContent = nxt.fmt;
+                    }
                     if (remEl) remEl.textContent = res.rem + 's';
                     if (fillEl) fillEl.style.width = Math.max(4, Math.round((res.rem / 30) * 100)) + '%';
                     el.setAttribute('data-pv-otp-raw', res.raw);
@@ -23717,26 +23793,142 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
 
             function renderTool2faResultHtml() {
                 const res = computeTotp(state.tool2faSecret);
+                const nxt = computeTotp(state.tool2faSecret, 1);
                 if (!state.tool2faSecret.trim()) {
-                    return `<div style="border:1px dashed var(--ex-hairline);border-radius:9px;padding:10px;font-family:'JetBrains Mono',monospace;font-size:0.56rem;color:var(--text-muted);text-align:center;">Paste any Base32 2FA key above for instant live 6-digit OTP.</div>`;
+                    const remNow = 30 - (Math.floor(Date.now() / 1000) % 30);
+                    return `
+                        <div class="xb-pv-insp-otp" style="border-style:dashed;border-color:var(--ex-hairline);background:var(--bg-input);cursor:default;">
+                            <div style="display:flex;align-items:center;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.5rem;font-weight:800;">
+                                <span style="color:var(--text-muted);">STANDBY • READY FOR BASE32 SECRET</span>
+                                <span style="color:#38bdf8;">${remNow}s WINDOW</span>
+                            </div>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;">
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:1.72rem;font-weight:900;letter-spacing:3px;color:var(--text-muted);opacity:0.45;line-height:1;">--- ---</span>
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:var(--text-muted);text-align:right;">NEXT CODE<br><b style="color:var(--text-secondary);">--- ---</b></span>
+                            </div>
+                            <div class="xb-pv-otp-bar" style="height:4px;">
+                                <div class="xb-pv-otp-fill" style="width:${Math.max(4, Math.round((remNow / 30) * 100))}%;opacity:0.35;"></div>
+                            </div>
+                        </div>
+                    `;
                 }
                 if (!res) {
-                    return `<div style="border:1px solid rgba(248,113,113,0.45);background:rgba(248,113,113,0.08);border-radius:9px;padding:9px;font-family:'JetBrains Mono',monospace;font-size:0.56rem;color:#f87171;">Invalid Base32 key (use A-Z &amp; 2-7 characters).</div>`;
+                    return `<div style="border:1px solid rgba(248,113,113,0.45);background:rgba(248,113,113,0.08);border-radius:10px;padding:11px;font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:#f87171;">Invalid Base32 Secret Key — use characters A–Z and 2–7 only.</div>`;
                 }
                 return `
                     <div class="xb-pv-insp-otp" data-pv-totp-secret="${escV(state.tool2faSecret)}" data-pv-otp-raw="${res.raw}" onclick="window._xbPvApi.copyOtpEl(this)">
                         <div style="display:flex;align-items:center;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.5rem;font-weight:800;">
-                            <span style="color:#34d399;">LIVE 30s OTP CODE</span>
+                            <span style="color:#34d399;">● LIVE 30s OTP (CLICK TO COPY)</span>
                             <span class="js-pv-rem" style="color:#38bdf8;">${res.rem}s</span>
                         </div>
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                            <span class="js-pv-code" style="font-family:'JetBrains Mono',monospace;font-size:1.45rem;font-weight:900;letter-spacing:2.4px;color:#34d399;line-height:1;">${res.fmt}</span>
-                            <span class="xb-pv-mini-act" style="padding:3px 7px;">COPY</span>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;">
+                            <span class="js-pv-code" style="font-family:'JetBrains Mono',monospace;font-size:1.72rem;font-weight:900;letter-spacing:3px;color:#34d399;line-height:1;">${res.fmt}</span>
+                            <div style="text-align:right;font-family:'JetBrains Mono',monospace;">
+                                <div style="font-size:0.46rem;color:var(--text-muted);font-weight:800;">NEXT 30s</div>
+                                <div class="js-pv-next-code" style="font-size:0.72rem;font-weight:800;color:#38bdf8;letter-spacing:1px;">${nxt ? nxt.fmt : '--- ---'}</div>
+                            </div>
                         </div>
                         <div class="xb-pv-otp-bar" style="height:4px;">
                             <div class="xb-pv-otp-fill js-pv-fill" style="width:${Math.max(4, Math.round((res.rem / 30) * 100))}%;"></div>
                         </div>
                     </div>
+                `;
+            }
+
+            function renderToolScannerOutputHtml() {
+                if (state.scanLoading) {
+                    return `
+                        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed rgba(56,189,248,0.45);border-radius:11px;padding:24px;font-family:'JetBrains Mono',monospace;">
+                            <div style="font-size:0.74rem;font-weight:900;color:#38bdf8;">SCANNING LIVE GITHUB TELEMETRY...</div>
+                            <div style="font-size:0.54rem;color:var(--text-muted);">Checking Shadowban Index • Account Age • Market Valuation</div>
+                        </div>
+                    `;
+                }
+                if (state.scanError) {
+                    return `
+                        <div style="border:1px solid rgba(248,113,113,0.5);background:rgba(239,68,68,0.1);border-radius:11px;padding:13px;font-family:'JetBrains Mono',monospace;display:flex;flex-direction:column;gap:5px;">
+                            <div style="font-size:0.68rem;font-weight:900;color:#f87171;">✕ ${escV(state.scanError)}</div>
+                            <div style="font-size:0.54rem;color:var(--text-secondary);line-height:1.45;">Target returned 404 (suspended, shadowbanned, or non-existent) or API limit reached.</div>
+                        </div>
+                    `;
+                }
+                const d = state.scanData;
+                if (!d) {
+                    return `
+                        <div style="border:1px dashed var(--ex-hairline);background:var(--bg-input);border-radius:11px;padding:12px;display:flex;flex-direction:column;gap:8px;">
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;color:#38bdf8;letter-spacing:0.4px;">DIAGNOSTIC MODULES READY</div>
+                            <div class="xb-pv-tool-kv-grid">
+                                <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);font-weight:800;">01 • HEALTH</span><span style="font-size:0.6rem;font-weight:800;color:#34d399;">Shadowban Check</span></div>
+                                <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);font-weight:800;">02 • VALUATION</span><span style="font-size:0.6rem;font-weight:800;color:#c084fc;">Live Market Est.</span></div>
+                                <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);font-weight:800;">03 • METADATA</span><span style="font-size:0.6rem;font-weight:800;color:#38bdf8;">Age &amp; Followers</span></div>
+                                <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);font-weight:800;">04 • REPOS</span><span style="font-size:0.6rem;font-weight:800;color:#fbbf24;">Stars &amp; Stack</span></div>
+                            </div>
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;color:var(--text-muted);line-height:1.45;">
+                                Supports both <b style="color:var(--text-primary);">@username</b> (account valuation) and <b style="color:var(--text-primary);">owner/repo</b> (live star &amp; fork audit).
+                            </div>
+                        </div>
+                    `;
+                }
+
+                if (d.kind === 'repo') {
+                    return `
+                        <div style="border:1px solid rgba(52,211,153,0.45);background:rgba(16,185,129,0.08);border-radius:10px;padding:9px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <div style="min-width:0;">
+                                <div style="font-size:0.74rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escV(d.fullName)}</div>
+                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:#34d399;margin-top:2px;">● PUBLIC REPO INDEXED • ${escV(d.language || 'Multi-Lang')}</div>
+                            </div>
+                            <a href="${escV(d.url)}" target="_blank" rel="noopener noreferrer" class="xb-pv-recheck-pill is-live" style="text-decoration:none;">GitHub ↗</a>
+                        </div>
+                        <div class="xb-pv-tool-kv-grid">
+                            <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">STARS</span><span style="font-size:0.86rem;font-weight:900;color:#fbbf24;">${d.stars}</span></div>
+                            <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">FORKS</span><span style="font-size:0.86rem;font-weight:900;color:#38bdf8;">${d.forks}</span></div>
+                            <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">OPEN ISSUES</span><span style="font-size:0.86rem;font-weight:900;color:#c084fc;">${d.issues}</span></div>
+                            <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">CREATED</span><span style="font-size:0.86rem;font-weight:900;color:#34d399;">${escV(d.createdYear)}</span></div>
+                        </div>
+                        <div class="xb-pv-cred-row">
+                            <div class="xb-pv-cred-top"><span>DESCRIPTION &amp; LAST PUSH</span><span>${escV(d.pushedAt)}</span></div>
+                            <div style="font-size:0.6rem;color:var(--text-secondary);line-height:1.45;">${escV(d.desc || 'No repository description set.')}</div>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div style="border:1px solid rgba(52,211,153,0.45);background:rgba(16,185,129,0.08);border-radius:10px;padding:9px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                            ${d.avatar ? `<img src="${escV(d.avatar)}" alt="" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(52,211,153,0.45);flex-shrink:0;">` : ''}
+                            <div style="min-width:0;">
+                                <div style="font-size:0.76rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${escV(d.login)}</div>
+                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:#34d399;margin-top:2px;">● CLEAN &amp; INDEXED • TIER ${escV(d.tier)}</div>
+                            </div>
+                        </div>
+                        <div style="text-align:right;flex-shrink:0;">
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.45rem;color:var(--text-muted);font-weight:800;">EST. VALUATION</div>
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;font-weight:900;color:#fbbf24;">~$${d.estUsdt.toFixed(2)}</div>
+                        </div>
+                    </div>
+                    <div class="xb-pv-tool-kv-grid">
+                        <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">CREATED YEAR</span><span style="font-size:0.84rem;font-weight:900;color:#38bdf8;">${escV(d.createdYear)}</span></div>
+                        <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">FOLLOWERS</span><span style="font-size:0.84rem;font-weight:900;color:#34d399;">${d.followers}</span></div>
+                        <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">PUBLIC REPOS</span><span style="font-size:0.84rem;font-weight:900;color:#c084fc;">${d.repos}</span></div>
+                        <div class="xb-pv-tool-kv"><span style="font-size:0.47rem;color:var(--text-muted);">FOLLOWING</span><span style="font-size:0.84rem;font-weight:900;color:var(--text-primary);">${d.following}</span></div>
+                    </div>
+                    ${d.topRepos && d.topRepos.length ? `
+                        <div>
+                            <div class="xb-pv-sec-lbl"><span>RECENT PUBLIC REPOS</span><span>${d.topRepos.length} SHOWN</span></div>
+                            <div style="display:flex;flex-direction:column;gap:5px;">
+                                ${d.topRepos.map(rp => `
+                                    <div class="xb-pv-cred-row" style="padding:6px 8px;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;">
+                                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.6rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escV(rp.name)}</span>
+                                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:#38bdf8;flex-shrink:0;">${escV(rp.lang || 'Code')} • ★ ${rp.stars}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+                    <a href="${escV(d.url)}" target="_blank" rel="noopener noreferrer" class="xb-pv-btn" style="text-decoration:none;height:30px;border-color:rgba(56,189,248,0.45);color:#38bdf8;">
+                        <img src="https://img.icons8.com/ios-filled/48/ffffff/external-link.png" alt="" class="xb-pv-png" style="width:11px;height:11px;">
+                        <span>Open github.com/${escV(d.login)} ↗</span>
+                    </a>
                 `;
             }
 
@@ -24046,44 +24238,88 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             </button>
                         `;
                     } else {
-                        const vault2faQuick = allItems.filter(x => Boolean(computeTotp(x.twofa))).slice(0, 4);
+                        const vault2faAll = allItems.filter(x => Boolean(computeTotp(x.twofa)));
                         const vaultGhQuick = allItems.filter(x => getPlatBucket(x) === 'github' && x.username).slice(0, 6);
                         centerHdrTitle = 'FREE UTILITIES SUITE (2 TOOLS LIVE)';
                         centerHdrChip = 'SHADOWBAN + 2FA';
                         centerBodyHtml = `
                             <div class="xb-pv-tools-grid-2">
-                                <!-- KOTAK 1: SHADOWBAN & VALUATION SCANNER (NATIVE) -->
-                                <div id="xbPvNativeHost" class="xb-pv-native-host"></div>
-
-                                <!-- KOTAK 2: LIVE 30s 2FA CODE AUTHENTICATOR -->
+                                <!-- KOTAK 1 (FULL-HEIGHT PRO): GITHUB HEALTH, SHADOWBAN & VALUATION SCANNER -->
                                 <div class="xb-pv-tool-card">
-                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:7px;border-bottom:1px solid var(--ex-hairline);">
-                                        <div>
-                                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;font-weight:800;color:#34d399;letter-spacing:0.5px;">INSTANT 2FA AUTHENTICATOR</div>
-                                            <div style="font-size:0.82rem;font-weight:900;color:var(--text-primary);margin-top:1px;">Live 30s 2FA Code</div>
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:9px;border-bottom:1px solid var(--ex-hairline);flex-shrink:0;">
+                                        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                                            <span class="xb-pc-ex-col-ico" style="width:28px;height:28px;border-color:rgba(56,189,248,0.45);">
+                                                <img src="https://img.icons8.com/ios-filled/48/ffffff/security-checked.png" alt="" class="xb-pv-png" style="width:14px;height:14px;">
+                                            </span>
+                                            <div style="min-width:0;">
+                                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;color:#38bdf8;letter-spacing:0.5px;">SHADOWBAN &amp; VALUATION SCANNER</div>
+                                                <div style="font-size:0.82rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">GitHub Health &amp; Repo Audit</div>
+                                            </div>
+                                        </div>
+                                        <span class="xb-ex-chip" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">LIVE API</span>
+                                    </div>
+
+                                    <div style="display:flex;gap:6px;flex-shrink:0;">
+                                        <input type="text" id="xbPvScanInp" class="xb-ex-input" style="height:36px;font-size:0.68rem;flex:1;"
+                                            value="${escV(state.scanQuery)}" placeholder="Enter username or owner/repo..."
+                                            oninput="window._xbPvApi.setScanQuery(this.value)"
+                                            onkeydown="if(event.key==='Enter') window._xbPvApi.runGithubScan();">
+                                        <button type="button" class="xb-pv-btn xb-pv-btn-pri" style="height:36px;padding:0 13px;font-size:0.65rem;" onclick="window._xbPvApi.runGithubScan()">
+                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/search--v1.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                            <span>Scan</span>
+                                        </button>
+                                    </div>
+
+                                    <div class="xb-pv-tool-body" id="xbPvScanOut">${renderToolScannerOutputHtml()}</div>
+                                </div>
+
+                                <!-- KOTAK 2 (FULL-HEIGHT PRO): LIVE 30s 2FA AUTHENTICATOR -->
+                                <div class="xb-pv-tool-card">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:9px;border-bottom:1px solid var(--ex-hairline);flex-shrink:0;">
+                                        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                                            <span class="xb-pc-ex-col-ico" style="width:28px;height:28px;border-color:rgba(52,211,153,0.45);">
+                                                <img src="https://img.icons8.com/ios-filled/48/ffffff/key.png" alt="" class="xb-pv-png" style="width:14px;height:14px;">
+                                            </span>
+                                            <div style="min-width:0;">
+                                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;font-weight:800;color:#34d399;letter-spacing:0.5px;">INSTANT 2FA AUTHENTICATOR</div>
+                                                <div style="font-size:0.82rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Live 30s TOTP Code</div>
+                                            </div>
                                         </div>
                                         <span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.45);">RFC-6238</span>
                                     </div>
-                                    <div style="font-size:0.62rem;color:var(--text-secondary);line-height:1.45;">
-                                        Generate live 6-digit TOTP codes locally in your browser without sending secrets to any server.
-                                    </div>
-                                    <div style="display:flex;gap:6px;">
+
+                                    <div style="display:flex;gap:6px;flex-shrink:0;">
                                         <input type="text" id="xbPvTool2faInp" class="xb-ex-input" style="height:36px;font-size:0.68rem;flex:1;"
                                             value="${escV(state.tool2faSecret)}" placeholder="Paste Base32 2FA Secret Key..."
                                             oninput="window._xbPvApi.setTool2fa(this.value)">
                                         <button type="button" class="xb-pv-btn" style="height:36px;padding:0 11px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="window._xbPvApi.pasteTool2fa()">Paste</button>
                                     </div>
-                                    <div id="xbPvTool2faOut">${renderTool2faResultHtml()}</div>
-                                    ${vault2faQuick.length ? `
-                                        <div style="padding-top:6px;border-top:1px dashed var(--ex-hairline);">
-                                            <div class="xb-pv-sec-lbl"><span>LOAD FROM YOUR VAULT</span><span>1-CLICK</span></div>
-                                            <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                                                ${vault2faQuick.map(acc => `
-                                                    <button type="button" class="xb-pv-recheck-pill" onclick="window._xbPvApi.loadTool2faSecret(${JSON.stringify(String(acc.twofa || ''))})">@${escV(acc.username || 'acc')}</button>
-                                                `).join('')}
-                                            </div>
+
+                                    <div id="xbPvTool2faOut" style="flex-shrink:0;">${renderTool2faResultHtml()}</div>
+
+                                    <div style="display:flex;flex-direction:column;flex:1 1 0;min-height:0;padding-top:6px;border-top:1px dashed var(--ex-hairline);">
+                                        <div class="xb-pv-sec-lbl"><span>VAULT 2FA QUICK SWITCHER</span><span style="color:#34d399;">${vault2faAll.length} READY</span></div>
+                                        <div class="xb-pv-tool-body">
+                                            ${vault2faAll.length ? vault2faAll.map(acc => {
+                                                const tMini = computeTotp(acc.twofa);
+                                                const isAct = state.tool2faSecret && String(acc.twofa || '').trim() === state.tool2faSecret.trim();
+                                                return `
+                                                    <button type="button" class="xb-pv-tool-vrow ${isAct ? 'active' : ''}" onclick="window._xbPvApi.loadTool2faSecret(${JSON.stringify(String(acc.twofa || ''))})">
+                                                        <div style="min-width:0;flex:1;">
+                                                            <div style="font-size:0.66rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${escV(acc.username || 'Account')}</div>
+                                                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.48rem;color:var(--text-muted);">${escV(acc.category || acc.platform || 'Vault')}</div>
+                                                        </div>
+                                                        <div data-pv-totp-secret="${escV(acc.twofa)}" data-pv-otp-raw="${tMini ? tMini.raw : ''}" style="text-align:right;flex-shrink:0;font-family:'JetBrains Mono',monospace;">
+                                                            <div class="js-pv-code" style="font-size:0.72rem;font-weight:900;color:#34d399;letter-spacing:1px;">${tMini ? tMini.fmt : '--- ---'}</div>
+                                                            <div class="js-pv-rem" style="font-size:0.46rem;color:#38bdf8;">${tMini ? (tMini.rem + 's') : ''}</div>
+                                                        </div>
+                                                    </button>
+                                                `;
+                                            }).join('') : `
+                                                <div style="margin:auto;text-align:center;font-family:'JetBrains Mono',monospace;font-size:0.55rem;color:var(--text-muted);padding:14px;">No 2FA secrets stored in Vault yet.</div>
+                                            `}
                                         </div>
-                                    ` : ''}
+                                    </div>
                                 </div>
                             </div>
                         `;
@@ -24231,11 +24467,15 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                             <button type="button" class="xb-pv-recheck-pill" style="height:24px;padding:0 9px;font-size:0.51rem;" onclick="window._xbPvApi.recheckAll()">
                                                 ${state.batchChecking ? 'Checking All...' : '↻ Re-Check All'}
                                             </button>
-                                        ` : ''}
+                                        ` : (state.mode === 'boosts' ? `
+                                            <button type="button" class="xb-pv-recheck-pill is-live" style="height:24px;padding:0 9px;font-size:0.51rem;" onclick="window._xbPvApi.refreshBoosts()">
+                                                ↻ Refresh
+                                            </button>
+                                        ` : '')}
                                         <span id="xbPvBoostHdrChip" class="xb-ex-chip" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">${centerHdrChip}</span>
                                     </div>
                                 </div>
-                                <div class="xb-pv-scroll">${centerBodyHtml}</div>
+                                <div class="xb-pv-scroll ${state.mode === 'tools' ? 'is-tools-fit' : ''}">${centerBodyHtml}</div>
                             </div>
 
                             <!-- PANEL KANAN: INSPECTOR / TELEMETRY / 2FA LAB -->
@@ -24255,8 +24495,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         </div>
                     `;
 
-                    // Mount native DOM cleanly inside Center Panel for Boosts/Tools, or hide cleanly for Accounts
-                    if (state.mode === 'accounts') {
+                    // Mount native DOM ONLY for Boosts; Accounts & Free Tools run 100% Pro Native UI
+                    if (state.mode !== 'boosts') {
                         state.nativeNodes.forEach(n => {
                             if (n.parentNode !== container) container.appendChild(n);
                             n.classList.add('xb-pc-vault-native-hidden');
@@ -24267,7 +24507,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             n.classList.remove('xb-pc-vault-native-hidden');
                             if (host && n.parentNode !== host) host.appendChild(n);
                         });
-                        triggerNativeSubtabClick(state.mode);
+                        triggerNativeSubtabClick('boosts');
                         attachNativeObserver();
                         setTimeout(() => {
                             state.nativeNodes.forEach(stripDuplicateMobileChromeAndStyle);
@@ -24369,16 +24609,102 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     const out = document.getElementById('xbPvTool2faOut');
                     if (out) out.innerHTML = renderTool2faResultHtml();
                 },
+                setScanQuery(val) {
+                    state.scanQuery = String(val || '');
+                },
                 quickScanGithub(username) {
-                    const host = document.getElementById('xbPvNativeHost');
-                    if (!host) return;
-                    const inp = host.querySelector('input[type="text"], input:not([type])');
-                    const btn = Array.from(host.querySelectorAll('button')).find(b => /scan target/i.test(b.textContent || ''));
-                    if (inp) {
-                        inp.value = String(username || '').replace(/^@+/, '');
-                        inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    const clean = String(username || '').replace(/^@+/, '').trim();
+                    if (!clean) return;
+                    state.scanQuery = clean;
+                    const inp = document.getElementById('xbPvScanInp');
+                    if (inp) inp.value = clean;
+                    this.runGithubScan(clean);
+                },
+                async runGithubScan(optTarget) {
+                    const raw = String(optTarget !== undefined ? optTarget : (document.getElementById('xbPvScanInp')?.value || state.scanQuery || ''))
+                        .trim()
+                        .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+                        .replace(/^@+/, '')
+                        .replace(/\/+$/, '');
+                    if (!raw) {
+                        if (typeof showToast === 'function') showToast('Enter a GitHub username or owner/repo first.');
+                        return;
                     }
-                    if (btn) btn.click();
+                    state.scanQuery = raw;
+                    state.scanLoading = true;
+                    state.scanError = '';
+                    state.scanData = null;
+                    const out = document.getElementById('xbPvScanOut');
+                    if (out) out.innerHTML = renderToolScannerOutputHtml();
+
+                    try {
+                        const isRepo = raw.includes('/');
+                        const endpoint = isRepo
+                            ? `https://api.github.com/repos/${raw.split('/').slice(0, 2).map(encodeURIComponent).join('/')}`
+                            : `https://api.github.com/users/${encodeURIComponent(raw)}`;
+                        const r = await fetch(endpoint, { headers: { Accept: 'application/vnd.github+json' } });
+
+                        if (r.status === 404) {
+                            state.scanError = `404 NOT FOUND / SHADOWBANNED (@${raw})`;
+                        } else if (!r.ok) {
+                            state.scanError = `GITHUB API HTTP ${r.status} (RATE LIMIT)`;
+                        } else {
+                            const d = await r.json();
+                            if (isRepo) {
+                                state.scanData = {
+                                    kind: 'repo',
+                                    fullName: d.full_name || raw,
+                                    stars: d.stargazers_count || 0,
+                                    forks: d.forks_count || 0,
+                                    issues: d.open_issues_count || 0,
+                                    language: d.language || 'Multi',
+                                    desc: d.description || '',
+                                    createdYear: d.created_at ? String(d.created_at).slice(0, 4) : '-',
+                                    pushedAt: d.pushed_at ? String(d.pushed_at).slice(0, 10) : '-',
+                                    url: d.html_url || `https://github.com/${raw}`
+                                };
+                            } else {
+                                const yrNum = d.created_at ? parseInt(String(d.created_at).slice(0, 4), 10) : 2024;
+                                const age = Math.max(0, 2026 - yrNum);
+                                const fol = Number(d.followers || 0);
+                                const reps = Number(d.public_repos || 0);
+                                let baseVal = yrNum <= 2014 ? 42 : (yrNum <= 2018 ? 22 : (yrNum <= 2021 ? 12 : 6));
+                                const estUsdt = baseVal + Math.min(80, fol * 0.15) + Math.min(25, reps * 0.4) + age * 0.8;
+                                const tier = yrNum <= 2014 ? 'MYTHIC' : (yrNum <= 2018 ? 'LEGENDARY' : (yrNum <= 2022 ? 'EPIC' : 'RARE'));
+
+                                let topRepos = [];
+                                try {
+                                    const rr = await fetch(`https://api.github.com/users/${encodeURIComponent(d.login || raw)}/repos?sort=updated&per_page=4`);
+                                    if (rr.ok) {
+                                        const arr = await rr.json();
+                                        if (Array.isArray(arr)) {
+                                            topRepos = arr.map(x => ({ name: x.name, lang: x.language, stars: x.stargazers_count || 0 }));
+                                        }
+                                    }
+                                } catch (eR) {}
+
+                                state.scanData = {
+                                    kind: 'user',
+                                    login: d.login || raw,
+                                    avatar: d.avatar_url || '',
+                                    createdYear: String(yrNum),
+                                    followers: fol,
+                                    following: Number(d.following || 0),
+                                    repos: reps,
+                                    estUsdt,
+                                    tier,
+                                    topRepos,
+                                    url: d.html_url || `https://github.com/${d.login || raw}`
+                                };
+                            }
+                        }
+                    } catch (err) {
+                        state.scanError = 'NETWORK ERROR — RETRY SHORTLY';
+                    }
+
+                    state.scanLoading = false;
+                    const out2 = document.getElementById('xbPvScanOut');
+                    if (out2) out2.innerHTML = renderToolScannerOutputHtml();
                 },
                 recheckCard(idx) {
                     const filtered = getFilteredVault(readVaultItems());
