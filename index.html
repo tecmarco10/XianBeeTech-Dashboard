@@ -10002,25 +10002,15 @@
             .xb-pc-vault-native-hidden {
                 display: none !important;
             }
-            .xb-pc-vault-native-embed {
-                flex: 1 1 0 !important;
-                min-height: 0 !important;
-                overflow-y: auto !important;
-                padding: 12px !important;
-                background: var(--ex-card-bg) !important;
-                border: 1px solid var(--ex-hairline) !important;
-                border-radius: 15px !important;
-            }
-            .xb-pc-vault-native-embed::-webkit-scrollbar,
             .xb-pv-scroll::-webkit-scrollbar {
                 width: 5px !important;
             }
-            .xb-pc-vault-native-embed::-webkit-scrollbar-thumb,
             .xb-pv-scroll::-webkit-scrollbar-thumb {
                 background: linear-gradient(180deg, #38bdf8, #8b5cf6) !important;
                 border-radius: 99px !important;
             }
-            .xb-pv-dup-hide {
+            .xb-pv-dup-hide,
+            .xb-pv-boost-card-hide {
                 display: none !important;
             }
             #xbPcProVaultShell {
@@ -10031,9 +10021,51 @@
                 gap: 10px;
                 overflow: hidden;
             }
-            #xbPcProVaultShell.is-embed-mode {
-                flex: 0 0 auto;
-                overflow: visible;
+            /* HOST NATIVE BOOSTS & FREE TOOLS DI DALAM PANEL TENGAH PRO */
+            .xb-pv-native-host {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                width: 100%;
+                min-width: 0;
+            }
+            .xb-pv-native-host > div {
+                margin: 0 !important;
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+            .xb-pv-boost-grid {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 10px !important;
+                align-items: stretch !important;
+            }
+            .xb-pv-boost-grid > * {
+                margin: 0 !important;
+                min-width: 0 !important;
+                height: 100%;
+            }
+            @media (max-width: 1320px) {
+                .xb-pv-boost-grid {
+                    grid-template-columns: minmax(0, 1fr) !important;
+                }
+            }
+            .xb-pv-stat-grid-2 {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px;
+            }
+            .xb-pv-stat-mini {
+                border: 1px solid var(--ex-hairline);
+                background: var(--bg-input);
+                border-radius: 9px;
+                padding: 8px 9px;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                font-family: 'JetBrains Mono', monospace;
             }
             .xb-pv-grid-3 {
                 flex: 1 1 0;
@@ -23015,21 +23047,28 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             return 'Extra Info';
         }
 
-        // =========================================
-        // 🔐 DESKTOP PRO DIGITAL ASSETS VAULT (3-PANEL + LIVE 30s TOTP INSPECTOR)
+// =========================================
+        // 🔐 DESKTOP PRO DIGITAL ASSETS VAULT (UNIFIED 3-PANEL: ACCOUNTS • BOOSTS • FREE TOOLS)
         // =========================================
         (function initDesktopProVaultEngine() {
             const state = {
                 mode: 'accounts',       // 'accounts' | 'boosts' | 'tools'
                 plat: 'ALL',            // 'ALL' | 'github' | 'social' | 'email' | 'cex' | 'apps'
                 era: 'ALL',             // 'ALL' | '2011-2019' | '2020-2026' | 'special'
+                boostFilter: 'ALL',     // 'ALL' | 'ACTIVE' | 'DONE'
                 search: '',
                 selectedIdx: 0,
                 showPass: false,
                 show2fa: false,
+                tool2faSecret: '',
+                toolRawLine: '',
                 lastVaultSig: '',
                 syncing: false,
-                totpTimer: null
+                nativeNodes: [],
+                nativeObserver: null,
+                nativeMutTimer: null,
+                totpTimer: null,
+                boostStats: { total: 0, active: 0, done: 0 }
             };
 
             function escV(s) {
@@ -23038,7 +23077,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
             }
 
-            // Pure-JS RFC 6238 TOTP (SHA-1 HMAC — Works 100% offline/sync)
             function sha1Bytes(msg) {
                 const rotl = (n, s) => ((n << s) | (n >>> (32 - s))) >>> 0;
                 const origLen = msg.length;
@@ -23219,25 +23257,157 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 return Boolean(btn && btn.classList.contains('active') && window.innerWidth >= 1100);
             }
 
-            function findNativeVaultNodes(container) {
-                return Array.from(container.children).filter(el => el.id !== 'xbPcProVaultShell' && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE');
+            // Capture & rescue native container children so shell.innerHTML NEVER destroys them
+            function ensureNativeNodes(container) {
+                state.nativeNodes = state.nativeNodes.filter(n => n && n.nodeType === 1);
+                Array.from(container.children).forEach(el => {
+                    if (el.id !== 'xbPcProVaultShell' && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') {
+                        if (!state.nativeNodes.includes(el)) state.nativeNodes.push(el);
+                    }
+                });
+                return state.nativeNodes;
             }
 
-            function triggerNativeSubtab(targetMode) {
-                const container = document.querySelector('.container');
-                if (!container) return;
-                const natives = findNativeVaultNodes(container);
-                const wantRgx = targetMode === 'boosts' ? /boost/i : (targetMode === 'tools' ? /free\s*tool|tool/i : /account/i);
-                natives.forEach(node => {
-                    const btns = Array.from(node.querySelectorAll('button'));
-                    const match = btns.find(b => wantRgx.test((b.innerText || '').trim()));
-                    if (match) match.click();
-                    // Sembunyikan header & bar tab lama yang duplikat saat embed Boosts/Tools
-                    Array.from(node.children).forEach((ch, idx) => {
-                        const txt = (ch.innerText || '');
-                        const isDupTop = (idx <= 2) && (/My Digital Assets/i.test(txt) || (/Accounts/i.test(txt) && /Boosts/i.test(txt) && /Free Tools/i.test(txt)));
-                        ch.classList.toggle('xb-pv-dup-hide', isDupTop);
+            function rescueNativeNodesToContainer(container) {
+                state.nativeNodes.forEach(n => {
+                    if (n && n.parentNode !== container) {
+                        container.appendChild(n);
+                    }
+                });
+            }
+
+            // Precision chrome stripper: ONLY hides the duplicate mobile "My Digital Assets" box & duplicate 3-tab bar — NEVER blanks content
+            function stripDuplicateMobileChromeAndStyle(root) {
+                if (!root) return;
+                root.querySelectorAll('.xb-pv-dup-hide').forEach(el => el.classList.remove('xb-pv-dup-hide'));
+                root.querySelectorAll('.xb-pv-boost-grid').forEach(el => el.classList.remove('xb-pv-boost-grid'));
+                root.querySelectorAll('.xb-pv-boost-card-hide').forEach(el => el.classList.remove('xb-pv-boost-card-hide'));
+
+                const allEls = Array.from(root.querySelectorAll('div, section, header, nav'));
+
+                // 1. Find deepest duplicate "My Digital Assets" summary header card
+                const isDupHeader = (el) => {
+                    if (el.querySelector('input, textarea')) return false;
+                    const t = (el.textContent || '');
+                    if (!/My Digital Assets/i.test(t)) return false;
+                    if (!/(OWNED ASSETS|TOTAL VALUE|LIVE 2FA READY)/i.test(t)) return false;
+                    if (/MY ACTIVE BOOST ORDERS|Check Progress|Scan Target|GitHub Username/i.test(t)) return false;
+                    return true;
+                };
+                const hdrMatches = allEls.filter(isDupHeader);
+                hdrMatches.forEach(el => {
+                    const hasChildMatch = hdrMatches.some(other => other !== el && el.contains(other));
+                    if (!hasChildMatch) el.classList.add('xb-pv-dup-hide');
+                });
+
+                // 2. Find deepest duplicate 3-tab pill strip (Accounts | Boosts | Free Tools)
+                const isDupTabs = (el) => {
+                    if (el.querySelector('input, textarea')) return false;
+                    const btns = Array.from(el.querySelectorAll('button'));
+                    if (btns.length < 2 || btns.length > 5) return false;
+                    const txt = (el.textContent || '').trim();
+                    if (txt.length > 140) return false;
+                    const hasAcc = btns.some(b => /accounts/i.test(b.textContent || ''));
+                    const hasBst = btns.some(b => /boosts/i.test(b.textContent || ''));
+                    const hasTls = btns.some(b => /free\s*tools/i.test(b.textContent || ''));
+                    return hasAcc && hasBst && hasTls;
+                };
+                const tabMatches = allEls.filter(isDupTabs);
+                tabMatches.forEach(el => {
+                    const hasChildMatch = tabMatches.some(other => other !== el && el.contains(other));
+                    if (!hasChildMatch) el.classList.add('xb-pv-dup-hide');
+                });
+
+                // 3. In Boosts mode: turn stacked mobile boost cards into crisp 2-col desktop grid + count stats
+                if (state.mode === 'boosts') {
+                    const progressBtns = Array.from(root.querySelectorAll('button')).filter(b =>
+                        /check|progress|track|sync|detail/i.test(b.textContent || '') && !b.closest('.xb-pv-dup-hide')
+                    );
+                    const cardSet = new Set();
+                    progressBtns.forEach(btn => {
+                        let cur = btn.parentElement;
+                        while (cur && cur !== root) {
+                            const txt = cur.textContent || '';
+                            if (/INV-|ORDER|TARGET|SPEED|PROCESSING|COMPLETED|PENDING|FOLLOWERS|STARS|BOOST/i.test(txt)) {
+                                // Stop right below a multi-card list container
+                                if (cur.parentElement && cur.parentElement.children.length >= 1) {
+                                    const pTxt = cur.parentElement.textContent || '';
+                                    if (!/My Digital Assets/i.test(pTxt) || cur.parentElement !== root) {
+                                        if (cur.querySelectorAll('button').length <= 4) {
+                                            cardSet.add(cur);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            cur = cur.parentElement;
+                        }
                     });
+
+                    const cards = Array.from(cardSet);
+                    let activeCnt = 0;
+                    let doneCnt = 0;
+
+                    if (cards.length > 0) {
+                        const parentGrid = cards[0].parentElement;
+                        if (parentGrid && parentGrid !== root && !parentGrid.classList.contains('xb-pv-dup-hide')) {
+                            parentGrid.classList.add('xb-pv-boost-grid');
+                        }
+                        cards.forEach(card => {
+                            const t = (card.textContent || '').toUpperCase();
+                            const isDone = /COMPLETED|SUCCESS|DONE|FINISHED/.test(t) && !/PROCESSING|PENDING|IN PROGRESS/.test(t);
+                            if (isDone) doneCnt++; else activeCnt++;
+                            const hideIt = (state.boostFilter === 'ACTIVE' && isDone) || (state.boostFilter === 'DONE' && !isDone);
+                            card.classList.toggle('xb-pv-boost-card-hide', hideIt);
+                        });
+                    }
+
+                    state.boostStats = { total: cards.length, active: activeCnt, done: doneCnt };
+                    syncBoostTelemetryUi();
+                }
+            }
+
+            function syncBoostTelemetryUi() {
+                const b = state.boostStats;
+                const elTot = document.getElementById('xbPvBstTot');
+                const elAct = document.getElementById('xbPvBstAct');
+                const elDon = document.getElementById('xbPvBstDon');
+                const elCnt = document.getElementById('xbPvBoostNavCnt');
+                const elChip = document.getElementById('xbPvBoostHdrChip');
+                if (elTot) elTot.textContent = String(b.total);
+                if (elAct) elAct.textContent = String(b.active);
+                if (elDon) elDon.textContent = String(b.done);
+                if (elCnt) elCnt.textContent = b.total > 0 ? String(b.total) : 'LIVE';
+                if (elChip) elChip.textContent = `${b.total} ORDERS`;
+            }
+
+            function triggerNativeSubtabClick(targetMode) {
+                const wantRgx = targetMode === 'boosts' ? /boost/i : (targetMode === 'tools' ? /free\s*tool/i : /account/i);
+                state.nativeNodes.forEach(node => {
+                    const btns = Array.from(node.querySelectorAll('button'));
+                    const match = btns.find(b => {
+                        const t = (b.textContent || '').trim();
+                        return t.length < 36 && wantRgx.test(t);
+                    });
+                    if (match && !match.classList.contains('active')) {
+                        match.click();
+                    }
+                    stripDuplicateMobileChromeAndStyle(node);
+                });
+            }
+
+            function attachNativeObserver() {
+                if (state.nativeObserver) state.nativeObserver.disconnect();
+                if (typeof MutationObserver === 'undefined' || !state.nativeNodes.length) return;
+                state.nativeObserver = new MutationObserver(() => {
+                    if (state.syncing || state.mode === 'accounts') return;
+                    clearTimeout(state.nativeMutTimer);
+                    state.nativeMutTimer = setTimeout(() => {
+                        state.nativeNodes.forEach(stripDuplicateMobileChromeAndStyle);
+                    }, 35);
+                });
+                state.nativeNodes.forEach(n => {
+                    state.nativeObserver.observe(n, { childList: true, subtree: true });
                 });
             }
 
@@ -23245,7 +23415,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 if (!document.getElementById('xbPcProVaultShell')) return;
                 const items = readVaultItems();
                 const sig = items.length + ':' + (items[0] ? (items[0].invoice || items[0].username) : '');
-                if (sig !== state.lastVaultSig) {
+                if (state.mode === 'accounts' && sig !== state.lastVaultSig) {
                     renderDesktopProVault();
                     return;
                 }
@@ -23285,7 +23455,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 const twofaDisp = (twofaRaw !== '-' && !state.show2fa) ? (twofaRaw.slice(0, 4) + '••••••••' + twofaRaw.slice(-4)) : twofaRaw;
 
                 return `
-                    <!-- IDENTITY CARD -->
                     <div style="border:1px solid var(--ex-hairline);background:var(--bg-input);border-radius:11px;padding:9px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
                         <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
                             <span class="xb-pc-ex-col-ico" style="width:30px;height:30px;border-color:rgba(56,189,248,0.45);">
@@ -23304,7 +23473,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         </div>
                     </div>
 
-                    <!-- GIANT LIVE 30s AUTHENTICATOR -->
                     ${totp ? `
                         <div class="xb-pv-insp-otp" data-pv-totp-secret="${escV(acc.twofa)}" data-pv-otp-raw="${totp.raw}" onclick="window._xbPvApi.copyOtpEl(this)">
                             <div style="display:flex;align-items:center;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;">
@@ -23326,12 +23494,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         </div>
                     `}
 
-                    <!-- CREDENTIAL FIELDS -->
                     <div class="xb-pv-cred-row">
-                        <div class="xb-pv-cred-top">
-                            <span>USERNAME / LOGIN</span>
-                            <button type="button" class="xb-pv-mini-act" onclick="window._xbPvApi.copyField('username')">COPY</button>
-                        </div>
+                        <div class="xb-pv-cred-top"><span>USERNAME / LOGIN</span><button type="button" class="xb-pv-mini-act" onclick="window._xbPvApi.copyField('username')">COPY</button></div>
                         <div class="xb-pv-cred-val">${escV(dispUser)}</div>
                     </div>
 
@@ -23347,10 +23511,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     </div>
 
                     <div class="xb-pv-cred-row">
-                        <div class="xb-pv-cred-top">
-                            <span>EMAIL / MAIL ACCESS</span>
-                            <button type="button" class="xb-pv-mini-act" onclick="window._xbPvApi.copyField('email')">COPY</button>
-                        </div>
+                        <div class="xb-pv-cred-top"><span>EMAIL / MAIL ACCESS</span><button type="button" class="xb-pv-mini-act" onclick="window._xbPvApi.copyField('email')">COPY</button></div>
                         <div class="xb-pv-cred-val">${escV(acc.email || '-')}</div>
                     </div>
 
@@ -23366,10 +23527,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     </div>
 
                     <div class="xb-pv-cred-row">
-                        <div class="xb-pv-cred-top">
-                            <span>${escV(extraLbl.toUpperCase())}</span>
-                            <button type="button" class="xb-pv-mini-act" onclick="window._xbPvApi.copyField('extraCred')">COPY</button>
-                        </div>
+                        <div class="xb-pv-cred-top"><span>${escV(extraLbl.toUpperCase())}</span><button type="button" class="xb-pv-mini-act" onclick="window._xbPvApi.copyField('extraCred')">COPY</button></div>
                         <div class="xb-pv-cred-val">${escV(acc.extraCred || '-')}</div>
                     </div>
 
@@ -23380,6 +23538,47 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         </a>
                     ` : ''}
                 `;
+            }
+
+            function renderTool2faResultHtml() {
+                const res = computeTotp(state.tool2faSecret);
+                if (!state.tool2faSecret.trim()) {
+                    return `<div style="border:1px dashed var(--ex-hairline);border-radius:9px;padding:10px;font-family:'JetBrains Mono',monospace;font-size:0.56rem;color:var(--text-muted);text-align:center;">Paste any Base32 2FA key above for instant live 6-digit OTP.</div>`;
+                }
+                if (!res) {
+                    return `<div style="border:1px solid rgba(248,113,113,0.45);background:rgba(248,113,113,0.08);border-radius:9px;padding:9px;font-family:'JetBrains Mono',monospace;font-size:0.56rem;color:#f87171;">Invalid Base32 key (use A-Z &amp; 2-7 characters).</div>`;
+                }
+                return `
+                    <div class="xb-pv-insp-otp" data-pv-totp-secret="${escV(state.tool2faSecret)}" data-pv-otp-raw="${res.raw}" onclick="window._xbPvApi.copyOtpEl(this)">
+                        <div style="display:flex;align-items:center;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.5rem;font-weight:800;">
+                            <span style="color:#34d399;">LIVE 30s OTP CODE</span>
+                            <span class="js-pv-rem" style="color:#38bdf8;">${res.rem}s</span>
+                        </div>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <span class="js-pv-code" style="font-family:'JetBrains Mono',monospace;font-size:1.45rem;font-weight:900;letter-spacing:2.4px;color:#34d399;line-height:1;">${res.fmt}</span>
+                            <span class="xb-pv-mini-act" style="padding:3px 7px;">COPY</span>
+                        </div>
+                        <div class="xb-pv-otp-bar" style="height:4px;">
+                            <div class="xb-pv-otp-fill js-pv-fill" style="width:${Math.max(4, Math.round((res.rem / 30) * 100))}%;"></div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            function renderToolLineParserHtml() {
+                const raw = state.toolRawLine.trim();
+                if (!raw) return '';
+                const parts = raw.split(/[:|;\t]+/).map(x => x.trim()).filter(Boolean);
+                const labels = ['USERNAME / LOGIN', 'PASSWORD', 'EMAIL', '2FA SECRET', 'EXTRA / TOKEN'];
+                return parts.slice(0, 5).map((val, i) => `
+                    <div class="xb-pv-cred-row" style="padding:6px 8px;">
+                        <div class="xb-pv-cred-top">
+                            <span>${labels[i] || ('FIELD ' + (i + 1))}</span>
+                            <button type="button" class="xb-pv-mini-act" onclick="navigator.clipboard.writeText(${JSON.stringify(val)}); if(typeof showToast==='function') showToast('Copied!');">COPY</button>
+                        </div>
+                        <div class="xb-pv-cred-val" style="font-size:0.64rem;">${escV(val)}</div>
+                    </div>
+                `).join('');
             }
 
             function renderDesktopProVault() {
@@ -23394,7 +23593,10 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 state.syncing = true;
                 try {
                     document.body.classList.add('xb-pc-vault-lock');
-                    const natives = findNativeVaultNodes(container);
+                    ensureNativeNodes(container);
+                    // Rescue native DOM before rebuilding shell.innerHTML so it is NEVER lost
+                    rescueNativeNodesToContainer(container);
+
                     let shell = document.getElementById('xbPcProVaultShell');
                     if (!shell) {
                         shell = document.createElement('div');
@@ -23414,15 +23616,285 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     const counts = { ALL: allItems.length, github: 0, social: 0, email: 0, cex: 0, apps: 0 };
                     allItems.forEach(x => { counts[getPlatBucket(x)]++; });
 
-                    const isEmbed = state.mode !== 'accounts';
-                    shell.classList.toggle('is-embed-mode', isEmbed);
+                    const platDefs = [
+                        { k: 'ALL',    lbl: 'All Assets', png: 'https://img.icons8.com/ios-filled/48/ffffff/layers.png' },
+                        { k: 'github', lbl: 'GitHub',     png: 'https://img.icons8.com/ios-filled/48/ffffff/github.png' },
+                        { k: 'social', lbl: 'Social',     png: 'https://img.icons8.com/ios-filled/48/ffffff/groups.png' },
+                        { k: 'email',  lbl: 'Email',      png: 'https://img.icons8.com/ios-filled/48/ffffff/new-post.png' },
+                        { k: 'cex',    lbl: 'CEX',        png: 'https://img.icons8.com/ios-filled/48/ffffff/coins.png' },
+                        { k: 'apps',   lbl: 'Apps/PPOB',  png: 'https://img.icons8.com/ios-filled/48/ffffff/crown.png' }
+                    ];
 
-                    natives.forEach(n => {
-                        n.classList.toggle('xb-pc-vault-native-hidden', !isEmbed);
-                        n.classList.toggle('xb-pc-vault-native-embed', isEmbed);
-                    });
+                    // LEFT CONTEXT SECTION BASED ON ACTIVE MODE
+                    let leftExtraHtml = '';
+                    let leftFootHtml = '';
+                    if (state.mode === 'accounts') {
+                        leftExtraHtml = `
+                            <div>
+                                <div class="xb-pv-sec-lbl"><span>QUICK SEARCH</span></div>
+                                <input type="text" id="xbPvSearchInp" class="xb-ex-input" style="height:33px;font-size:0.66rem;" value="${escV(state.search)}"
+                                    placeholder="Search @user, invoice..." oninput="window._xbPvApi.setSearch(this.value)">
+                            </div>
+                            <div>
+                                <div class="xb-pv-sec-lbl"><span>PLATFORM FILTER</span><span>${platDefs.length} CATS</span></div>
+                                <div class="xb-pv-bento-2">
+                                    ${platDefs.map(p => `
+                                        <button type="button" class="xb-pv-tile ${state.plat === p.k ? 'active' : ''}" onclick="window._xbPvApi.setPlat('${p.k}')">
+                                            <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+                                                <img src="${p.png}" alt="" class="xb-pv-png" style="width:13px;height:13px;">
+                                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:${counts[p.k] > 0 ? '#34d399' : 'var(--text-muted)'};">${counts[p.k]}</span>
+                                            </div>
+                                            <div style="font-size:0.62rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.lbl}</div>
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+                            <div>
+                                <div class="xb-pv-sec-lbl"><span>ERA / TIER</span></div>
+                                <div class="xb-pv-bento-2">
+                                    ${[
+                                        { k: 'ALL', lbl: 'All Years' },
+                                        { k: '2011-2019', lbl: '2011–2019' },
+                                        { k: '2020-2026', lbl: '2020–2026' },
+                                        { k: 'special', lbl: 'Special' }
+                                    ].map(er => `
+                                        <button type="button" class="xb-pv-era-btn ${state.era === er.k ? 'active' : ''}" onclick="window._xbPvApi.setEra('${er.k}')">${er.lbl}</button>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        `;
+                        leftFootHtml = `
+                            <button type="button" class="xb-pv-btn" style="width:100%;height:33px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="window._xbPvApi.exportAllTxt()">
+                                <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                <span>Export All Assets (.TXT)</span>
+                            </button>
+                        `;
+                    } else if (state.mode === 'boosts') {
+                        leftExtraHtml = `
+                            <div>
+                                <div class="xb-pv-sec-lbl"><span>ORDER STATUS FILTER</span></div>
+                                <div class="xb-pv-nav-list">
+                                    <button type="button" class="xb-pv-era-btn ${state.boostFilter === 'ALL' ? 'active' : ''}" style="height:32px;text-align:left;padding:0 10px;" onclick="window._xbPvApi.setBoostFilter('ALL')">All Boost Orders</button>
+                                    <button type="button" class="xb-pv-era-btn ${state.boostFilter === 'ACTIVE' ? 'active' : ''}" style="height:32px;text-align:left;padding:0 10px;" onclick="window._xbPvApi.setBoostFilter('ACTIVE')">Active / Processing</button>
+                                    <button type="button" class="xb-pv-era-btn ${state.boostFilter === 'DONE' ? 'active' : ''}" style="height:32px;text-align:left;padding:0 10px;" onclick="window._xbPvApi.setBoostFilter('DONE')">Completed Orders</button>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="xb-pv-sec-lbl"><span>QUICK LAUNCH</span></div>
+                                <div class="xb-pv-bento-2">
+                                    <button type="button" class="xb-pv-tile" onclick="desktopNavClick('bst_github')">
+                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/github.png" alt="" class="xb-pv-png" style="width:13px;height:13px;">
+                                        <div style="font-size:0.6rem;font-weight:800;">GitHub Boost</div>
+                                    </button>
+                                    <button type="button" class="xb-pv-tile" onclick="desktopNavClick('bst_socmed')">
+                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/share.png" alt="" class="xb-pv-png" style="width:13px;height:13px;">
+                                        <div style="font-size:0.6rem;font-weight:800;">Social Boost</div>
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                        leftFootHtml = `
+                            <button type="button" class="xb-pv-btn xb-pv-btn-pri" style="width:100%;height:33px;" onclick="window._xbPvApi.refreshBoosts()">
+                                <img src="https://img.icons8.com/ios-filled/48/ffffff/synchronize.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                <span>Refresh Live Orders</span>
+                            </button>
+                        `;
+                    } else {
+                        leftExtraHtml = `
+                            <div>
+                                <div class="xb-pv-sec-lbl"><span>AVAILABLE UTILITIES</span><span>3 LIVE</span></div>
+                                <div class="xb-pv-cred-row">
+                                    <div class="xb-pv-cred-top"><span style="color:#38bdf8;">01 • GITHUB ANALYZER</span><span>CENTER</span></div>
+                                    <div style="font-size:0.56rem;color:var(--text-muted);line-height:1.45;">Inspect public GitHub username, repo stats, creation year &amp; followers.</div>
+                                </div>
+                                <div class="xb-pv-cred-row" style="margin-top:6px;">
+                                    <div class="xb-pv-cred-top"><span style="color:#34d399;">02 • 2FA TOTP TESTER</span><span>RIGHT</span></div>
+                                    <div style="font-size:0.56rem;color:var(--text-muted);line-height:1.45;">Offline RFC-6238 6-digit OTP generator directly in your browser.</div>
+                                </div>
+                                <div class="xb-pv-cred-row" style="margin-top:6px;">
+                                    <div class="xb-pv-cred-top"><span style="color:#c084fc;">03 • LINE PARSER</span><span>RIGHT</span></div>
+                                    <div style="font-size:0.56rem;color:var(--text-muted);line-height:1.45;">Split colon/pipe credential strings into 1-click copy fields.</div>
+                                </div>
+                            </div>
+                        `;
+                        leftFootHtml = `
+                            <button type="button" class="xb-pv-btn" style="width:100%;height:33px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="desktopNavClick('mp_github')">
+                                <img src="https://img.icons8.com/ios-filled/48/ffffff/shop.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                <span>Browse Marketplace</span>
+                            </button>
+                        `;
+                    }
 
-                    const topBentoHtml = `
+                    // CENTER & RIGHT PANEL CONTENT BASED ON ACTIVE MODE
+                    let centerHdrTitle = 'OWNED CREDENTIAL INVENTORY';
+                    let centerHdrChip = `${filtered.length} / ${allItems.length} ACCS`;
+                    let centerBodyHtml = '';
+                    let rightHdrTitle = 'CREDENTIAL INSPECTOR';
+                    let rightHdrChip = '● READY';
+                    let rightBodyHtml = '';
+                    let rightFootHtml = '';
+
+                    if (state.mode === 'accounts') {
+                        const cardsHtml = filtered.length === 0 ? `
+                            <div style="grid-column:1/-1;text-align:center;padding:42px 16px;border:1px dashed var(--ex-hairline);border-radius:12px;font-family:'JetBrains Mono',monospace;">
+                                <div style="font-size:0.8rem;font-weight:800;color:var(--text-primary);">No Matching Assets</div>
+                                <div style="font-size:0.58rem;color:var(--text-muted);margin-top:4px;">Try clearing your search or switching platform/era filter.</div>
+                            </div>
+                        ` : filtered.map((acc, idx) => {
+                            const bucket = getPlatBucket(acc);
+                            const tm = getTierMeta(acc);
+                            const totp = computeTotp(acc.twofa);
+                            const prc = parseFloat(acc.priceUsdt ?? acc.usdt ?? acc.price ?? 0) || 0;
+                            const dispUser = String(acc.username || '-');
+                            const handleLbl = (bucket === 'cex' || bucket === 'email' || dispUser.startsWith('@')) ? dispUser : ('@' + dispUser);
+                            const isSel = idx === state.selectedIdx;
+                            return `
+                                <div class="xb-pv-card ${isSel ? 'selected' : ''}" onclick="window._xbPvApi.selectCard(${idx})">
+                                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
+                                        <div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1;">
+                                            <span class="xb-pc-ex-col-ico" style="width:26px;height:26px;">
+                                                <img src="${getPlatPng(bucket)}" alt="" class="xb-pv-png" style="width:13px;height:13px;">
+                                            </span>
+                                            <div style="min-width:0;flex:1;">
+                                                <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                                                    <span style="font-size:0.74rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escV(handleLbl)}</span>
+                                                    <span class="xb-ex-chip ${tm.cls}" style="font-size:0.44rem;padding:1.5px 5px;flex-shrink:0;">★ ${tm.lbl}</span>
+                                                </div>
+                                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">
+                                                    ${escV(acc.category || bucket.toUpperCase())} • ${escV(acc.invoice || '-')} • <b style="color:#34d399;">$${prc.toFixed(2)}</b>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    ${totp ? `
+                                        <div class="xb-pv-otp-box" data-pv-totp-secret="${escV(acc.twofa)}" data-pv-otp-raw="${totp.raw}" onclick="event.stopPropagation(); window._xbPvApi.copyOtpEl(this);">
+                                            <div style="display:flex;align-items:center;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.47rem;font-weight:800;">
+                                                <span style="color:var(--text-muted);">LIVE 2FA OTP (TAP TO COPY)</span>
+                                                <span class="js-pv-rem" style="color:#38bdf8;">${totp.rem}s</span>
+                                            </div>
+                                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                                                <span class="xb-pv-otp-code js-pv-code">${totp.fmt}</span>
+                                                <img src="https://img.icons8.com/ios-filled/48/ffffff/copy.png" alt="" class="xb-pv-png" style="width:11px;height:11px;opacity:0.65;">
+                                            </div>
+                                            <div class="xb-pv-otp-bar">
+                                                <div class="xb-pv-otp-fill js-pv-fill" style="width:${Math.max(4, Math.round((totp.rem / 30) * 100))}%;"></div>
+                                            </div>
+                                        </div>
+                                    ` : `
+                                        <div style="border:1px dashed var(--ex-hairline);border-radius:8px;padding:7px 9px;font-family:'JetBrains Mono',monospace;font-size:0.53rem;color:var(--text-muted);display:flex;justify-content:space-between;">
+                                            <span>DIRECT CREDENTIALS</span>
+                                            <span style="color:#38bdf8;">READY</span>
+                                        </div>
+                                    `}
+                                    <div class="xb-pv-card-acts">
+                                        <button type="button" class="xb-pv-btn ${isSel ? 'xb-pv-btn-pri' : ''}" onclick="event.stopPropagation(); window._xbPvApi.selectCard(${idx});">
+                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/visible.png" alt="" class="xb-pv-png" style="width:11px;height:11px;">
+                                            <span>Inspect</span>
+                                        </button>
+                                        <button type="button" class="xb-pv-btn" onclick="event.stopPropagation(); window._xbPvApi.copyCard(${idx});">
+                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/copy.png" alt="" class="xb-pv-png" style="width:11px;height:11px;">
+                                            <span>Copy</span>
+                                        </button>
+                                        <button type="button" class="xb-pv-btn" onclick="event.stopPropagation(); window._xbPvApi.downloadCard(${idx});">
+                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:11px;height:11px;">
+                                            <span>.TXT</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+
+                        centerBodyHtml = `<div class="xb-pv-cards-grid">${cardsHtml}</div>`;
+                        rightBodyHtml = renderInspectorHtml(selAcc);
+                        rightFootHtml = `
+                            <div style="display:grid;grid-template-columns:1.35fr 0.65fr;gap:6px;">
+                                <button type="button" class="xb-pv-btn xb-pv-btn-pri" style="height:34px;" onclick="window._xbPvApi.copyCard(${state.selectedIdx})">
+                                    <img src="https://img.icons8.com/ios-filled/48/ffffff/copy.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                    <span>Copy Full Bundle</span>
+                                </button>
+                                <button type="button" class="xb-pv-btn" style="height:34px;" onclick="window._xbPvApi.downloadCard(${state.selectedIdx})">
+                                    <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                    <span>.TXT</span>
+                                </button>
+                            </div>
+                        `;
+                    } else if (state.mode === 'boosts') {
+                        centerHdrTitle = 'ACTIVE BOOST ORDER TRACKER';
+                        centerHdrChip = `${state.boostStats.total} ORDERS`;
+                        centerBodyHtml = `<div id="xbPvNativeHost" class="xb-pv-native-host"></div>`;
+                        rightHdrTitle = 'BOOST TELEMETRY & SLA';
+                        rightHdrChip = '● LIVE SYNC';
+                        rightBodyHtml = `
+                            <div class="xb-pv-stat-grid-2">
+                                <div class="xb-pv-stat-mini">
+                                    <span style="font-size:0.48rem;color:var(--text-muted);font-weight:800;">TOTAL ORDERS</span>
+                                    <span id="xbPvBstTot" style="font-size:1.05rem;font-weight:900;color:#38bdf8;">${state.boostStats.total}</span>
+                                </div>
+                                <div class="xb-pv-stat-mini">
+                                    <span style="font-size:0.48rem;color:var(--text-muted);font-weight:800;">IN PROGRESS</span>
+                                    <span id="xbPvBstAct" style="font-size:1.05rem;font-weight:900;color:#fbbf24;">${state.boostStats.active}</span>
+                                </div>
+                                <div class="xb-pv-stat-mini">
+                                    <span style="font-size:0.48rem;color:var(--text-muted);font-weight:800;">COMPLETED</span>
+                                    <span id="xbPvBstDon" style="font-size:1.05rem;font-weight:900;color:#34d399;">${state.boostStats.done}</span>
+                                </div>
+                                <div class="xb-pv-stat-mini">
+                                    <span style="font-size:0.48rem;color:var(--text-muted);font-weight:800;">GUARANTEE</span>
+                                    <span style="font-size:0.82rem;font-weight:900;color:#c084fc;margin-top:3px;">30D Refill</span>
+                                </div>
+                            </div>
+                            <div class="xb-pv-cred-row">
+                                <div class="xb-pv-cred-top"><span>DELIVERY SPEED TIERS</span><span style="color:#38bdf8;">AUTO-DRIP</span></div>
+                                <div style="font-size:0.6rem;color:var(--text-secondary);line-height:1.5;margin-top:2px;">
+                                    • <b>Regular:</b> Organic drip-feed (zero flag risk).<br>
+                                    • <b>Super Fast:</b> Priority worker queue.<br>
+                                    • <b>Auto-Sync:</b> Click <i>Check Progress</i> on any card for live count verification.
+                                </div>
+                            </div>
+                            <div class="xb-pv-cred-row">
+                                <div class="xb-pv-cred-top"><span>DROP PROTECTION</span><span style="color:#34d399;">ACTIVE</span></div>
+                                <div style="font-size:0.58rem;color:var(--text-muted);line-height:1.45;margin-top:2px;">
+                                    Keep target profile/repo set to <b>Public</b> during execution. Private targets pause delivery automatically.
+                                </div>
+                            </div>
+                        `;
+                        rightFootHtml = `
+                            <button type="button" class="xb-pv-btn xb-pv-btn-pri" style="width:100%;height:34px;" onclick="desktopNavClick('bst_github')">
+                                <img src="https://img.icons8.com/ios-filled/48/ffffff/rocket.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                <span>+ New Boost Order</span>
+                            </button>
+                        `;
+                    } else {
+                        centerHdrTitle = 'FREE UTILITIES & PROFILE ANALYZER';
+                        centerHdrChip = 'ZERO-COST SUITE';
+                        centerBodyHtml = `<div id="xbPvNativeHost" class="xb-pv-native-host"></div>`;
+                        rightHdrTitle = 'LIVE 2FA & LINE PARSER';
+                        rightHdrChip = '● OFFLINE SAFE';
+                        rightBodyHtml = `
+                            <div>
+                                <div class="xb-pv-sec-lbl"><span>INSTANT 2FA TOTP GENERATOR</span><span style="color:#34d399;">RFC-6238</span></div>
+                                <input type="text" id="xbPvTool2faInp" class="xb-ex-input" style="height:34px;font-size:0.66rem;margin-bottom:7px;"
+                                    value="${escV(state.tool2faSecret)}" placeholder="Paste Base32 2FA Secret Key..."
+                                    oninput="window._xbPvApi.setTool2fa(this.value)">
+                                <div id="xbPvTool2faOut">${renderTool2faResultHtml()}</div>
+                            </div>
+                            <div style="margin-top:4px;">
+                                <div class="xb-pv-sec-lbl"><span>CREDENTIAL LINE SPLITTER</span><span style="color:#c084fc;">user:pass:mail:2fa</span></div>
+                                <input type="text" id="xbPvToolParseInp" class="xb-ex-input" style="height:34px;font-size:0.64rem;margin-bottom:7px;"
+                                    value="${escV(state.toolRawLine)}" placeholder="Paste user:pass:email:2fa line..."
+                                    oninput="window._xbPvApi.setToolLine(this.value)">
+                                <div id="xbPvToolParseOut" style="display:flex;flex-direction:column;gap:5px;">${renderToolLineParserHtml()}</div>
+                            </div>
+                        `;
+                        rightFootHtml = `
+                            <button type="button" class="xb-pv-btn" style="width:100%;height:34px;" onclick="window._xbPvApi.clearTools()">
+                                <span>Clear Scratchpad</span>
+                            </button>
+                        `;
+                    }
+
+                    shell.innerHTML = `
+                        <!-- TOP BENTO 50:50 (116px SERAGAM) -->
                         <div class="xb-pc-mkt-top is-subplat">
                             <div class="xb-pc-wal-brand-hero">
                                 <div class="xb-pc-wal-brand-row">
@@ -23477,123 +23949,16 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                         <div style="font-family:'JetBrains Mono',monospace;font-weight:800;color:#c084fc;">${totalVal.toFixed(2)} USDT</div>
                                     </div>
                                     <div class="xb-ex-col-stat">
-                                        <div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-weight:700;">DISPLAYED</div>
-                                        <div style="font-family:'JetBrains Mono',monospace;font-weight:800;color:#fbbf24;">${filtered.length} Shown</div>
+                                        <div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-weight:700;">ACTIVE VIEW</div>
+                                        <div style="font-family:'JetBrains Mono',monospace;font-weight:800;color:#fbbf24;">${state.mode.toUpperCase()}</div>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                    `;
 
-                    if (isEmbed) {
-                        shell.innerHTML = `
-                            ${topBentoHtml}
-                            <div class="xb-pv-embed-bar">
-                                <div style="display:flex;gap:6px;">
-                                    <button type="button" class="xb-pv-nav-btn ${state.mode === 'accounts' ? 'active' : ''}" style="width:auto;height:32px;padding:0 12px;" onclick="window._xbPvApi.setMode('accounts')">
-                                        <span style="display:inline-flex;align-items:center;gap:6px;"><img src="https://img.icons8.com/ios-filled/48/ffffff/key.png" alt="" class="xb-pv-png"><span>Accounts</span></span>
-                                        <span class="xb-pv-nav-cnt">${allItems.length}</span>
-                                    </button>
-                                    <button type="button" class="xb-pv-nav-btn ${state.mode === 'boosts' ? 'active' : ''}" style="width:auto;height:32px;padding:0 12px;" onclick="window._xbPvApi.setMode('boosts')">
-                                        <span style="display:inline-flex;align-items:center;gap:6px;"><img src="https://img.icons8.com/ios-filled/48/ffffff/rocket.png" alt="" class="xb-pv-png"><span>Boosts</span></span>
-                                    </button>
-                                    <button type="button" class="xb-pv-nav-btn ${state.mode === 'tools' ? 'active' : ''}" style="width:auto;height:32px;padding:0 12px;" onclick="window._xbPvApi.setMode('tools')">
-                                        <span style="display:inline-flex;align-items:center;gap:6px;"><img src="https://img.icons8.com/ios-filled/48/ffffff/maintenance.png" alt="" class="xb-pv-png"><span>Free Tools</span></span>
-                                    </button>
-                                </div>
-                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:var(--text-muted);">
-                                    ${state.mode === 'boosts' ? 'LIVE BOOST ORDER TRACKER' : 'UTILITIES & FREE TOOLS SUITE'}
-                                </span>
-                            </div>
-                        `;
-                        triggerNativeSubtab(state.mode);
-                        return;
-                    }
-
-                    const platDefs = [
-                        { k: 'ALL',    lbl: 'All Assets', png: 'https://img.icons8.com/ios-filled/48/ffffff/layers.png' },
-                        { k: 'github', lbl: 'GitHub',     png: 'https://img.icons8.com/ios-filled/48/ffffff/github.png' },
-                        { k: 'social', lbl: 'Social',     png: 'https://img.icons8.com/ios-filled/48/ffffff/groups.png' },
-                        { k: 'email',  lbl: 'Email',      png: 'https://img.icons8.com/ios-filled/48/ffffff/new-post.png' },
-                        { k: 'cex',    lbl: 'CEX',        png: 'https://img.icons8.com/ios-filled/48/ffffff/coins.png' },
-                        { k: 'apps',   lbl: 'Apps/PPOB',  png: 'https://img.icons8.com/ios-filled/48/ffffff/crown.png' }
-                    ];
-
-                    const cardsHtml = filtered.length === 0 ? `
-                        <div style="grid-column:1/-1;text-align:center;padding:42px 16px;border:1px dashed var(--ex-hairline);border-radius:12px;font-family:'JetBrains Mono',monospace;">
-                            <div style="font-size:0.8rem;font-weight:800;color:var(--text-primary);">No Matching Assets</div>
-                            <div style="font-size:0.58rem;color:var(--text-muted);margin-top:4px;">Try clearing your search or switching platform/era filter.</div>
-                        </div>
-                    ` : filtered.map((acc, idx) => {
-                        const bucket = getPlatBucket(acc);
-                        const tm = getTierMeta(acc);
-                        const totp = computeTotp(acc.twofa);
-                        const prc = parseFloat(acc.priceUsdt ?? acc.usdt ?? acc.price ?? 0) || 0;
-                        const dispUser = String(acc.username || '-');
-                        const handleLbl = (bucket === 'cex' || bucket === 'email' || dispUser.startsWith('@')) ? dispUser : ('@' + dispUser);
-                        const isSel = idx === state.selectedIdx;
-                        return `
-                            <div class="xb-pv-card ${isSel ? 'selected' : ''}" onclick="window._xbPvApi.selectCard(${idx})">
-                                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
-                                    <div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1;">
-                                        <span class="xb-pc-ex-col-ico" style="width:26px;height:26px;">
-                                            <img src="${getPlatPng(bucket)}" alt="" class="xb-pv-png" style="width:13px;height:13px;">
-                                        </span>
-                                        <div style="min-width:0;flex:1;">
-                                            <div style="display:flex;align-items:center;gap:5px;min-width:0;">
-                                                <span style="font-size:0.74rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escV(handleLbl)}</span>
-                                                <span class="xb-ex-chip ${tm.cls}" style="font-size:0.44rem;padding:1.5px 5px;flex-shrink:0;">★ ${tm.lbl}</span>
-                                            </div>
-                                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.49rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">
-                                                ${escV(acc.category || bucket.toUpperCase())} • ${escV(acc.invoice || '-')} • <b style="color:#34d399;">$${prc.toFixed(2)}</b>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                ${totp ? `
-                                    <div class="xb-pv-otp-box" data-pv-totp-secret="${escV(acc.twofa)}" data-pv-otp-raw="${totp.raw}" onclick="event.stopPropagation(); window._xbPvApi.copyOtpEl(this);">
-                                        <div style="display:flex;align-items:center;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.47rem;font-weight:800;">
-                                            <span style="color:var(--text-muted);">LIVE 2FA OTP (TAP TO COPY)</span>
-                                            <span class="js-pv-rem" style="color:#38bdf8;">${totp.rem}s</span>
-                                        </div>
-                                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                                            <span class="xb-pv-otp-code js-pv-code">${totp.fmt}</span>
-                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/copy.png" alt="" class="xb-pv-png" style="width:11px;height:11px;opacity:0.65;">
-                                        </div>
-                                        <div class="xb-pv-otp-bar">
-                                            <div class="xb-pv-otp-fill js-pv-fill" style="width:${Math.max(4, Math.round((totp.rem / 30) * 100))}%;"></div>
-                                        </div>
-                                    </div>
-                                ` : `
-                                    <div style="border:1px dashed var(--ex-hairline);border-radius:8px;padding:7px 9px;font-family:'JetBrains Mono',monospace;font-size:0.53rem;color:var(--text-muted);display:flex;justify-content:space-between;">
-                                        <span>DIRECT CREDENTIALS</span>
-                                        <span style="color:#38bdf8;">READY</span>
-                                    </div>
-                                `}
-
-                                <div class="xb-pv-card-acts">
-                                    <button type="button" class="xb-pv-btn ${isSel ? 'xb-pv-btn-pri' : ''}" onclick="event.stopPropagation(); window._xbPvApi.selectCard(${idx});">
-                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/visible.png" alt="" class="xb-pv-png" style="width:11px;height:11px;">
-                                        <span>Inspect</span>
-                                    </button>
-                                    <button type="button" class="xb-pv-btn" onclick="event.stopPropagation(); window._xbPvApi.copyCard(${idx});">
-                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/copy.png" alt="" class="xb-pv-png" style="width:11px;height:11px;">
-                                        <span>Copy</span>
-                                    </button>
-                                    <button type="button" class="xb-pv-btn" onclick="event.stopPropagation(); window._xbPvApi.downloadCard(${idx});">
-                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:11px;height:11px;">
-                                        <span>.TXT</span>
-                                    </button>
-                                </div>
-                            </div>
-                        `;
-                    }).join('');
-
-                    shell.innerHTML = `
-                        ${topBentoHtml}
+                        <!-- PERSISTENT 3-PANEL DESKTOP WORKSPACE (ACCOUNTS • BOOSTS • FREE TOOLS) -->
                         <div class="xb-pv-grid-3">
-                            <!-- PANEL KIRI: VAULT CONTROL & FILTERS -->
+                            <!-- PANEL KIRI: VAULT CONTROL -->
                             <div class="xb-pv-panel">
                                 <div class="xb-pc-ex-col-hdr">
                                     <span class="xb-pc-ex-col-title">
@@ -23602,113 +23967,80 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                         </span>
                                         <span>VAULT CONTROL</span>
                                     </span>
-                                    ${(state.plat !== 'ALL' || state.era !== 'ALL' || state.search) ? `<button type="button" style="border:none;background:transparent;color:#f87171;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;cursor:pointer;padding:0;" onclick="window._xbPvApi.resetFilters()">✕ Reset</button>` : ''}
+                                    ${(state.mode === 'accounts' && (state.plat !== 'ALL' || state.era !== 'ALL' || state.search)) ? `<button type="button" style="border:none;background:transparent;color:#f87171;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;cursor:pointer;padding:0;" onclick="window._xbPvApi.resetFilters()">✕ Reset</button>` : ''}
                                 </div>
-
                                 <div class="xb-pv-scroll">
                                     <div>
                                         <div class="xb-pv-sec-lbl"><span>WORKSPACE VIEW</span><span>3 MODES</span></div>
                                         <div class="xb-pv-nav-list">
-                                            <button type="button" class="xb-pv-nav-btn active" onclick="window._xbPvApi.setMode('accounts')">
+                                            <button type="button" class="xb-pv-nav-btn ${state.mode === 'accounts' ? 'active' : ''}" onclick="window._xbPvApi.setMode('accounts')">
                                                 <span style="display:inline-flex;align-items:center;gap:7px;"><img src="https://img.icons8.com/ios-filled/48/ffffff/key.png" alt="" class="xb-pv-png"><span>Accounts</span></span>
                                                 <span class="xb-pv-nav-cnt">${allItems.length}</span>
                                             </button>
-                                            <button type="button" class="xb-pv-nav-btn" onclick="window._xbPvApi.setMode('boosts')">
+                                            <button type="button" class="xb-pv-nav-btn ${state.mode === 'boosts' ? 'active' : ''}" onclick="window._xbPvApi.setMode('boosts')">
                                                 <span style="display:inline-flex;align-items:center;gap:7px;"><img src="https://img.icons8.com/ios-filled/48/ffffff/rocket.png" alt="" class="xb-pv-png"><span>Boosts</span></span>
-                                                <span class="xb-pv-nav-cnt">↗</span>
+                                                <span id="xbPvBoostNavCnt" class="xb-pv-nav-cnt">${state.boostStats.total > 0 ? state.boostStats.total : 'LIVE'}</span>
                                             </button>
-                                            <button type="button" class="xb-pv-nav-btn" onclick="window._xbPvApi.setMode('tools')">
+                                            <button type="button" class="xb-pv-nav-btn ${state.mode === 'tools' ? 'active' : ''}" onclick="window._xbPvApi.setMode('tools')">
                                                 <span style="display:inline-flex;align-items:center;gap:7px;"><img src="https://img.icons8.com/ios-filled/48/ffffff/maintenance.png" alt="" class="xb-pv-png"><span>Free Tools</span></span>
-                                                <span class="xb-pv-nav-cnt">↗</span>
+                                                <span class="xb-pv-nav-cnt">3</span>
                                             </button>
                                         </div>
                                     </div>
-
-                                    <div>
-                                        <div class="xb-pv-sec-lbl"><span>QUICK SEARCH</span></div>
-                                        <input type="text" id="xbPvSearchInp" class="xb-ex-input" style="height:33px;font-size:0.66rem;" value="${escV(state.search)}"
-                                            placeholder="Search @user, invoice..." oninput="window._xbPvApi.setSearch(this.value)">
-                                    </div>
-
-                                    <div>
-                                        <div class="xb-pv-sec-lbl"><span>PLATFORM FILTER</span><span>${platDefs.length} CATS</span></div>
-                                        <div class="xb-pv-bento-2">
-                                            ${platDefs.map(p => `
-                                                <button type="button" class="xb-pv-tile ${state.plat === p.k ? 'active' : ''}" onclick="window._xbPvApi.setPlat('${p.k}')">
-                                                    <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
-                                                        <img src="${p.png}" alt="" class="xb-pv-png" style="width:13px;height:13px;">
-                                                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:${counts[p.k] > 0 ? '#34d399' : 'var(--text-muted)'};">${counts[p.k]}</span>
-                                                    </div>
-                                                    <div style="font-size:0.62rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.lbl}</div>
-                                                </button>
-                                            `).join('')}
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <div class="xb-pv-sec-lbl"><span>ERA / TIER</span></div>
-                                        <div class="xb-pv-bento-2">
-                                            ${[
-                                                { k: 'ALL', lbl: 'All Years' },
-                                                { k: '2011-2019', lbl: '2011–2019' },
-                                                { k: '2020-2026', lbl: '2020–2026' },
-                                                { k: 'special', lbl: 'Special' }
-                                            ].map(er => `
-                                                <button type="button" class="xb-pv-era-btn ${state.era === er.k ? 'active' : ''}" onclick="window._xbPvApi.setEra('${er.k}')">${er.lbl}</button>
-                                            `).join('')}
-                                        </div>
-                                    </div>
+                                    ${leftExtraHtml}
                                 </div>
-
-                                <div class="xb-pc-ex-col-foot">
-                                    <button type="button" class="xb-pv-btn" style="width:100%;height:33px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="window._xbPvApi.exportAllTxt()">
-                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
-                                        <span>Export All Assets (.TXT)</span>
-                                    </button>
-                                </div>
+                                <div class="xb-pc-ex-col-foot">${leftFootHtml}</div>
                             </div>
 
-                            <!-- PANEL TENGAH: OWNED ASSET CARDS GRID -->
+                            <!-- PANEL TENGAH: ACCOUNTS / BOOSTS / FREE TOOLS -->
                             <div class="xb-pv-panel">
                                 <div class="xb-pc-ex-col-hdr">
                                     <span class="xb-pc-ex-col-title">
                                         <span class="xb-pc-ex-col-ico" style="color:#c084fc;border-color:rgba(192,132,252,0.45);">
-                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/layers.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/${state.mode === 'boosts' ? 'rocket' : (state.mode === 'tools' ? 'maintenance' : 'layers')}.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
                                         </span>
-                                        <span>OWNED CREDENTIAL INVENTORY</span>
+                                        <span>${centerHdrTitle}</span>
                                     </span>
-                                    <span class="xb-ex-chip" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">${filtered.length} / ${allItems.length} ACCS</span>
+                                    <span id="xbPvBoostHdrChip" class="xb-ex-chip" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">${centerHdrChip}</span>
                                 </div>
-                                <div class="xb-pv-scroll">
-                                    <div class="xb-pv-cards-grid">${cardsHtml}</div>
-                                </div>
+                                <div class="xb-pv-scroll">${centerBodyHtml}</div>
                             </div>
 
-                            <!-- PANEL KANAN: LIVE CREDENTIAL INSPECTOR -->
+                            <!-- PANEL KANAN: INSPECTOR / TELEMETRY / 2FA LAB -->
                             <div class="xb-pv-panel">
                                 <div class="xb-pc-ex-col-hdr">
                                     <span class="xb-pc-ex-col-title">
                                         <span class="xb-pc-ex-col-ico" style="color:#34d399;border-color:rgba(52,211,153,0.45);">
-                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/key.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                            <img src="https://img.icons8.com/ios-filled/48/ffffff/${state.mode === 'boosts' ? 'combo-chart' : 'key'}.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
                                         </span>
-                                        <span>CREDENTIAL INSPECTOR</span>
+                                        <span>${rightHdrTitle}</span>
                                     </span>
-                                    <span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.45);">● READY</span>
+                                    <span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.45);">${rightHdrChip}</span>
                                 </div>
-                                <div class="xb-pv-scroll" id="xbPvInspectorBody">${renderInspectorHtml(selAcc)}</div>
-                                <div class="xb-pc-ex-col-foot" style="display:grid;grid-template-columns:1.35fr 0.65fr;gap:6px;">
-                                    <button type="button" class="xb-pv-btn xb-pv-btn-pri" style="height:34px;" onclick="window._xbPvApi.copyCard(${state.selectedIdx})">
-                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/copy.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
-                                        <span>Copy Full Bundle</span>
-                                    </button>
-                                    <button type="button" class="xb-pv-btn" style="height:34px;" onclick="window._xbPvApi.downloadCard(${state.selectedIdx})">
-                                        <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
-                                        <span>.TXT</span>
-                                    </button>
-                                </div>
+                                <div class="xb-pv-scroll" id="xbPvInspectorBody">${rightBodyHtml}</div>
+                                <div class="xb-pc-ex-col-foot">${rightFootHtml}</div>
                             </div>
                         </div>
                     `;
+
+                    // Mount native DOM cleanly inside Center Panel for Boosts/Tools, or hide cleanly for Accounts
+                    if (state.mode === 'accounts') {
+                        state.nativeNodes.forEach(n => {
+                            if (n.parentNode !== container) container.appendChild(n);
+                            n.classList.add('xb-pc-vault-native-hidden');
+                        });
+                    } else {
+                        const host = document.getElementById('xbPvNativeHost');
+                        state.nativeNodes.forEach(n => {
+                            n.classList.remove('xb-pc-vault-native-hidden');
+                            if (host && n.parentNode !== host) host.appendChild(n);
+                        });
+                        triggerNativeSubtabClick(state.mode);
+                        attachNativeObserver();
+                        setTimeout(() => {
+                            state.nativeNodes.forEach(stripDuplicateMobileChromeAndStyle);
+                        }, 120);
+                    }
 
                     if (!state.totpTimer) {
                         state.totpTimer = setInterval(updateLiveTotpDom, 1000);
@@ -23719,12 +24051,26 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             }
 
             function cleanupDesktopProVault() {
+                const container = document.querySelector('.container');
+                if (state.nativeObserver) {
+                    state.nativeObserver.disconnect();
+                    state.nativeObserver = null;
+                }
+                if (container) {
+                    state.nativeNodes.forEach(n => {
+                        if (n && n.parentNode !== container) container.appendChild(n);
+                        if (n) {
+                            n.classList.remove('xb-pc-vault-native-hidden');
+                            n.querySelectorAll('.xb-pv-dup-hide, .xb-pv-boost-grid, .xb-pv-boost-card-hide').forEach(el => {
+                                el.classList.remove('xb-pv-dup-hide', 'xb-pv-boost-grid', 'xb-pv-boost-card-hide');
+                            });
+                        }
+                    });
+                }
+                state.nativeNodes = [];
                 document.body.classList.remove('xb-pc-vault-lock');
                 const shell = document.getElementById('xbPcProVaultShell');
                 if (shell) shell.remove();
-                document.querySelectorAll('.xb-pc-vault-native-hidden, .xb-pc-vault-native-embed, .xb-pv-dup-hide').forEach(el => {
-                    el.classList.remove('xb-pc-vault-native-hidden', 'xb-pc-vault-native-embed', 'xb-pv-dup-hide');
-                });
                 if (state.totpTimer) {
                     clearInterval(state.totpTimer);
                     state.totpTimer = null;
@@ -23752,6 +24098,40 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     state.era = e;
                     state.selectedIdx = 0;
                     renderDesktopProVault();
+                },
+                setBoostFilter(f) {
+                    state.boostFilter = f;
+                    renderDesktopProVault();
+                },
+                refreshBoosts() {
+                    let clicked = false;
+                    state.nativeNodes.forEach(n => {
+                        const btn = Array.from(n.querySelectorAll('button')).find(b => /refresh|sync/i.test(b.textContent || ''));
+                        if (btn) { btn.click(); clicked = true; }
+                    });
+                    if (!clicked && typeof showToast === 'function') showToast('Orders up to date.');
+                },
+                setTool2fa(val) {
+                    state.tool2faSecret = String(val || '');
+                    const out = document.getElementById('xbPvTool2faOut');
+                    if (out) out.innerHTML = renderTool2faResultHtml();
+                },
+                setToolLine(val) {
+                    state.toolRawLine = String(val || '');
+                    const out = document.getElementById('xbPvToolParseOut');
+                    if (out) out.innerHTML = renderToolLineParserHtml();
+                },
+                clearTools() {
+                    state.tool2faSecret = '';
+                    state.toolRawLine = '';
+                    const i1 = document.getElementById('xbPvTool2faInp');
+                    const i2 = document.getElementById('xbPvToolParseInp');
+                    if (i1) i1.value = '';
+                    if (i2) i2.value = '';
+                    const o1 = document.getElementById('xbPvTool2faOut');
+                    const o2 = document.getElementById('xbPvToolParseOut');
+                    if (o1) o1.innerHTML = renderTool2faResultHtml();
+                    if (o2) o2.innerHTML = '';
                 },
                 setSearch(val) {
                     state.search = String(val || '');
