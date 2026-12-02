@@ -43528,7 +43528,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 sWrap.appendChild(kbd);
             }
 
-            // 📱 MOBILE POLISH ENGINE (< 1100px ONLY — HEADER & BOOST FIX)
+            // 📱 MOBILE POLISH ENGINE (< 1100px ONLY — HEADER OFFSET, BOTTOM SPACING & BOOST BENTO)
             if (!document.getElementById('xbMobilePolishCss')) {
                 const mobStyle = document.createElement('style');
                 mobStyle.id = 'xbMobilePolishCss';
@@ -43538,7 +43538,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             max-width: 100vw !important;
                             overflow-x: hidden !important;
                         }
-                        /* 1. HILANGKAN CTRL K & RAPIKAN HEADER HP */
+                        /* 1. KUNCI JARAK HEADER & BOTTOM NAV DI SEMUA HALAMAN (ANTI TENGGELAM / MEPET) */
+                        .main-area {
+                            padding-top: var(--xb-mob-top-pad, 122px) !important;
+                            padding-bottom: var(--xb-mob-bot-pad, 96px) !important;
+                        }
+                        .container {
+                            padding: 6px 10px 22px 10px !important;
+                        }
                         .xb-pc-kbd-hint,
                         .xb-pc-hdr-sep {
                             display: none !important;
@@ -43546,6 +43553,30 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         .xb-ex-topbar-shell {
                             padding: 7px 9px !important;
                             gap: 6px !important;
+                        }
+                        /* Anti tabrakan teks brand vs pill saldo di Row 1 Header HP */
+                        .xb-ex-row1 {
+                            display: flex !important;
+                            align-items: center !important;
+                            justify-content: space-between !important;
+                            gap: 6px !important;
+                            width: 100% !important;
+                            min-width: 0 !important;
+                        }
+                        .xb-ex-row1 > div:first-child {
+                            flex: 1 1 0 !important;
+                            min-width: 0 !important;
+                            overflow: hidden !important;
+                        }
+                        .xb-ex-row1 > div:first-child * {
+                            max-width: 100% !important;
+                            white-space: nowrap !important;
+                            overflow: hidden !important;
+                            text-overflow: ellipsis !important;
+                        }
+                        .xb-ex-row1 > div:last-child {
+                            flex-shrink: 0 !important;
+                            gap: 4px !important;
                         }
                         .xb-ex-row2 {
                             display: flex !important;
@@ -43576,44 +43607,147 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             height: 34px !important;
                         }
 
-                        /* 2. BOOST HP: BUANG BANNER DOBEL, FIX TOMBOL PUTIH & ANTI OVERFLOW */
+                        /* 2. BOOST HP: BUANG BANNER DOBEL & ROMBAK ACCOUNT BUILDER JADI KOTAK BENTO BERLOGO (3x2) */
                         .xb-mob-dup-hide {
                             display: none !important;
                         }
                         .xb-mob-ab-grid {
                             display: grid !important;
-                            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
                             gap: 6px !important;
                             width: 100% !important;
+                            margin-top: 6px !important;
                         }
-                        .xb-mob-ab-btn {
+                        .xb-mob-ab-tile {
                             width: 100% !important;
                             min-width: 0 !important;
-                            background: var(--bg-input) !important;
+                            min-height: 74px !important;
+                            background: rgba(11, 17, 34, 0.86) !important;
                             color: var(--text-primary) !important;
                             border: 1px solid var(--ex-hairline) !important;
-                            border-radius: 10px !important;
-                            padding: 8px 8px !important;
-                            font-size: 0.69rem !important;
-                            font-weight: 800 !important;
-                            text-align: left !important;
-                            white-space: nowrap !important;
-                            overflow: hidden !important;
-                            text-overflow: ellipsis !important;
-                            box-shadow: none !important;
-                            transition: border-color 0.15s ease, background 0.15s ease !important;
+                            border-radius: 11px !important;
+                            padding: 8px 5px !important;
+                            display: flex !important;
+                            flex-direction: column !important;
+                            align-items: center !important;
+                            justify-content: center !important;
+                            gap: 4px !important;
+                            text-align: center !important;
+                            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+                            cursor: pointer !important;
+                            transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease !important;
                         }
-                        .xb-mob-ab-btn:active,
-                        .xb-mob-ab-btn.active {
+                        .xb-mob-ab-tile:active {
+                            transform: scale(0.97) !important;
+                        }
+                        .xb-mob-ab-tile.active,
+                        .xb-mob-ab-tile.xb-ab-sel {
                             border-color: #38bdf8 !important;
-                            background: rgba(56, 189, 248, 0.14) !important;
-                            color: #38bdf8 !important;
+                            background: linear-gradient(145deg, rgba(29, 78, 216, 0.34), rgba(124, 58, 237, 0.28)) !important;
+                            box-shadow: 0 4px 12px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
                         }
-                        [data-theme="platinum"] .xb-mob-ab-btn {
+                        [data-theme="platinum"] .xb-mob-ab-tile {
                             background: #ffffff !important;
                             color: #0f172a !important;
                             border-color: rgba(15, 23, 42, 0.14) !important;
                         }
+                        [data-theme="platinum"] .xb-mob-ab-tile.active,
+                        [data-theme="platinum"] .xb-mob-ab-tile.xb-ab-sel {
+                            background: #eff6ff !important;
+                            border-color: #2563eb !important;
+                        }
+                        .xb-mob-ab-ico {
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 8px;
+                            border: 1px solid var(--ex-hairline);
+                            background: rgba(255, 255, 255, 0.05);
+                            display: inline-flex;
+                            align-items: center;
+                            justify-content: center;
+                            flex-shrink: 0;
+                        }
+                        .xb-mob-ab-ico img {
+                            width: 14px;
+                            height: 14px;
+                            object-fit: contain;
+                            display: block;
+                            pointer-events: none;
+                        }
+                        [data-theme="platinum"] .xb-mob-ab-ico {
+                            background: #f1f5f9;
+                        }
+                        [data-theme="platinum"] .xb-mob-ab-ico img {
+                            filter: invert(1);
+                            opacity: 0.82;
+                        }
+                        .xb-mob-ab-name {
+                            font-size: 0.63rem;
+                            font-weight: 800;
+                            color: var(--text-primary);
+                            line-height: 1.15;
+                            white-space: nowrap;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
+                            max-width: 100%;
+                        }
+                        .xb-mob-ab-price {
+                            font-family: 'JetBrains Mono', monospace;
+                            font-size: 0.52rem;
+                            font-weight: 800;
+                            color: #38bdf8;
+                            line-height: 1;
+                        }
+
+                        /* 3. ROMBAK TAB PUTIH "Followers Packs / Master Packs" JADI TAB PRO GELAP */
+                        .xb-mob-packs-bar {
+                            display: grid !important;
+                            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                            gap: 6px !important;
+                            width: 100% !important;
+                            margin: 10px 0 8px 0 !important;
+                            padding: 4px !important;
+                            border-radius: 11px !important;
+                            border: 1px solid var(--ex-hairline) !important;
+                            background: var(--bg-input) !important;
+                        }
+                        .xb-mob-packs-btn {
+                            width: 100% !important;
+                            height: 34px !important;
+                            border-radius: 8px !important;
+                            border: 1px solid transparent !important;
+                            background: transparent !important;
+                            color: var(--text-secondary) !important;
+                            font-family: inherit !important;
+                            font-size: 0.7rem !important;
+                            font-weight: 800 !important;
+                            display: inline-flex !important;
+                            align-items: center !important;
+                            justify-content: center !important;
+                            gap: 6px !important;
+                            cursor: pointer !important;
+                            box-shadow: none !important;
+                            transition: 0.15s ease !important;
+                        }
+                        .xb-mob-packs-btn.active,
+                        .xb-mob-packs-btn.xb-pack-sel {
+                            background: linear-gradient(135deg, #1d4ed8, #7c3aed) !important;
+                            border-color: rgba(125, 211, 252, 0.65) !important;
+                            color: #ffffff !important;
+                            box-shadow: 0 3px 10px rgba(59, 130, 246, 0.32) !important;
+                        }
+                        .xb-mob-packs-btn img {
+                            width: 13px;
+                            height: 13px;
+                            object-fit: contain;
+                            pointer-events: none;
+                        }
+                        [data-theme="platinum"] .xb-mob-packs-btn:not(.active):not(.xb-pack-sel) img {
+                            filter: invert(1);
+                            opacity: 0.78;
+                        }
+
+                        /* 4. KUNCI ANTI OVERFLOW TARGET INPUT, METRIC & SPEED TRACK */
                         .xb-mob-target-row {
                             display: flex !important;
                             align-items: center !important;
@@ -43667,38 +43801,118 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!window._xbMobBoostFixBound) {
                 window._xbMobBoostFixBound = true;
                 let mobFixTimer = null;
+
+                const syncMobileLayoutMetrics = () => {
+                    if (window.innerWidth >= 1100) return;
+                    const tb = document.querySelector('.topbar');
+                    if (tb) {
+                        const h = Math.ceil(tb.getBoundingClientRect().height);
+                        if (h > 40) {
+                            document.documentElement.style.setProperty('--xb-mob-top-pad', (h + 10) + 'px');
+                        }
+                    }
+                    const bNav = document.querySelector('.mobile-bottom-nav, .bottom-nav, .mobile-nav');
+                    if (bNav) {
+                        const bh = Math.ceil(bNav.getBoundingClientRect().height);
+                        if (bh > 30) {
+                            document.documentElement.style.setProperty('--xb-mob-bot-pad', (bh + 24) + 'px');
+                        }
+                    }
+                };
+
+                const AB_ICON_MAP = [
+                    { rgx: /commit/i,        lbl: 'Commits',    png: 'https://img.icons8.com/ios-filled/48/ffffff/source-code.png' },
+                    { rgx: /repo/i,          lbl: 'Dev Repos',  png: 'https://img.icons8.com/ios-filled/48/ffffff/opened-folder.png' },
+                    { rgx: /readme|bio/i,    lbl: 'README/Bio', png: 'https://img.icons8.com/ios-filled/48/ffffff/document.png' },
+                    { rgx: /workflow/i,      lbl: 'Workflow',   png: 'https://img.icons8.com/ios-filled/48/ffffff/settings.png' },
+                    { rgx: /badge/i,         lbl: 'Badges',     png: 'https://img.icons8.com/ios-filled/48/ffffff/prize.png' },
+                    { rgx: /stack/i,         lbl: 'Dev Stack',  png: 'https://img.icons8.com/ios-filled/48/ffffff/layers.png' }
+                ];
+
                 const applyMobileBoostPolish = () => {
                     if (window.innerWidth >= 1100) return;
+                    syncMobileLayoutMetrics();
                     const container = document.querySelector('.container');
                     if (!container) return;
 
-                    // 1. Sembunyikan banner duplikat "GitHub Boost Service (Omni 3-in-1)" di HP
+                    // 1. Sembunyikan PEMBUNGKUS TERLUAR banner duplikat "Omni 3-in-1" di HP
                     const dupCands = Array.from(container.querySelectorAll('div, section')).filter(el => {
                         if (el.querySelector('input, textarea, select')) return false;
-                        const t = el.textContent || '';
-                        return /GitHub Boost Service/i.test(t) && /Omni 3-in-1/i.test(t) && !/SELECT GITHUB METRIC|Social Media/i.test(t) && t.length < 220;
+                        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                        return /Omni 3-in-1/i.test(t) && /GitHub Boost Service/i.test(t) && !/SELECT GITHUB METRIC|Social Media|E-Commerce/i.test(t) && t.length < 280;
                     });
                     dupCands.forEach(el => {
-                        const hasInner = dupCands.some(o => o !== el && el.contains(o));
-                        if (!hasInner && !el.classList.contains('xb-mob-dup-hide')) {
+                        const hasOuterMatch = dupCands.some(o => o !== el && o.contains(el));
+                        if (!hasOuterMatch && !el.classList.contains('xb-mob-dup-hide')) {
                             el.classList.add('xb-mob-dup-hide');
                         }
                     });
 
-                    // 2. Perbaiki 6 tombol putih polos di ACCOUNT BUILDER (6 SERVICES)
+                    // 2. Rombak 6 tombol teks ACCOUNT BUILDER jadi Grid 3x2 Kotak Bento Berlogo PNG
                     const abBtns = Array.from(container.querySelectorAll('button')).filter(b =>
                         /Commits|Dev Repos|README\/Bio|Workflow|Badges|Dev Stack/i.test(b.textContent || '') &&
-                        /USDT/i.test(b.textContent || '')
+                        /(USDT|Rp)/i.test(b.textContent || '')
                     );
-                    if (abBtns.length) {
+                    if (abBtns.length >= 2) {
                         const parent = abBtns[0].parentElement;
                         if (parent && !parent.classList.contains('xb-mob-ab-grid')) parent.classList.add('xb-mob-ab-grid');
                         abBtns.forEach(b => {
-                            if (!b.classList.contains('xb-mob-ab-btn')) b.classList.add('xb-mob-ab-btn');
+                            if (!b.classList.contains('xb-mob-ab-tile')) b.classList.add('xb-mob-ab-tile');
+                            if (b.dataset.xbBentoDone !== '1') {
+                                const rawTxt = (b.textContent || '').replace(/\s+/g, ' ').trim();
+                                const def = AB_ICON_MAP.find(m => m.rgx.test(rawTxt));
+                                const prcMatch = rawTxt.match(/([\d.,]+\s*USDT\+?|Rp\s*[\d.,]+\+?)/i);
+                                const prcTxt = prcMatch ? prcMatch[1] : '';
+                                if (def) {
+                                    b.dataset.xbBentoDone = '1';
+                                    b.innerHTML = `
+                                        <span class="xb-mob-ab-ico"><img src="${def.png}" alt="" loading="lazy"></span>
+                                        <span class="xb-mob-ab-name">${def.lbl}</span>
+                                        <span class="xb-mob-ab-price">${prcTxt}</span>
+                                    `;
+                                }
+                            }
+                            if (!b.dataset.xbAbClickBound) {
+                                b.dataset.xbAbClickBound = '1';
+                                b.addEventListener('click', () => {
+                                    abBtns.forEach(x => x.classList.remove('xb-ab-sel'));
+                                    b.classList.add('xb-ab-sel');
+                                });
+                            }
                         });
                     }
 
-                    // 3. Kunci baris Target Username + tombol Scan biar nggak meluber ke kanan
+                    // 3. Rombak tombol putih "Followers Packs / Master Packs" jadi Tab Gelap Pro
+                    const packBtns = Array.from(container.querySelectorAll('button')).filter(b =>
+                        /\b(Followers|Stars|Forks|Watchers|Master)\s+Packs\b/i.test(b.textContent || '')
+                    );
+                    if (packBtns.length >= 2) {
+                        const pBar = packBtns[0].parentElement;
+                        if (pBar && !pBar.classList.contains('xb-mob-packs-bar')) pBar.classList.add('xb-mob-packs-bar');
+                        const hasAnyActive = packBtns.some(b => b.classList.contains('active') || b.classList.contains('xb-pack-sel'));
+                        packBtns.forEach((b, idx) => {
+                            if (!b.classList.contains('xb-mob-packs-btn')) b.classList.add('xb-mob-packs-btn');
+                            if (!hasAnyActive && idx === 0) b.classList.add('xb-pack-sel');
+                            if (b.dataset.xbPackDone !== '1') {
+                                const cleanLbl = (b.textContent || '').replace(/[^\w\s/+()-]/g, '').replace(/\s+/g, ' ').trim();
+                                const isMaster = /master/i.test(cleanLbl);
+                                const pngUrl = isMaster
+                                    ? 'https://img.icons8.com/ios-filled/48/ffffff/crown.png'
+                                    : 'https://img.icons8.com/ios-filled/48/ffffff/lightning-bolt.png';
+                                b.dataset.xbPackDone = '1';
+                                b.innerHTML = `<img src="${pngUrl}" alt=""><span>${cleanLbl}</span>`;
+                            }
+                            if (!b.dataset.xbPackClickBound) {
+                                b.dataset.xbPackClickBound = '1';
+                                b.addEventListener('click', () => {
+                                    packBtns.forEach(x => x.classList.remove('xb-pack-sel'));
+                                    b.classList.add('xb-pack-sel');
+                                });
+                            }
+                        });
+                    }
+
+                    // 4. Kunci baris Target Username + tombol Scan biar nggak meluber ke kanan
                     const targetInps = Array.from(container.querySelectorAll('input')).filter(inp =>
                         /username|github\.com/i.test(inp.placeholder || '')
                     );
@@ -43709,7 +43923,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         }
                     });
 
-                    // 4. Kunci grid 4-Metrik & 5-Speed Track biar presisi 100% di lebar layar HP
+                    // 5. Kunci grid 4-Metrik & 5-Speed Track biar presisi 100% di lebar layar HP
                     const metBtns = Array.from(container.querySelectorAll('button')).filter(b =>
                         /(Followers|Stars|Forks|Watchers)/i.test(b.textContent || '') && /USDT\/u/i.test(b.textContent || '')
                     );
@@ -43730,6 +43944,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 };
 
                 applyMobileBoostPolish();
+                setTimeout(syncMobileLayoutMetrics, 250);
+                setTimeout(syncMobileLayoutMetrics, 800);
                 window.addEventListener('resize', schedMobFix);
                 document.addEventListener('click', schedMobFix, true);
                 const cEl = document.querySelector('.container');
