@@ -10036,21 +10036,102 @@
                 border: none !important;
                 box-shadow: none !important;
             }
+            /* BOOST ORDERS: SELALU 2 KOLOM SEJAJAR (2x2) & KOMPAK DI DESKTOP */
             .xb-pv-boost-grid {
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 10px !important;
+                gap: 9px !important;
                 align-items: stretch !important;
             }
             .xb-pv-boost-grid > * {
                 margin: 0 !important;
+                padding: 10px !important;
                 min-width: 0 !important;
                 height: 100%;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                gap: 7px !important;
+                box-sizing: border-box !important;
             }
-            @media (max-width: 1320px) {
-                .xb-pv-boost-grid {
-                    grid-template-columns: minmax(0, 1fr) !important;
-                }
+            .xb-pv-boost-grid > * > div {
+                min-width: 0 !important;
+                gap: 5px !important;
+            }
+            .xb-pv-boost-grid button {
+                font-size: 0.62rem !important;
+                padding: 7px 6px !important;
+                min-width: 0 !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+
+            /* FREE TOOLS: 2 KOTAK SEJAJAR LANGSUNG TAMPIL (SHADOWBAN SCANNER | LIVE 2FA) */
+            .xb-pv-tools-grid-2 {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                align-items: start;
+                width: 100%;
+                min-width: 0;
+            }
+            .xb-pv-tool-card {
+                border: 1px solid var(--ex-hairline);
+                background: rgba(8, 13, 28, 0.72);
+                border-radius: 13px;
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 9px;
+                min-width: 0;
+            }
+            [data-theme="platinum"] .xb-pv-tool-card { background: #ffffff; }
+
+            /* RE-CHECK NOW PILLS & HEALTH BADGES */
+            .xb-pv-recheck-pill {
+                flex-shrink: 0;
+                height: 22px;
+                padding: 0 7px;
+                border-radius: 7px;
+                border: 1px solid rgba(56, 189, 248, 0.42);
+                background: rgba(56, 189, 248, 0.1);
+                color: #38bdf8;
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.49rem;
+                font-weight: 800;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                white-space: nowrap;
+                transition: 0.14s ease;
+            }
+            .xb-pv-recheck-pill:hover { border-color: #38bdf8; background: rgba(56, 189, 248, 0.2); }
+            .xb-pv-recheck-pill.is-live {
+                border-color: rgba(52, 211, 153, 0.5);
+                background: rgba(16, 185, 129, 0.14);
+                color: #34d399;
+            }
+            .xb-pv-recheck-pill.is-dead {
+                border-color: rgba(248, 113, 113, 0.55);
+                background: rgba(239, 68, 68, 0.14);
+                color: #f87171;
+            }
+            .xb-pv-recheck-pill.is-warn {
+                border-color: rgba(251, 191, 36, 0.5);
+                background: rgba(245, 158, 11, 0.14);
+                color: #fbbf24;
+            }
+            .xb-pv-health-box {
+                border: 1px solid var(--ex-hairline);
+                background: var(--bg-input);
+                border-radius: 10px;
+                padding: 8px 10px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
             }
             .xb-pv-stat-grid-2 {
                 display: grid;
@@ -23068,7 +23149,10 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 nativeObserver: null,
                 nativeMutTimer: null,
                 totpTimer: null,
-                boostStats: { total: 0, active: 0, done: 0 }
+                boostStats: { total: 0, active: 0, done: 0 },
+                healthMap: (function() { try { return JSON.parse(sessionStorage.getItem('xb_pv_health_map') || '{}'); } catch (e) { return {}; } })(),
+                checkingKey: '',
+                batchChecking: false
             };
 
             function escV(s) {
@@ -23318,33 +23402,19 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     if (!hasChildMatch) el.classList.add('xb-pv-dup-hide');
                 });
 
-                // 3. In Boosts mode: turn stacked mobile boost cards into crisp 2-col desktop grid + count stats
+                // 3. In Boosts mode: deteksi kartu order (Verify on GitHub / Boost Again / INV-) -> susun 2 kolom sejajar
                 if (state.mode === 'boosts') {
-                    const progressBtns = Array.from(root.querySelectorAll('button')).filter(b =>
-                        /check|progress|track|sync|detail/i.test(b.textContent || '') && !b.closest('.xb-pv-dup-hide')
-                    );
-                    const cardSet = new Set();
-                    progressBtns.forEach(btn => {
-                        let cur = btn.parentElement;
-                        while (cur && cur !== root) {
-                            const txt = cur.textContent || '';
-                            if (/INV-|ORDER|TARGET|SPEED|PROCESSING|COMPLETED|PENDING|FOLLOWERS|STARS|BOOST/i.test(txt)) {
-                                // Stop right below a multi-card list container
-                                if (cur.parentElement && cur.parentElement.children.length >= 1) {
-                                    const pTxt = cur.parentElement.textContent || '';
-                                    if (!/My Digital Assets/i.test(pTxt) || cur.parentElement !== root) {
-                                        if (cur.querySelectorAll('button').length <= 4) {
-                                            cardSet.add(cur);
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                            cur = cur.parentElement;
-                        }
-                    });
+                    const isBoostCard = (el) => {
+                        if (el.closest('.xb-pv-dup-hide')) return false;
+                        const txt = (el.textContent || '');
+                        if (!/INV-[A-Z0-9-]{4,}/i.test(txt)) return false;
+                        if (/MY GITHUB BOOST ORDERS|MY ACTIVE BOOST ORDERS/i.test(txt)) return false;
+                        const btns = Array.from(el.querySelectorAll('button, a'));
+                        return btns.some(b => /verify on github|boost again|check|progress|track|refill/i.test(b.textContent || ''));
+                    };
+                    const candCards = Array.from(root.querySelectorAll('div, article, section')).filter(isBoostCard);
+                    const cards = candCards.filter(el => !candCards.some(other => other !== el && el.contains(other)));
 
-                    const cards = Array.from(cardSet);
                     let activeCnt = 0;
                     let doneCnt = 0;
 
@@ -23355,7 +23425,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         }
                         cards.forEach(card => {
                             const t = (card.textContent || '').toUpperCase();
-                            const isDone = /COMPLETED|SUCCESS|DONE|FINISHED/.test(t) && !/PROCESSING|PENDING|IN PROGRESS/.test(t);
+                            const isDone = /COMPLETED|SUCCESS|100%/.test(t) && !/PROCESSING|PENDING|DELIVERING\.\.\./.test(t);
                             if (isDone) doneCnt++; else activeCnt++;
                             const hideIt = (state.boostFilter === 'ACTIVE' && isDone) || (state.boostFilter === 'DONE' && !isDone);
                             card.classList.toggle('xb-pv-boost-card-hide', hideIt);
@@ -23364,6 +23434,24 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
 
                     state.boostStats = { total: cards.length, active: activeCnt, done: doneCnt };
                     syncBoostTelemetryUi();
+                }
+
+                // 4. In Free Tools mode: pastikan Shadowban Scanner aktif & sembunyikan sub-tab duplikat (karena 2 kotak langsung tampil sejajar)
+                if (state.mode === 'tools') {
+                    const toolSubBtns = Array.from(root.querySelectorAll('button')).filter(b =>
+                        !b.closest('.xb-pv-dup-hide') && /scan shadowban|live 2fa code/i.test((b.textContent || '').trim())
+                    );
+                    if (toolSubBtns.length >= 2) {
+                        const scanBtn = toolSubBtns.find(b => /scan shadowban/i.test(b.textContent || ''));
+                        if (scanBtn && !scanBtn.classList.contains('active') && !scanBtn.dataset.xbForcedScan) {
+                            scanBtn.dataset.xbForcedScan = '1';
+                            scanBtn.click();
+                        }
+                        const bar = scanBtn ? scanBtn.parentElement : toolSubBtns[0].parentElement;
+                        if (bar && bar !== root && (bar.textContent || '').trim().length < 90) {
+                            bar.classList.add('xb-pv-dup-hide');
+                        }
+                    }
                 }
             }
 
@@ -23433,6 +23521,74 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 });
             }
 
+            function getHealthKey(acc) {
+                return `${String(acc.platform || 'github').toLowerCase()}:${String(acc.username || '').trim().toLowerCase()}`;
+            }
+
+            function saveHealthMap() {
+                try { sessionStorage.setItem('xb_pv_health_map', JSON.stringify(state.healthMap)); } catch (e) {}
+            }
+
+            async function runLiveAccountRecheck(acc) {
+                if (!acc) return;
+                const hk = getHealthKey(acc);
+                const plat = String(acc.platform || 'github').toLowerCase().trim();
+                const cleanU = String(acc.username || '').trim().replace(/^@+/, '').replace(/^https?:\/\/[^\/]+\//i, '').replace(/\/+$/, '');
+                const nowStr = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+                state.checkingKey = hk;
+                renderDesktopProVault();
+
+                let result = { status: 'vault', badge: '● VAULT OK', detail: 'Private vault asset • Verified on delivery', at: nowStr };
+                try {
+                    if (plat === 'github' && cleanU) {
+                        const r = await fetch(`https://api.github.com/users/${encodeURIComponent(cleanU)}`, { headers: { Accept: 'application/vnd.github+json' } });
+                        if (r.status === 200) {
+                            const d = await r.json();
+                            const yr = d.created_at ? String(d.created_at).slice(0, 4) : '';
+                            result = {
+                                status: 'live',
+                                badge: '● LIVE CLEAN',
+                                detail: `${d.followers || 0} Followers • ${d.public_repos || 0} Repos${yr ? ' • ' + yr : ''}`,
+                                at: nowStr
+                            };
+                        } else if (r.status === 404) {
+                            result = { status: 'dead', badge: '✕ SUSPENDED', detail: 'HTTP 404 • Shadowbanned / Not Found on GitHub', at: nowStr };
+                        } else {
+                            result = { status: 'warn', badge: '⚠ RATE LIMIT', detail: `GitHub API HTTP ${r.status} • Retry shortly`, at: nowStr };
+                        }
+                    } else if ((plat === 'x' || plat === 'twitter') && cleanU) {
+                        const r = await fetch(`https://api.fxtwitter.com/${encodeURIComponent(cleanU)}`);
+                        const d = await r.json().catch(() => ({}));
+                        if (r.status === 200 && d && d.user) {
+                            result = { status: 'live', badge: '● LIVE X', detail: `${d.user.followers || 0} Followers • ${d.user.following || 0} Following`, at: nowStr };
+                        } else if (r.status === 404) {
+                            result = { status: 'dead', badge: '✕ SUSPENDED', detail: 'Account suspended or not found on X', at: nowStr };
+                        } else {
+                            result = { status: 'warn', badge: '⚠ BUSY', detail: 'Public gateway busy • Try again', at: nowStr };
+                        }
+                    } else if (plat === 'reddit' && cleanU) {
+                        const r = await fetch(`https://www.reddit.com/user/${encodeURIComponent(cleanU)}/about.json`);
+                        const d = await r.json().catch(() => ({}));
+                        if (r.status === 200 && d && d.data && !d.data.is_suspended) {
+                            result = { status: 'live', badge: '● LIVE', detail: `${d.data.total_karma || 0} Total Karma • Active`, at: nowStr };
+                        } else if (r.status === 404 || (d && d.data && d.data.is_suspended)) {
+                            result = { status: 'dead', badge: '✕ SUSPENDED', detail: 'Suspended or shadowbanned on Reddit', at: nowStr };
+                        }
+                    }
+                } catch (err) {
+                    result = { status: 'warn', badge: '⚠ NET ERR', detail: 'Network check failed • Retry', at: nowStr };
+                }
+
+                state.healthMap[hk] = result;
+                saveHealthMap();
+                state.checkingKey = '';
+                renderDesktopProVault();
+                if (typeof showToast === 'function' && !state.batchChecking) {
+                    showToast(`@${cleanU || 'Asset'}: ${result.badge} (${result.detail})`);
+                }
+            }
+
             function renderInspectorHtml(acc) {
                 if (!acc) {
                     return `
@@ -23453,6 +23609,10 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 const passDisp = (passRaw !== '-' && !state.showPass) ? '•'.repeat(Math.min(14, Math.max(8, passRaw.length))) : passRaw;
                 const twofaRaw = String(acc.twofa || '-');
                 const twofaDisp = (twofaRaw !== '-' && !state.show2fa) ? (twofaRaw.slice(0, 4) + '••••••••' + twofaRaw.slice(-4)) : twofaRaw;
+                const hk = getHealthKey(acc);
+                const hInfo = state.healthMap[hk];
+                const isChk = state.checkingKey === hk;
+                const hCol = !hInfo ? '#38bdf8' : (hInfo.status === 'live' ? '#34d399' : (hInfo.status === 'dead' ? '#f87171' : (hInfo.status === 'warn' ? '#fbbf24' : '#38bdf8')));
 
                 return `
                     <div style="border:1px solid var(--ex-hairline);background:var(--bg-input);border-radius:11px;padding:9px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -23471,6 +23631,21 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             <span class="xb-ex-chip ${tm.cls}" style="font-size:0.48rem;">★ ${tm.lbl}</span>
                             <div style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;font-weight:800;color:#34d399;margin-top:3px;">$${prc.toFixed(2)}</div>
                         </div>
+                    </div>
+
+                    <!-- LIVE STATUS & RE-CHECK NOW BAR -->
+                    <div class="xb-pv-health-box">
+                        <div style="min-width:0;flex:1;">
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:900;color:${hCol};">
+                                ${isChk ? '↻ CHECKING LIVE STATUS...' : (hInfo ? `${escV(hInfo.badge)} • ${escV(hInfo.at)}` : 'LIVE HEALTH STATUS')}
+                            </div>
+                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">
+                                ${hInfo ? escV(hInfo.detail) : 'Click Re-Check Now to verify live profile status'}
+                            </div>
+                        </div>
+                        <button type="button" class="xb-pv-recheck-pill ${hInfo ? (hInfo.status === 'live' ? 'is-live' : (hInfo.status === 'dead' ? 'is-dead' : (hInfo.status === 'warn' ? 'is-warn' : ''))) : ''}" style="height:26px;padding:0 9px;font-size:0.52rem;" onclick="window._xbPvApi.recheckSelected()">
+                            ${isChk ? 'Checking...' : '↻ Re-Check Now'}
+                        </button>
                     </div>
 
                     ${totp ? `
@@ -23748,6 +23923,11 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             const dispUser = String(acc.username || '-');
                             const handleLbl = (bucket === 'cex' || bucket === 'email' || dispUser.startsWith('@')) ? dispUser : ('@' + dispUser);
                             const isSel = idx === state.selectedIdx;
+                            const hk = getHealthKey(acc);
+                            const hInfo = state.healthMap[hk];
+                            const isChk = state.checkingKey === hk;
+                            const hCls = !hInfo ? '' : (hInfo.status === 'live' ? 'is-live' : (hInfo.status === 'dead' ? 'is-dead' : (hInfo.status === 'warn' ? 'is-warn' : '')));
+                            const hLbl = isChk ? 'Checking...' : (hInfo ? hInfo.badge : '↻ Re-Check');
                             return `
                                 <div class="xb-pv-card ${isSel ? 'selected' : ''}" onclick="window._xbPvApi.selectCard(${idx})">
                                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
@@ -23765,6 +23945,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                                 </div>
                                             </div>
                                         </div>
+                                        <button type="button" class="xb-pv-recheck-pill ${hCls}" onclick="event.stopPropagation(); window._xbPvApi.recheckCard(${idx});" title="Re-Check Live Status Now">${escV(hLbl)}</button>
                                     </div>
                                     ${totp ? `
                                         <div class="xb-pv-otp-box" data-pv-totp-secret="${escV(acc.twofa)}" data-pv-otp-raw="${totp.raw}" onclick="event.stopPropagation(); window._xbPvApi.copyOtpEl(this);">
@@ -23865,26 +24046,70 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             </button>
                         `;
                     } else {
-                        centerHdrTitle = 'FREE UTILITIES & PROFILE ANALYZER';
-                        centerHdrChip = 'ZERO-COST SUITE';
-                        centerBodyHtml = `<div id="xbPvNativeHost" class="xb-pv-native-host"></div>`;
-                        rightHdrTitle = 'LIVE 2FA & LINE PARSER';
+                        const vault2faQuick = allItems.filter(x => Boolean(computeTotp(x.twofa))).slice(0, 4);
+                        const vaultGhQuick = allItems.filter(x => getPlatBucket(x) === 'github' && x.username).slice(0, 6);
+                        centerHdrTitle = 'FREE UTILITIES SUITE (2 TOOLS LIVE)';
+                        centerHdrChip = 'SHADOWBAN + 2FA';
+                        centerBodyHtml = `
+                            <div class="xb-pv-tools-grid-2">
+                                <!-- KOTAK 1: SHADOWBAN & VALUATION SCANNER (NATIVE) -->
+                                <div id="xbPvNativeHost" class="xb-pv-native-host"></div>
+
+                                <!-- KOTAK 2: LIVE 30s 2FA CODE AUTHENTICATOR -->
+                                <div class="xb-pv-tool-card">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:7px;border-bottom:1px solid var(--ex-hairline);">
+                                        <div>
+                                            <div style="font-family:'JetBrains Mono',monospace;font-size:0.5rem;font-weight:800;color:#34d399;letter-spacing:0.5px;">INSTANT 2FA AUTHENTICATOR</div>
+                                            <div style="font-size:0.82rem;font-weight:900;color:var(--text-primary);margin-top:1px;">Live 30s 2FA Code</div>
+                                        </div>
+                                        <span class="xb-ex-chip" style="color:#34d399;border-color:rgba(52,211,153,0.45);">RFC-6238</span>
+                                    </div>
+                                    <div style="font-size:0.62rem;color:var(--text-secondary);line-height:1.45;">
+                                        Generate live 6-digit TOTP codes locally in your browser without sending secrets to any server.
+                                    </div>
+                                    <div style="display:flex;gap:6px;">
+                                        <input type="text" id="xbPvTool2faInp" class="xb-ex-input" style="height:36px;font-size:0.68rem;flex:1;"
+                                            value="${escV(state.tool2faSecret)}" placeholder="Paste Base32 2FA Secret Key..."
+                                            oninput="window._xbPvApi.setTool2fa(this.value)">
+                                        <button type="button" class="xb-pv-btn" style="height:36px;padding:0 11px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="window._xbPvApi.pasteTool2fa()">Paste</button>
+                                    </div>
+                                    <div id="xbPvTool2faOut">${renderTool2faResultHtml()}</div>
+                                    ${vault2faQuick.length ? `
+                                        <div style="padding-top:6px;border-top:1px dashed var(--ex-hairline);">
+                                            <div class="xb-pv-sec-lbl"><span>LOAD FROM YOUR VAULT</span><span>1-CLICK</span></div>
+                                            <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                                                ${vault2faQuick.map(acc => `
+                                                    <button type="button" class="xb-pv-recheck-pill" onclick="window._xbPvApi.loadTool2faSecret(${JSON.stringify(String(acc.twofa || ''))})">@${escV(acc.username || 'acc')}</button>
+                                                `).join('')}
+                                            </div>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `;
+                        rightHdrTitle = 'LINE PARSER & QUICK SCAN';
                         rightHdrChip = '● OFFLINE SAFE';
                         rightBodyHtml = `
                             <div>
-                                <div class="xb-pv-sec-lbl"><span>INSTANT 2FA TOTP GENERATOR</span><span style="color:#34d399;">RFC-6238</span></div>
-                                <input type="text" id="xbPvTool2faInp" class="xb-ex-input" style="height:34px;font-size:0.66rem;margin-bottom:7px;"
-                                    value="${escV(state.tool2faSecret)}" placeholder="Paste Base32 2FA Secret Key..."
-                                    oninput="window._xbPvApi.setTool2fa(this.value)">
-                                <div id="xbPvTool2faOut">${renderTool2faResultHtml()}</div>
-                            </div>
-                            <div style="margin-top:4px;">
                                 <div class="xb-pv-sec-lbl"><span>CREDENTIAL LINE SPLITTER</span><span style="color:#c084fc;">user:pass:mail:2fa</span></div>
                                 <input type="text" id="xbPvToolParseInp" class="xb-ex-input" style="height:34px;font-size:0.64rem;margin-bottom:7px;"
                                     value="${escV(state.toolRawLine)}" placeholder="Paste user:pass:email:2fa line..."
                                     oninput="window._xbPvApi.setToolLine(this.value)">
                                 <div id="xbPvToolParseOut" style="display:flex;flex-direction:column;gap:5px;">${renderToolLineParserHtml()}</div>
                             </div>
+                            ${vaultGhQuick.length ? `
+                                <div style="margin-top:6px;">
+                                    <div class="xb-pv-sec-lbl"><span>1-CLICK SCAN OWNED GITHUB</span><span style="color:#38bdf8;">${vaultGhQuick.length} ACCS</span></div>
+                                    <div class="xb-pv-bento-2">
+                                        ${vaultGhQuick.map(acc => `
+                                            <button type="button" class="xb-pv-tile" onclick="window._xbPvApi.quickScanGithub(${JSON.stringify(String(acc.username || ''))})">
+                                                <div style="font-size:0.62rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${escV(acc.username)}</div>
+                                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.46rem;color:#38bdf8;">Scan Health ↗</div>
+                                            </button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
                         `;
                         rightFootHtml = `
                             <button type="button" class="xb-pv-btn" style="width:100%;height:34px;" onclick="window._xbPvApi.clearTools()">
@@ -24001,7 +24226,14 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                         </span>
                                         <span>${centerHdrTitle}</span>
                                     </span>
-                                    <span id="xbPvBoostHdrChip" class="xb-ex-chip" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">${centerHdrChip}</span>
+                                    <div style="display:flex;align-items:center;gap:6px;">
+                                        ${state.mode === 'accounts' && filtered.length > 0 ? `
+                                            <button type="button" class="xb-pv-recheck-pill" style="height:24px;padding:0 9px;font-size:0.51rem;" onclick="window._xbPvApi.recheckAll()">
+                                                ${state.batchChecking ? 'Checking All...' : '↻ Re-Check All'}
+                                            </button>
+                                        ` : ''}
+                                        <span id="xbPvBoostHdrChip" class="xb-ex-chip" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">${centerHdrChip}</span>
+                                    </div>
                                 </div>
                                 <div class="xb-pv-scroll">${centerBodyHtml}</div>
                             </div>
@@ -24120,6 +24352,56 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     state.toolRawLine = String(val || '');
                     const out = document.getElementById('xbPvToolParseOut');
                     if (out) out.innerHTML = renderToolLineParserHtml();
+                },
+                async pasteTool2fa() {
+                    try {
+                        const txt = (await navigator.clipboard.readText()).trim();
+                        if (!txt) return;
+                        this.loadTool2faSecret(txt);
+                    } catch (e) {
+                        if (typeof showToast === 'function') showToast('Paste directly into the 2FA input box.');
+                    }
+                },
+                loadTool2faSecret(sec) {
+                    state.tool2faSecret = String(sec || '').trim();
+                    const inp = document.getElementById('xbPvTool2faInp');
+                    if (inp) inp.value = state.tool2faSecret;
+                    const out = document.getElementById('xbPvTool2faOut');
+                    if (out) out.innerHTML = renderTool2faResultHtml();
+                },
+                quickScanGithub(username) {
+                    const host = document.getElementById('xbPvNativeHost');
+                    if (!host) return;
+                    const inp = host.querySelector('input[type="text"], input:not([type])');
+                    const btn = Array.from(host.querySelectorAll('button')).find(b => /scan target/i.test(b.textContent || ''));
+                    if (inp) {
+                        inp.value = String(username || '').replace(/^@+/, '');
+                        inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    if (btn) btn.click();
+                },
+                recheckCard(idx) {
+                    const filtered = getFilteredVault(readVaultItems());
+                    const acc = filtered[idx];
+                    if (acc) runLiveAccountRecheck(acc);
+                },
+                recheckSelected() {
+                    const acc = getSelectedItem();
+                    if (acc) runLiveAccountRecheck(acc);
+                },
+                async recheckAll() {
+                    if (state.batchChecking) return;
+                    const list = getFilteredVault(readVaultItems());
+                    if (!list.length) return;
+                    state.batchChecking = true;
+                    renderDesktopProVault();
+                    for (let i = 0; i < list.length; i++) {
+                        await runLiveAccountRecheck(list[i]);
+                        await new Promise(r => setTimeout(r, 380));
+                    }
+                    state.batchChecking = false;
+                    renderDesktopProVault();
+                    if (typeof showToast === 'function') showToast(`Re-Check complete (${list.length} assets checked)!`);
                 },
                 clearTools() {
                     state.tool2faSecret = '';
