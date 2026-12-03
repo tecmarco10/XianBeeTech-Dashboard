@@ -12730,7 +12730,7 @@
 
                     const agedPool = pools.filter(a => {
                         const y = parseInt(a.year || a._cat_key || a.category || 2026, 10);
-                        return !isNaN(y) && y >= 2011 && y <= 2018;
+                        return !isNaN(y) && y >= 2008 && y <= 2018;
                     });
                     const rarePool = pools.filter(a => {
                         const c = String(a._cat_key || a.category || a.badge || '').toLowerCase();
@@ -16928,7 +16928,7 @@ function renderXbExBody(forceFull = false) {
                     <div class="xb-ex-row2">
                         <div class="xb-ex-search-wrap">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                            <input type="text" id="globalExchangeSearch" class="xb-ex-search-input" placeholder="Search @user, 2011–2026, Arctic..." oninput="handleGlobalExchangeSearch(this.value)">
+                            <input type="text" id="globalExchangeSearch" class="xb-ex-search-input" placeholder="Search @user, 2008–2026, Arctic..." oninput="handleGlobalExchangeSearch(this.value)">
                             <button type="button" id="globalSearchClearBtn" class="xb-ex-search-clear" onclick="clearGlobalExchangeSearch()">✕</button>
                         </div>
 
@@ -18958,13 +18958,17 @@ function renderXbExBody(forceFull = false) {
         // =========================================================
         const BASE_YEAR_PRICES = {
             'Arctic': 25.0, '6Badge': 10.0, 'Followers': 10.0, 'StudentPack': 5.0, 'Contrib': 10.0,
+            '2008': 50.0, '2009': 40.0, '2010': 35.0,
             '2011': 30.0, '2012': 28.0, '2013': 26.0, '2014': 24.0, '2015': 22.0,
             '2016': 20.0, '2017': 18.0, '2018': 16.0, '2019': 15.0, '2020': 12.0,
             '2021': 10.0, '2022': 8.5, '2023': 7.5, '2024': 6.5, '2025': 5.5, '2026': 4.5
         };
 
-        // YEARS 2011 -> 2026 AT THE VERY TOP (CALIBRATED LENGTH SO ZERO TEXT IS CUT OFF ON MOBILE)
+        // YEARS 2008 -> 2026 AT THE VERY TOP (CALIBRATED LENGTH SO ZERO TEXT IS CUT OFF ON MOBILE)
         const GITHUB_VAULT_CATEGORIES = [
+            { yr: '2008', icon: '2008', tag: 'ULTRA RARE', title: 'GitHub Vault 2008', line1: '✨ Founding Era + 2FA', line2: '🛡️ Full Access • Anti-Flagged', desc: 'Founding Era 2008 • Full Access & 2FA • Anti-Flagged', usdt: 50.00 },
+            { yr: '2009', icon: '2009', tag: 'ULTRA RARE', title: 'GitHub Vault 2009', line1: '✨ Legacy Era + 2FA', line2: '🛡️ Full Access • Anti-Flagged', desc: 'Legacy Era 2009 • Full Access & 2FA • Anti-Flagged', usdt: 40.00 },
+            { yr: '2010', icon: '2010', tag: 'ULTRA RARE', title: 'GitHub Vault 2010', line1: '✨ Vintage Era + 2FA', line2: '🛡️ Full Access • Anti-Flagged', desc: 'Vintage Era 2010 • Full Access & 2FA • Anti-Flagged', usdt: 35.00 },
             { yr: '2011', icon: '2011', tag: 'HIGH QUALITY', title: 'GitHub Vault 2011', line1: '✨ High Quality + 2FA', line2: '🛡️ Full Access • Anti-Flagged', desc: 'High Quality • Full Access & 2FA • Anti-Flagged', usdt: 30.00 },
             { yr: '2012', icon: '2012', tag: 'HIGH QUALITY', title: 'GitHub Vault 2012', line1: '✨ High Quality + 2FA', line2: '🛡️ Full Access • Anti-Flagged', desc: 'High Quality • Full Access & 2FA • Anti-Flagged', usdt: 28.00 },
             { yr: '2013', icon: '2013', tag: 'HIGH QUALITY', title: 'GitHub Vault 2013', line1: '✨ High Quality + 2FA', line2: '🛡️ Full Access • Anti-Flagged', desc: 'High Quality • Full Access & 2FA • Anti-Flagged', usdt: 26.00 },
@@ -19031,7 +19035,8 @@ function renderXbExBody(forceFull = false) {
             const baseYr = BASE_YEAR_PRICES[yrStr] || 4.5;
             const catExtra = (catKey === 'Arctic') ? 25.0 : 0.0;
             const follExtra = (parseInt(acc.followers || 0) || 0) * 0.15;
-            return baseYr + catExtra + follExtra;
+            const tagExtra = (typeof normalizeAccountTags === 'function' && normalizeAccountTags(acc).length > 0) ? 5.0 : 0.0;
+            return baseYr + catExtra + follExtra + tagExtra;
         }
 
         let cachedSheetVipHolders = [];
@@ -22102,7 +22107,10 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         // =========================================================
         const XB_GH_TAGS = [
             { k: 'Web3',      lbl: '#Web3',      cls: 'tag-web3',      aliases: ['web3', 'crypto', 'blockchain', 'solidity', 'defi', 'airdrop'] },
-            { k: 'AI-ML',     lbl: '#AI-ML',     cls: 'tag-ai-ml',     aliases: ['ai-ml', 'ai', 'ml', 'llm', 'machinelearning', 'datascience'] },
+            { k: 'AI-ML',     lbl: '#AI-ML',     cls: 'tag-ai-ml',     aliases: ['ai-ml', 'ai', 'ml', 'machinelearning', 'datascience', 'pytorch'] },
+            { k: 'AI-Agents', lbl: '#AI-Agents', cls: 'tag-ai-agents', aliases: ['ai-agents', 'aiagents', 'agents', 'rag', 'llm', 'langchain', 'autogen', 'crewai', 'agentic'] },
+            { k: 'Data-Eng',  lbl: '#Data-Eng',  cls: 'tag-data-eng',  aliases: ['data-eng', 'dataeng', 'data', 'etl', 'analytics', 'spark', 'airflow', 'dbt', 'warehouse', 'pipeline'] },
+            { k: 'Systems',   lbl: '#Systems',   cls: 'tag-systems',   aliases: ['systems', 'graphics', 'rust', 'cpp', 'c++', 'kernel', 'embedded', 'wasm', 'opengl', 'vulkan'] },
             { k: 'Security',  lbl: '#Security',  cls: 'tag-security',  aliases: ['security', 'cybersecurity', 'sec', 'pentest', 'infosec'] },
             { k: 'Cloud',     lbl: '#Cloud',     cls: 'tag-cloud',     aliases: ['cloud', 'aws', 'gcp', 'azure', 'infra'] },
             { k: 'DevOps',    lbl: '#DevOps',    cls: 'tag-devops',    aliases: ['devops', 'docker', 'k8s', 'kubernetes', 'cicd', 'automation'] },
@@ -22651,7 +22659,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="#38bdf8" style="flex-shrink:0;" title="Verified Collection"><path d="M12 2l2.4 2.4 3.4-.5.9 3.3 3 1.7-1.1 3.2 1.1 3.2-3 1.7-.9 3.3-3.4-.5L12 22l-2.4-2.4-3.4.5-.9-3.3-3-1.7 1.1-3.2-1.1-3.2 3-1.7.9-3.3 3.4.5L12 2zm-1.2 13.4l5.2-5.2-1.4-1.4-3.8 3.8-1.6-1.6-1.4 1.4 3 3z"/></svg>
                                 </div>
                                 <div style="font-family:'JetBrains Mono',monospace;font-size:0.53rem;font-weight:700;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                    Verified 2011–2026 • Full 2FA Ready
+                                    Verified 2008–2026 • Full 2FA Ready
                                 </div>
                             </div>
                         </div>
@@ -22734,7 +22742,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     { k: '6Badge', lbl: '6 Badges' }
                 ];
                 const row2Filters = [
-                    { k: '2011-2016', lbl: '2011–2016' },
+                    { k: '2008-2016', lbl: '2008–2016' },
                     { k: '2017-2019', lbl: '2017–2019' },
                     { k: '2020-2023', lbl: '2020–2023' },
                     { k: '2024-2026', lbl: '2024–2026' }
@@ -22791,17 +22799,17 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         `).join('')}
                     </div>
 
-                    <div class="xb-pc-fsec-lbl" style="margin-top:2px;"><span>BY YEAR (${pcYearsList[0] || '2011'}–${pcYearsList[pcYearsList.length - 1] || '2026'})</span></div>
+                    <div class="xb-pc-fsec-lbl" style="margin-top:2px;"><span>BY YEAR (${pcYearsList[0] || '2008'}–${pcYearsList[pcYearsList.length - 1] || '2026'})</span></div>
                     <div class="xb-pc-yr-grid">
                         ${pcYearsList.map(yr => `
-                            <button type="button" class="xb-ex-filter-chip ${yr === '2011' ? 'xb-yr-special-aged' : ''} ${_exFilter === yr ? 'active' : ''}" onclick="setExchangeFilter('${yr}')">${yr === '2011' ? '★ 2011 • Special Aged' : yr}</button>
+                            <button type="button" class="xb-ex-filter-chip ${yr === '2008' ? 'xb-yr-special-aged' : ''} ${_exFilter === yr ? 'active' : ''}" onclick="setExchangeFilter('${yr}')">${yr === '2008' ? '★ 2008 • Founding Origin' : yr}</button>
                         `).join('')}
                     </div>
 
                     <div class="xb-pc-tag-wrap">
                         <div class="xb-pc-fsec-lbl">
                             <span>#TAG NICHE</span>
-                            ${activeTag ? `<button type="button" style="border:none;background:transparent;color:#f87171;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;cursor:pointer;padding:0;" onclick="setExchangeTagFilter('')">✕ Clear</button>` : `<span style="color:#38bdf8;">6 TAGS</span>`}
+                            ${activeTag ? `<button type="button" style="border:none;background:transparent;color:#f87171;font-family:'JetBrains Mono',monospace;font-size:0.52rem;font-weight:800;cursor:pointer;padding:0;" onclick="setExchangeTagFilter('')">✕ Clear</button>` : `<span style="color:#38bdf8;">${XB_GH_TAGS.length} TAGS</span>`}
                         </div>
                         <div class="xb-pc-tag-grid">
                             ${XB_GH_TAGS.map(t => `
@@ -22850,7 +22858,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 const baseViewTitle = _exSearchQuery
                     ? `Search: "${_exSearchQuery}"`
                     : (_exFilter === 'ALL'
-                        ? (activeTag ? `All Accounts • #${activeTag}` : 'GitHub Aged 2011–2026 & Special Tiers')
+                        ? (activeTag ? `All Accounts • #${activeTag}` : 'GitHub Aged 2008–2026 & Special Tiers')
                         : `${specialLabelMap[_exFilter] || ('GitHub ' + _exFilter)}${activeTag ? ' • #' + activeTag : ''}`);
 
                 const hBar = document.createElement('div');
@@ -22951,7 +22959,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         [...byKey, ...extras].filter(a => accountMatchesTagFilter(a, activeTag)),
                         _exFilter
                     );
-                    const yrTitle = (_exFilter === '2011' ? 'GITHUB - 2011 SPECIAL AGED' : `GITHUB - ${_exFilter}`) + tagSuffix;
+                    const yrTitle = (['2008', '2009', '2010', '2011'].includes(_exFilter) ? `GITHUB - ${_exFilter} SPECIAL AGED` : `GITHUB - ${_exFilter}`) + tagSuffix;
                     const yrDiv = document.createElement('div');
                     yrDiv.className = 'xb-ex-divider';
                     yrDiv.innerHTML = `<span>${yrTitle}</span><div class="xb-pc-pillar-cnt">${yrAccs.length}</div>`;
@@ -23015,7 +23023,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 const allYearVaults = sortVaultCategoryList(GITHUB_VAULT_CATEGORIES.filter(y => /^\d{4}$/.test(y.yr)));
                 const agedDiv = document.createElement('div');
                 agedDiv.className = 'xb-ex-divider xb-pc-only-div';
-                agedDiv.innerHTML = `<span>GITHUB - AGED 2011–2026</span><div class="xb-pc-pillar-cnt">${allYearVaults.length}</div>`;
+                agedDiv.innerHTML = `<span>GITHUB - AGED 2008–2026</span><div class="xb-pc-pillar-cnt">${allYearVaults.length}</div>`;
                 hTrack.appendChild(agedDiv);
 
                 const yrGrid = document.createElement('div');
@@ -46136,6 +46144,29 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             --accent-cyan: #fb7185;
             --grad-primary: linear-gradient(135deg, #be123c 0%, #ef4444 55%, #f97316 100%);
             --grad-subtle: linear-gradient(135deg, rgba(239, 68, 68, 0.14) 0%, rgba(244, 63, 94, 0.12) 100%);
+        }
+
+        /* 3 New Niche Tag Colors (AI-Agents, Data-Eng, Systems) + 3x3 Balanced Grid */
+        .xb-tag-pill.tag-ai-agents, .xb-pc-tag-btn.tag-ai-agents {
+            color: #e879f9; border-color: rgba(232, 121, 249, 0.45); background: rgba(217, 70, 239, 0.12);
+        }
+        .xb-pc-tag-btn.tag-ai-agents.active {
+            color: #ffffff; border-color: #e879f9; background: rgba(217, 70, 239, 0.36);
+        }
+        .xb-tag-pill.tag-data-eng, .xb-pc-tag-btn.tag-data-eng {
+            color: #2dd4bf; border-color: rgba(45, 212, 191, 0.45); background: rgba(20, 184, 166, 0.12);
+        }
+        .xb-pc-tag-btn.tag-data-eng.active {
+            color: #ffffff; border-color: #2dd4bf; background: rgba(20, 184, 166, 0.36);
+        }
+        .xb-tag-pill.tag-systems, .xb-pc-tag-btn.tag-systems {
+            color: #fb923c; border-color: rgba(251, 146, 60, 0.45); background: rgba(249, 115, 22, 0.12);
+        }
+        .xb-pc-tag-btn.tag-systems.active {
+            color: #ffffff; border-color: #fb923c; background: rgba(249, 115, 22, 0.36);
+        }
+        .xb-pc-tag-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
         }
 
         .xb-th-grid {
