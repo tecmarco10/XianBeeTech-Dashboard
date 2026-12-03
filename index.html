@@ -15470,19 +15470,33 @@ function renderXbExBody(forceFull = false) {
 
             function xbExMd5Hex(s) { return typeof md5Hash === 'function' ? md5Hash(String(s || '')) : ''; }
 
+            window.pullWebCloudSyncState = function(force = true) {
+                if (typeof syncCloudStateWithGSheet === 'function') {
+                    return syncCloudStateWithGSheet('pull', { force_sync: Boolean(force) });
+                }
+            };
+
             function xbExSyncLocalBalance(newBal) {
                 const nb = Math.max(0, Number(parseFloat(newBal || 0).toFixed(2)));
+                try {
+                    if (typeof setAuthoritativeBalance === 'function') {
+                        setAuthoritativeBalance(nb, true);
+                    } else {
+                        localStorage.setItem('xb_bal_usdt', nb.toFixed(2));
+                        localStorage.setItem('xb_bal_updated_ts', String(Date.now()));
+                        if (typeof userBalanceUsdt !== 'undefined') userBalanceUsdt = nb;
+                    }
+                } catch (e) {}
                 try { localStorage.setItem('xb_wallet_balance', String(nb)); } catch (e) {}
-                try { if (typeof userBalance !== 'undefined') userBalance = nb; } catch (e) {}
                 try { if (window.currentUser) window.currentUser.balance = nb; } catch (e) {}
                 try {
                     const wu = JSON.parse(localStorage.getItem('xb_web_user') || 'null');
                     if (wu && typeof wu === 'object') { wu.balance = nb; localStorage.setItem('xb_web_user', JSON.stringify(wu)); }
                 } catch (e) {}
-                try { if (typeof updateWalletBalanceUI === 'function') updateWalletBalanceUI(); } catch (e) {}
-                try { if (typeof renderWalletSection === 'function') renderWalletSection(); } catch (e) {}
+                try { if (typeof updateTopBalance === 'function') updateTopBalance(); } catch (e) {}
                 try { if (typeof renderXbExBody === 'function') renderXbExBody(true); } catch (e) {}
-                try { if (typeof pullWebCloudSyncState === 'function') pullWebCloudSyncState(true); } catch (e) {}
+                try { if (typeof activeTab !== 'undefined' && (activeTab === 'wallet' || activeTab === 'profile') && typeof renderViewport === 'function') renderViewport(); } catch (e) {}
+                try { window.pullWebCloudSyncState(true); } catch (e) {}
             }
 
             async function xbExCheckPendingRefundsNow() {
@@ -17672,12 +17686,194 @@ function renderXbExBody(forceFull = false) {
                 }
 
                 localStorage.setItem('xb_deleted_notif_ids', JSON.stringify(deletedNotifMap));
+                if (Array.isArray(data.active_nego_deals) && typeof applyIncomingBuyerNegoDeals === 'function') {
+                    applyIncomingBuyerNegoDeals(data.active_nego_deals);
+                }
                 updateNotifBadgeCount();
                 if (document.getElementById('notificationsModal')?.classList.contains('active')) {
                     renderNotificationsList();
                 }
             } catch (e) {}
         }
+
+        // =========================================================
+        // ⏳ AUTO-APPLY 3-MINUTE APPROVED OFFER TO CART (BUYER ONLY)
+        // =========================================================
+        let _xbNegoDealTicker = null;
+
+        function getActiveBuyerNegoDeal() {
+            try {
+                const raw = localStorage.getItem('xb_active_nego_deal');
+                if (!raw) return null;
+                const d = JSON.parse(raw);
+                if (!d || !d.expires_ts || Date.now() >= Number(d.expires_ts)) return null;
+                const myUid = String(currentUserId || '').trim();
+                const myU = String(currentUsername || '').replace(/^@+/, '').toLowerCase();
+                const matchUid = d.buyer_uid && String(d.buyer_uid).trim() === myUid;
+                const matchU = d.buyer_uname && String(d.buyer_uname).replace(/^@+/, '').toLowerCase() === myU;
+                return (matchUid || matchU) ? d : null;
+            } catch (e) { return null; }
+        }
+
+        function restoreCartNormalPricesFromExpiredDeal(silent = false) {
+            let changed = false;
+            cart = (cart || []).map(item => {
+                if (item && item._origUsdt !== undefined) {
+                    changed = true;
+                    const restored = Object.assign({}, item, { usdt: parseFloat(item._origUsdt) });
+                    delete restored._origUsdt;
+                    delete restored._dealOfferId;
+                    delete restored._dealExpiresAt;
+                    return restored;
+                }
+                return item;
+            });
+            localStorage.removeItem('xb_active_nego_deal');
+            if (_xbNegoDealTicker) {
+                clearInterval(_xbNegoDealTicker);
+                _xbNegoDealTicker = null;
+            }
+            if (changed) {
+                updateCartUI(false);
+                if (document.getElementById('cartModal')?.classList.contains('active')) openCartModal();
+                if (!silent) showToast('⏰ Waktu promo offer (3 menit) habis. Harga keranjang kembali normal.');
+            }
+        }
+
+        function applyIncomingBuyerNegoDeals(dealsArr) {
+            const now = Date.now();
+            const myUid = String(currentUserId || '').trim();
+            const myU = String(currentUsername || '').replace(/^@+/, '').toLowerCase();
+
+            // Ambil deal aktif yang KHUSUS milik user yang sedang login & belum expired
+            const validDeal = (dealsArr || []).find(d => {
+                if (!d || !d.nego_id || Number(d.expires_ts || 0) <= now) return false;
+                const mUid = d.buyer_uid && String(d.buyer_uid).trim() === myUid;
+                const mU = d.buyer_uname && String(d.buyer_uname).replace(/^@+/, '').toLowerCase() === myU;
+                return mUid || mU;
+            });
+
+            if (!validDeal) {
+                const curLocal = localStorage.getItem('xb_active_nego_deal');
+                if (curLocal) {
+                    const parsed = JSON.parse(curLocal);
+                    if (!parsed || Number(parsed.expires_ts || 0) <= now) {
+                        restoreCartNormalPricesFromExpiredDeal(false);
+                    }
+                }
+                return;
+            }
+
+            const prevAppliedId = localStorage.getItem('xb_last_applied_nego_id') || '';
+            const dealUsdt = parseFloat(validDeal.deal_usdt || 0);
+            if (isNaN(dealUsdt) || dealUsdt <= 0) return;
+
+            // Terapkan hanya sekali per nego_id (atau jika cart belum ter-tag deal ini)
+            const alreadyTagged = cart.some(c => c && c._dealOfferId === validDeal.nego_id);
+            if (!alreadyTagged || prevAppliedId !== validDeal.nego_id) {
+                if (validDeal.is_cart_offer || validDeal.acc_id === 'CART_BUNDLE') {
+                    if (cart.length > 0) {
+                        const origSum = cart.reduce((s, c) => s + (parseFloat(c._origUsdt !== undefined ? c._origUsdt : c.usdt) || 0), 0);
+                        let running = 0;
+                        cart = cart.map((c, idx) => {
+                            const origP = parseFloat(c._origUsdt !== undefined ? c._origUsdt : c.usdt) || 0;
+                            let newP = origSum > 0 ? Number(((origP / origSum) * dealUsdt).toFixed(2)) : Number((dealUsdt / cart.length).toFixed(2));
+                            if (idx === cart.length - 1) {
+                                newP = Math.max(0.01, Number((dealUsdt - running).toFixed(2)));
+                            }
+                            running += newP;
+                            return Object.assign({}, c, {
+                                _origUsdt: origP,
+                                _dealOfferId: validDeal.nego_id,
+                                _dealExpiresAt: Number(validDeal.expires_ts),
+                                usdt: newP
+                            });
+                        });
+                    }
+                } else if (validDeal.acc_id) {
+                    const idxExist = cart.findIndex(c => c && String(c.id).replace(/-\d{10,}$/, '') === String(validDeal.acc_id));
+                    if (idxExist !== -1) {
+                        const origP = parseFloat(cart[idxExist]._origUsdt !== undefined ? cart[idxExist]._origUsdt : cart[idxExist].usdt) || 0;
+                        cart[idxExist] = Object.assign({}, cart[idxExist], {
+                            _origUsdt: origP,
+                            _dealOfferId: validDeal.nego_id,
+                            _dealExpiresAt: Number(validDeal.expires_ts),
+                            usdt: dealUsdt
+                        });
+                    } else {
+                        const entry = ACCOUNT_CACHE_MAP[validDeal.acc_id];
+                        if (entry && entry.acc) {
+                            const origP = entry.acc._computed_usdt || parseFloat(validDeal.orig_price || dealUsdt);
+                            cart.push({
+                                id: validDeal.acc_id,
+                                platform: entry.platform || 'github',
+                                yearKey: entry.yrKey || '2026',
+                                isAccount: true,
+                                qty: 1,
+                                title: `${validDeal.item_name || 'GitHub Vault'} (@${entry.acc.username})`,
+                                target: `@${entry.acc.username}`,
+                                usdt: dealUsdt,
+                                _origUsdt: origP,
+                                _dealOfferId: validDeal.nego_id,
+                                _dealExpiresAt: Number(validDeal.expires_ts),
+                                accountData: entry.acc
+                            });
+                        }
+                    }
+                }
+
+                cartDiscountPct = 0;
+                localStorage.setItem('xb_active_nego_deal', JSON.stringify(validDeal));
+                localStorage.setItem('xb_last_applied_nego_id', validDeal.nego_id);
+                sessionStorage.removeItem('xb_pending_nego_until');
+                updateCartUI(false);
+                if (document.getElementById('cartModal')?.classList.contains('active')) openCartModal();
+                showToast(`🎉 Offer ${validDeal.nego_id} diterima! Harga keranjang berubah jadi $${dealUsdt.toFixed(2)} (3 menit).`);
+            }
+
+            startNegoDealCountdownTicker();
+        }
+
+        function startNegoDealCountdownTicker() {
+            if (_xbNegoDealTicker) clearInterval(_xbNegoDealTicker);
+            const tick = () => {
+                const deal = getActiveBuyerNegoDeal();
+                if (!deal) {
+                    restoreCartNormalPricesFromExpiredDeal(false);
+                    return;
+                }
+                const remSec = Math.max(0, Math.ceil((Number(deal.expires_ts) - Date.now()) / 1000));
+                if (remSec <= 0) {
+                    restoreCartNormalPricesFromExpiredDeal(false);
+                    return;
+                }
+                const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+                const ss = String(remSec % 60).padStart(2, '0');
+                const badgeTxt = `⏳ Deal ${mm}:${ss}`;
+                const floatT = document.getElementById('floatingCartTitle');
+                if (floatT && cart.length > 0) {
+                    floatT.innerHTML = `${cart.length} Item(s) • <span style="color:#fbbf24;">${badgeTxt}</span>`;
+                }
+                const modalTimer = document.getElementById('cartDealCountdownBadge');
+                if (modalTimer) modalTimer.innerText = badgeTxt;
+            };
+            tick();
+            _xbNegoDealTicker = setInterval(tick, 1000);
+        }
+
+        // Fast-poll 5 detik saat pembeli baru saja mengirim penawaran (maks 10 menit)
+        setInterval(() => {
+            const until = parseInt(sessionStorage.getItem('xb_pending_nego_until') || '0', 10);
+            if (until > Date.now() && !getActiveBuyerNegoDeal()) {
+                syncCloudStateWithGSheet('pull');
+            }
+        }, 5000);
+
+        // Cek deal aktif saat pertama kali halaman dibuka
+        setTimeout(() => {
+            if (getActiveBuyerNegoDeal()) startNegoDealCountdownTicker();
+            else if (cart.some(c => c && c._origUsdt !== undefined)) restoreCartNormalPricesFromExpiredDeal(true);
+        }, 600);
 
         function isPinnedNotifItem(n) {
             if (!n) return false;
@@ -33445,20 +33641,24 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             { id: 'audit',    ico: '🔍', short: 'Audit',   title: 'Token Inspector',  badge: '404 AUDIT' }
         ];
         const _SCB_NICHES = [
-            { k: '7', ico: '🎲', lbl: 'Random / Auto Niche', full: true },
-            { k: '1', ico: '🪙', lbl: 'Web3' },
-            { k: '2', ico: '🧠', lbl: 'AI / ML' },
-            { k: '3', ico: '⚙️', lbl: 'DevOps' },
-            { k: '4', ico: '🛡️', lbl: 'Security' },
-            { k: '5', ico: '☁️', lbl: 'Cloud' },
-            { k: '6', ico: '🔀', lbl: 'Mix All' }
+            { k: '11', ico: '🎲', lbl: 'Random / Auto Niche', full: true },
+            { k: '1',  ico: '🪙', lbl: 'Web3' },
+            { k: '2',  ico: '🧠', lbl: 'AI / ML' },
+            { k: '3',  ico: '⚙️', lbl: 'DevOps' },
+            { k: '4',  ico: '🛡️', lbl: 'Security' },
+            { k: '5',  ico: '☁️', lbl: 'Cloud' },
+            { k: '6',  ico: '🤖', lbl: 'AI Agents' },
+            { k: '7',  ico: '📊', lbl: 'Data Eng' },
+            { k: '8',  ico: '💻', lbl: 'FullStack' },
+            { k: '9',  ico: '🎮', lbl: 'Systems' },
+            { k: '10', ico: '🔀', lbl: 'Mix All (9 Niches)', full: true }
         ];
         const _SCB_CRONS = [
             { k: '5', lbl: '🌿 Organic Daily', sub: 'Smart Skip (Recommended)', full: true },
-            { k: '1', lbl: 'Every 6H',  sub: 'Fast Pulse' },
-            { k: '2', lbl: 'Every 12H', sub: '2x / Day' },
-            { k: '3', lbl: 'Once Daily',sub: 'Fixed 24H' },
-            { k: '4', lbl: 'Every 3D',  sub: 'Low Noise' }
+            { k: '4', lbl: 'Every 12H', sub: '2x / Day (Safe)' },
+            { k: '3', lbl: 'Every 6H',  sub: '4x / Day (Active)' },
+            { k: '2', lbl: 'Every 3H',  sub: '8x / Day (Fast)' },
+            { k: '1', lbl: 'Every 1H',  sub: 'High Risk' }
         ];
 
         const _scbState = {
@@ -33483,7 +33683,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             cdLabel: '',
             heatSeed: 1,
             params: {
-                omni:     { niche: '7', num_repos: 3, commits: 25, repo_mode: '3', cron: '5' },
+                omni:     { niche: '11', num_repos: 3, commits: 25, repo_mode: '3', cron: '5' },
                 repo:     { niche: '2', num_repos: 3, commits: 25, repo_mode: '3' },
                 profile:  {},
                 workflow: { cron: '5' },
@@ -37164,6 +37364,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // Default system vouchers
             if (code === 'XIANBEE5' || code === 'VIP5') {
                 cartDiscountPct = 5;
+                window._appliedCartPromoCode = code;
                 openCartModal();
                 showToast('5% Discount Voucher Applied!');
                 return;
@@ -37180,6 +37381,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
 
             cartDiscountPct = found.disc;
+            window._appliedCartPromoCode = code;
             if (found.type === 'once') {
                 found.used = true;
                 localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
@@ -37864,7 +38066,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         buyer_uid: String(currentUserId || '').trim(),
                         buyer_username: String(currentUsername || 'Client').replace(/^@+/, '').trim(),
                         pin_hash: window._verifiedCheckoutPinHash || '',
-                        promo_code: cartDiscountPct > 0 ? 'XIANBEE5' : '',
+                        promo_code: cartDiscountPct > 0 ? (window._appliedCartPromoCode || 'XIANBEE5') : '',
+                        nego_offer_id: (typeof getActiveBuyerNegoDeal === 'function' && getActiveBuyerNegoDeal()) ? getActiveBuyerNegoDeal().nego_id : '',
                         items: serverCheckoutItems
                     })
                 });
@@ -41453,6 +41656,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         invoice_id: invId,
                         buyer_uid: String(currentUserId),
                         buyer_username: dispUser,
+                        pin_hash: (typeof md5Hash === 'function' ? md5Hash(pin) : xbExMd5(pin)),
                         platform: ord.platKey,
                         service_id: ord.svc.id,
                         service_name: ord.svc.name,
@@ -41983,9 +42187,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     `;
                 }).join('');
                 const finalUsdt = sum * (1 - cartDiscountPct / 100);
-                document.getElementById('cartGrandTotal').innerHTML = cartDiscountPct > 0
-                    ? `<s style="font-size:0.68rem;color:var(--text-muted);margin-right:5px;">${fmtPrice(sum)}</s>${fmtPrice(finalUsdt)}`
-                    : fmtPrice(finalUsdt);
+                const activeDeal = (typeof getActiveBuyerNegoDeal === 'function') ? getActiveBuyerNegoDeal() : null;
+                const origSumAll = cart.reduce((s, c) => s + (parseFloat(c._origUsdt !== undefined ? c._origUsdt : c.usdt) || 0), 0);
+                if (activeDeal && origSumAll > finalUsdt) {
+                    const remSec = Math.max(0, Math.ceil((Number(activeDeal.expires_ts) - Date.now()) / 1000));
+                    const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+                    const ss = String(remSec % 60).padStart(2, '0');
+                    document.getElementById('cartGrandTotal').innerHTML =
+                        `<span id="cartDealCountdownBadge" style="font-size:0.6rem;color:#fbbf24;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.5);padding:2px 6px;border-radius:6px;margin-right:6px;">⏳ Deal ${mm}:${ss}</span>` +
+                        `<s style="font-size:0.68rem;color:var(--text-muted);margin-right:5px;">${fmtPrice(origSumAll)}</s>${fmtPrice(finalUsdt)}`;
+                } else {
+                    document.getElementById('cartGrandTotal').innerHTML = cartDiscountPct > 0
+                        ? `<s style="font-size:0.68rem;color:var(--text-muted);margin-right:5px;">${fmtPrice(sum)}</s>${fmtPrice(finalUsdt)}`
+                        : fmtPrice(finalUsdt);
+                }
             }
             document.getElementById('cartUserBal').innerText = fmtPrice(userBalanceUsdt);
             document.getElementById('cartModal').classList.add('active');
@@ -43105,6 +43320,31 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (mid) tgMsgIdsMap[admId] = mid;
             }
             attachTgMsgIdsToAdminNotif(notifId, tgMsgIdsMap);
+
+            // Register offer di Cloud (Kode.gs) supaya Admin bisa langsung Accept/Decline/Counter di Telegram Bot!
+            try {
+                await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'web_nego_offer',
+                        sub_action: 'create',
+                        nego_id: negoId,
+                        buyer_uid: String(currentUserId || ''),
+                        buyer_uname: String(currentUsername || '').replace(/^@+/, ''),
+                        acc_id: accId,
+                        is_cart_offer: Boolean(_isCartMakeOfferMode),
+                        item_name: cleanItemName,
+                        orig_price: Number(origPrice.toFixed(2)),
+                        offer_usdt: Number(offerUsdt.toFixed(2)),
+                        note: note,
+                        tg_msg_ids: tgMsgIdsMap
+                    })
+                });
+            } catch (eNegoSync) {}
+
+            // Aktifkan fast-poll 5 detik agar begitu Admin klik Accept di Bot, harga keranjang pembeli langsung berubah!
+            sessionStorage.setItem('xb_pending_nego_until', String(Date.now() + 600000));
             scheduleCloudStatePush();
 
             closeModal('paymentGatewayModal');
@@ -43138,6 +43378,21 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         [{ text: `💳 Accept & Checkout ($${dealUsdt.toFixed(2)})`, callback_data: `nav_to_checkout` }]
                     ]
                 };
+                try {
+                    await fetch(GSHEET_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'web_nego_offer',
+                            sub_action: 'decide',
+                            secret: getAdminSecret(),
+                            nego_id: m.negoId,
+                            decision: 'accept',
+                            deal_usdt: dealUsdt,
+                            duration_sec: 180
+                        })
+                    });
+                } catch (e) {}
                 pushInWebNotification('buyer', `🎉 OFFER APPROVED (${m.negoId})`, msgBuyer, { type: 'nego_approved', accId: m.accId, dealUsdt: dealUsdt, isCartOffer: !!m.isCartOffer });
                 await sendTelegramSilentPush(m.buyerId, msgBuyer, true, buyerKb);
 
@@ -43178,6 +43433,21 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         [{ text: `💳 Accept & Checkout ($${cntUsdt.toFixed(2)})`, callback_data: `nav_to_checkout` }]
                     ]
                 };
+                try {
+                    await fetch(GSHEET_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'web_nego_offer',
+                            sub_action: 'decide',
+                            secret: getAdminSecret(),
+                            nego_id: m.negoId,
+                            decision: 'counter',
+                            deal_usdt: cntUsdt,
+                            duration_sec: 180
+                        })
+                    });
+                } catch (e) {}
                 pushInWebNotification('buyer', `⚡ COUNTER OFFER (${m.negoId})`, msgBuyer, { type: 'nego_approved', accId: m.accId, dealUsdt: cntUsdt, isCartOffer: !!m.isCartOffer });
                 await sendTelegramSilentPush(m.buyerId, msgBuyer, true, buyerKb);
 
