@@ -37344,17 +37344,39 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             list.unshift({ code: code, disc: disc, type: type, used: false });
             localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
+            fetch(GSHEET_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'set', secret: getAdminSecret(), vouchers: list })
+            }).catch(() => {});
             renderAdminVouchersList();
-            showToast(`✅ Voucher ${code} (${disc}%, ${type}) created successfully!`);
+            showToast(`✅ Voucher ${code} (${disc}%, ${type}) created & synced globally!`);
         }
 
         function adminDeleteVoucher(idx) {
             const list = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
             list.splice(idx, 1);
             localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
+            fetch(GSHEET_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'set', secret: getAdminSecret(), vouchers: list })
+            }).catch(() => {});
             renderAdminVouchersList();
-            showToast('Voucher deleted!');
+            showToast('Voucher deleted globally!');
         }
+
+        (function pullGlobalCustomVouchers() {
+            fetch(GSHEET_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'get' })
+            }).then(r => r.json()).then(d => {
+                if (d && d.result && Array.isArray(d.vouchers)) {
+                    localStorage.setItem('xb_custom_vouchers', JSON.stringify(d.vouchers));
+                }
+            }).catch(() => {});
+        })();
 
         // Perbarui fungsi applyCartVoucher agar mengecek database voucher (Reusable vs Once-off)
         function applyCartVoucher() {
@@ -38732,6 +38754,24 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 closeModal('paymentGatewayModal');
                 return openXbWebOxaPayDepositModal(amountUsdt, true);
             }
+            const oxaServerItems = (!isTopup && Array.isArray(pendingItems)) ? pendingItems.map(it => ({
+                id: it.id || '',
+                isAccount: Boolean(it.isAccount),
+                isUnit: Boolean(it.isUnit),
+                isBuilder: Boolean(it.isBuilder),
+                builderSpec: it.builderSpec || '',
+                builderPat: it.builderPat || '',
+                platform: String(it.platform || (it.accountData && it.accountData.platform) || 'github').toLowerCase(),
+                yearKey: it.yearKey || '',
+                username: (it.accountData && it.accountData.username) ? it.accountData.username : '',
+                ghType: it.ghType || '',
+                speed: it.speed || 'reg',
+                qty: Number(it.qty || 1),
+                title: it.title || '',
+                target: it.target || '',
+                usdt: Number(it.usdt || 0)
+            })) : [];
+
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
@@ -38739,6 +38779,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     body: JSON.stringify({
                         action: 'web_oxapay_deposit',
                         sub_action: 'create',
+                        is_topup: Boolean(isTopup),
+                        items: oxaServerItems,
                         amount_usd: parseFloat(amountUsdt.toFixed(2)),
                         buyer_uid: String(currentUserId || ''),
                         buyer_username: String(currentUsername || 'Client').replace(/^@+/, ''),
@@ -38907,10 +38949,30 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     } else {
                         const pItems = window._pendingCryptoOrderItems || [];
                         if (clearCartOnPaid) { cart = []; cartDiscountPct = 0; updateCartUI(); }
-                        const unlocked = savePurchasedAccountsToWebVault(pItems, invId);
-                        triggerOrderCompletedNotifications(invId, pItems, amountUsdt, 'OxaPay Crypto', unlocked);
+                        const srvUnlocked = Array.isArray(info.unlocked_accounts) ? info.unlocked_accounts : [];
+                        let unlocked = srvUnlocked;
+                        if (srvUnlocked.length > 0) {
+                            const vaultArr = JSON.parse(localStorage.getItem('xb_purchased_vault') || '[]');
+                            const nowDisp = new Date().toLocaleString('en-US', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+                            srvUnlocked.forEach(entry => {
+                                entry.date = nowDisp;
+                                vaultArr.unshift(entry);
+                                const uLow = String(entry.username || '').toLowerCase();
+                                if (String(entry.platform || 'github') === 'github') {
+                                    allLiveAccountsFlat = allLiveAccountsFlat.filter(a => String(a.username || '').toLowerCase() !== uLow);
+                                    Object.keys(liveGithubStock).forEach(k => {
+                                        liveGithubStock[k] = (liveGithubStock[k] || []).filter(a => String(a.username || '').toLowerCase() !== uLow);
+                                    });
+                                }
+                            });
+                            localStorage.setItem('xb_purchased_vault', JSON.stringify(vaultArr.slice(0, 100)));
+                        } else {
+                            unlocked = savePurchasedAccountsToWebVault(pItems, invId);
+                        }
+                        triggerOrderCompletedNotifications(invId, pItems, amountUsdt, 'OxaPay Crypto', unlocked, true);
                         renderViewport();
                         showInstantReceiptModal(invId, title, targetStr, amountUsdt, 'OxaPay Crypto (Confirmed)', unlocked);
+                        syncCloudStateWithGSheet('push', {});
                     }
                 } else if (!silent) {
                     showToast(`Blockchain Status: ${(st || 'Pending').toUpperCase()} — Please complete payment first.`);
