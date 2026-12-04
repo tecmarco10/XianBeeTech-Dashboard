@@ -18474,11 +18474,11 @@ function renderXbExBody(forceFull = false) {
                         const remHrs = Math.floor(remMs / 3600000);
                         const remMins = Math.floor((remMs % 3600000) / 60000);
                         const accId = `${fItem.yearKey || '2026'}-${fItem.username}`;
-                        const tier = getAssetRarityTier(fItem.yearKey || '2026');
+                        const baseAcc = allLiveAccountsFlat.find(a => String(a.username || '').toLowerCase() === uLow) || fItem.accountData || fItem;
+                        const tier = resolveGithubAccountTier(baseAcc, fItem.yearKey || '2026');
 
                         if (isStillAvail) {
                             availFlashCount++;
-                            const baseAcc = allLiveAccountsFlat.find(a => String(a.username || '').toLowerCase() === uLow) || fItem.accountData || fItem;
                             ACCOUNT_CACHE_MAP[accId] = {
                                 acc: Object.assign({}, baseAcc, { _computed_usdt: parseFloat(fItem.flashUsdt), price_usd: parseFloat(fItem.flashUsdt) }),
                                 yrKey: fItem.yearKey || '2026'
@@ -18561,14 +18561,14 @@ function renderXbExBody(forceFull = false) {
                             return isAvA ? -1 : 1;
                         });
 
-                        const tier = getAssetRarityTier(catKey);
                         const cardsInCatHtml = sortedCatItems.map(item => {
                             const uLow = String(item.username || '').toLowerCase();
                             const isStillAvail = liveSet.size === 0 ? (item.status !== 'SOLD OUT') : liveSet.has(uLow);
+                            const liveAccObj = allLiveAccountsFlat.find(a => String(a.username || '').toLowerCase() === uLow) || item.accountData || item;
+                            const itemTier = resolveGithubAccountTier(liveAccObj, catKey);
                             if (isStillAvail) {
                                 availNowCount++;
                                 catAvail++;
-                                const liveAccObj = allLiveAccountsFlat.find(a => String(a.username || '').toLowerCase() === uLow) || item.accountData || item;
                                 ACCOUNT_CACHE_MAP[item.accId] = { acc: liveAccObj, yrKey: catKey };
                             } else {
                                 soldNowCount++;
@@ -18580,7 +18580,7 @@ function renderXbExBody(forceFull = false) {
                                         <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
                                             <span class="xb-ex-gh-badge" style="width:22px;height:22px;">${GH_SVG_EMBLEM}</span>
                                             <span style="font-family:'JetBrains Mono',monospace;font-size:0.71rem;font-weight:800;color:${isStillAvail ? 'var(--text-primary)' : 'var(--text-muted)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${item.username}</span>
-                                            <span class="xb-ex-chip ${tier.cls}" style="font-size:0.45rem;">${catKey}</span>
+                                            <span class="xb-ex-chip ${itemTier.cls}" style="font-size:0.45rem;">${catKey}</span>
                                         </div>
                                         <span style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;font-weight:800;color:${isStillAvail ? '#34d399' : 'var(--text-muted)'};flex-shrink:0;">${fmtPrice(item.usdt)}</span>
                                     </div>
@@ -23571,6 +23571,37 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             return { key: 'rare', label: 'RARE', cls: 'xb-tier-rare', acc: '#10B981' };
         }
 
+        function extractValidAssetYear(val) {
+            const m = String(val || '').trim().match(/\b(20\d{2})\b/);
+            return m ? m[1] : '';
+        }
+
+        // Resolve individual GitHub account tier strictly from its account year first, falling back to category key only if year is absent.
+        function resolveGithubAccountTier(acc, fallbackKey = '2026') {
+            if (acc && typeof acc === 'object') {
+                const yr = extractValidAssetYear(acc.year) || extractValidAssetYear(acc._cat_key) || extractValidAssetYear(acc.category);
+                if (yr) return getAssetRarityTier(yr);
+            }
+            const fbYr = extractValidAssetYear(fallbackKey);
+            if (fbYr) return getAssetRarityTier(fbYr);
+            return getAssetRarityTier(fallbackKey);
+        }
+
+        // Resolve Featured Catalog / Vault summary tier from the oldest year present in live stock, falling back to catalog default when empty.
+        function resolveGithubCatalogTier(yrOrCat, list = []) {
+            const directYr = extractValidAssetYear(yrOrCat);
+            if (directYr) return getAssetRarityTier(directYr);
+            if (Array.isArray(list) && list.length > 0) {
+                const years = list
+                    .map(a => Number(extractValidAssetYear(a && (a.year || a._cat_key || a.category))))
+                    .filter(y => !isNaN(y) && y >= 2008);
+                if (years.length > 0) {
+                    return getAssetRarityTier(String(Math.min(...years)));
+                }
+            }
+            return getAssetRarityTier(yrOrCat);
+        }
+
         function createGithubYearCard(yObj, isFullWidth = false) {
             const list = liveGithubStock[yObj.yr] || [];
             const hasStock = list.length > 0;
@@ -23578,7 +23609,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const fallbackUsdt = Number(yObj.usdt || yObj.basePrice || 15);
             const minPrice = hasStock ? Math.min(...list.map(a => a._computed_usdt || fallbackUsdt)) : fallbackUsdt;
             const cleanTitle = isYearCard ? 'GitHub Account' : yObj.title.replace(/^GitHub\s+/i, '');
-            const tier = getAssetRarityTier(yObj.yr);
+            const tier = resolveGithubCatalogTier(yObj.yr, list);
             const specBadgeMap = { EliteDev: 'ELITE', Followers: '50+ Followers', Arctic: '2020', Contrib: '200K+', '6Badge': '6★', StudentPack: 'PRO' };
             const rightTag = isYearCard ? yObj.yr : (specBadgeMap[yObj.yr] || yObj.icon || 'PRO');
             const stockColor = hasStock ? '#34d399' : '#94a3b8';
@@ -23629,7 +23660,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const url = acc.url || `https://github.com/${uname}`;
             const accId = `${yrKey}-${uname}`;
             const dispYear = String(acc.year || yrKey);
-            const tier = getAssetRarityTier(['EliteDev', 'Followers', 'Arctic', 'Contrib', '6Badge', 'StudentPack'].includes(yrKey) ? yrKey : dispYear);
+            const tier = resolveGithubAccountTier(acc, dispYear);
             const tagsHtml = (typeof renderAccountTagPillsHtml === 'function')
                 ? renderAccountTagPillsHtml(acc, 3)
                 : `<span class="xb-tag-pill tag-clean">#Clean</span>`;
@@ -23751,7 +23782,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
 
             const drawer = document.getElementById('inPageVaultDrawer');
             const accounts = liveGithubStock[yrKey] || [];
-            const tier = getAssetRarityTier(yrKey);
+            const tier = resolveGithubCatalogTier(yrKey, accounts);
             drawer.style.display = 'block';
             drawer.innerHTML = '';
 
@@ -24041,10 +24072,17 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             }
 
             function getTierMeta(acc) {
-                const cat = String(acc.category || '');
-                const ym = cat.match(/\b(20\d{2})\b/);
-                const yr = ym ? parseInt(ym[1], 10) : 0;
-                const low = cat.toLowerCase();
+                const yrFromAcc = typeof extractValidAssetYear === 'function'
+                    ? (extractValidAssetYear(acc.year) || extractValidAssetYear(acc.category))
+                    : '';
+                const yr = yrFromAcc ? parseInt(yrFromAcc, 10) : 0;
+                if (getPlatBucket(acc) === 'github' && typeof resolveGithubAccountTier === 'function') {
+                    const ghTier = resolveGithubAccountTier(acc, acc.category || '2026');
+                    const lbl = ghTier.label === 'LEGEND' ? 'LEGENDARY' : ghTier.label;
+                    const cls = ghTier.cls === 'xb-tier-legend' ? 'xb-tier-legendary' : ghTier.cls;
+                    return { lbl, cls, yr };
+                }
+                const low = String(acc.category || '').toLowerCase();
                 if (/arctic|vault|mythic|2011|2012|2013|2014/.test(low) || (yr >= 2011 && yr <= 2014)) {
                     return { lbl: 'MYTHIC', cls: 'xb-tier-mythic', yr };
                 }
@@ -26248,6 +26286,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         platform: platKey,
                         date: new Date().toLocaleString('en-US', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
                         category: item.yearKey || acc.category || acc.year || (isGh ? 'GitHub' : platKey.toUpperCase()),
+                        year: acc.year || '',
                         username: acc.username || '-',
                         password: acc.password || '-',
                         twofa: acc.twofa || '-',
@@ -28962,12 +29001,13 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     : null;
                 const platIco = (sbMeta && sbMeta.svg) || ((typeof XB_MP_SVGS !== 'undefined' && XB_MP_SVGS[ePlat]) ? XB_MP_SVGS[ePlat] : GH_SVG_EMBLEM);
                 const platAccent = (sbMeta && sbMeta.color) || (pMeta ? pMeta.accent : '#38bdf8');
+                const ghTier = isGh ? resolveGithubAccountTier(entry, entry.category) : null;
                 const platBadgeTxt = isGh
-                    ? `★ ${getAssetRarityTier(entry.category).label}`
+                    ? `★ ${ghTier.label}`
                     : (ePlat === 'cex'
                         ? `${(sbMeta ? sbMeta.lbl : 'CEX').toUpperCase()} • NO KYC`
                         : (sbMeta ? sbMeta.lbl : (pMeta ? pMeta.shortName : ePlat)).toUpperCase());
-                const tierCls = isGh ? getAssetRarityTier(entry.category).cls : '';
+                const tierCls = isGh ? ghTier.cls : '';
                 const safeSecret = String(entry.twofa || '').replace(/[^A-Za-z2-7]/gi, '');
                 const hInfo = st.healthMap[String(entry.username || '').toLowerCase()];
                 const dispHandle = (String(entry.username || '').startsWith('@') || ePlat === 'cex' || ePlat === 'email' || String(entry.username || '').includes('@'))
@@ -29037,7 +29077,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             const platNameDisp = isGh
                 ? 'GitHub'
                 : (sbMeta ? sbMeta.lbl : ((typeof XB_MP_PLATFORMS !== 'undefined' && XB_MP_PLATFORMS[ePlat]) ? XB_MP_PLATFORMS[ePlat].shortName : ePlat.toUpperCase()));
-            const tier = getAssetRarityTier(entry.category);
+            const tier = isGh ? resolveGithubAccountTier(entry, entry.category) : getAssetRarityTier(entry.category);
             const topChipCls = isGh ? tier.cls : '';
             const topChipTxt = isGh ? `★ ${tier.label}` : (isCex ? `${platNameDisp.toUpperCase()} • NO KYC` : platNameDisp.toUpperCase());
             const topChipCol = (sbMeta && sbMeta.color) || '#38bdf8';
@@ -42409,7 +42449,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const accData = c.accountData || {};
                     const follCnt = accData.followers !== undefined ? accData.followers : (c.followers || 0);
                     const repoCnt = accData.repos !== undefined ? accData.repos : (c.repos || 0);
-                    const tier = c.isAccount ? getAssetRarityTier(c.yearKey || accData.year || '2026') : { label: 'SERVICE', cls: 'xb-tier-rare' };
+                    const tier = c.isAccount ? resolveGithubAccountTier(accData, c.yearKey || '2026') : { label: 'SERVICE', cls: 'xb-tier-rare' };
                     return `
                         <div class="xb-cart-item">
                             <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
@@ -43359,7 +43399,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const body = document.getElementById('paymentGatewayBody');
             modal.classList.add('active');
 
-            const tier = getAssetRarityTier(yrKey);
+            const tier = resolveGithubAccountTier(acc, yrKey);
             body.innerHTML = `
                 <div class="xb-ex-modal-hdr">
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
