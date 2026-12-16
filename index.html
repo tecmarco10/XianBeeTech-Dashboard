@@ -11138,6 +11138,19 @@
                 }
                 .xb-pc-bst-packs-col { min-width: 0; max-width: 100%; }
                 .xb-bst-summary { flex-wrap: wrap; }
+                /* Anti-glitch ganti layanan: tanpa transisi/animasi di kartu
+                   Boost mobile agar panel lama tidak terlihat bertumpuk
+                   sepersekian detik saat re-render penuh. */
+                #xbBoostTerminalCard, #xbBoostTerminalCard *,
+                .xb-bldr-opt-pill, .xb-qp-tab {
+                    transition: none !important;
+                    animation: none !important;
+                }
+                #mainViewport:has(#xbBoostTerminalCard) {
+                    transition: none;
+                    will-change: auto;
+                    overflow-anchor: none;
+                }
             }
         </style>
     </head>
@@ -39621,7 +39634,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function setBuilderOpt(key, val) {
             window._bstBuilderState[key] = val;
+            renderBoostKeepScroll();
+        }
+
+        // Re-render Boost tanpa lompatan scroll: renderViewport mengosongkan
+        // viewport (tinggi collapse) sehingga browser meng-clamp scroll ke
+        // atas dan halaman terlihat glitch/bergeser saat ganti layanan.
+        function renderBoostKeepScroll() {
+            const ma = document.querySelector('.main-area');
+            const sy = window.scrollY || window.pageYOffset || 0;
+            const ms = ma ? ma.scrollTop : 0;
             renderViewport();
+            if (ma) ma.scrollTop = ms;
+            if (sy) window.scrollTo(0, sy);
         }
 
         function applyBuilderPreset(svcKey, overrides = {}) {
@@ -41206,7 +41231,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 window._bstState.liveData = null;
                 window._bstState.liveError = '';
             }
-            renderViewport();
+            renderBoostKeepScroll();
             if (!isGithubBuilderSvc(svcKey) && window._bstState.target.trim().length >= 2) {
                 scanBoostTerminalTarget(false);
             }
