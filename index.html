@@ -11153,6 +11153,34 @@
                 }
             }
         </style>
+        <style id="xbCexBrandView">
+            /* CEX brand view (klik MEXC/OKX/dll): daftar tahun jadi view
+               tersendiri di atas layar HP, tanpa scroll melewati switcher,
+               banner koleksi, dan rail filter. Desktop tidak diubah. */
+            .xb-cex-brand-back {
+                display: flex; align-items: center; gap: 8px;
+                margin-bottom: 10px; min-width: 0;
+            }
+            .xb-cex-brand-back-btn {
+                flex-shrink: 0; cursor: pointer;
+                background: var(--bg-surface); color: var(--text-primary);
+                border: 1px solid var(--ex-hairline); border-radius: 999px;
+                padding: 7px 12px; font-size: 0.68rem; font-weight: 800;
+                font-family: 'JetBrains Mono', monospace;
+            }
+            .xb-cex-brand-back-title {
+                min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                white-space: nowrap; font-size: 0.78rem; font-weight: 800;
+                color: var(--text-primary); letter-spacing: 0.3px;
+            }
+            @media (max-width: 1099px) {
+                #mainViewport.xb-cex-brand-view .xb-mp-switcher,
+                #mainViewport.xb-cex-brand-view .xb-pc-mkt-top > .xb-ex-collection,
+                #mainViewport.xb-cex-brand-view .xb-pc-mkt-rail > * {
+                    display: none !important;
+                }
+            }
+        </style>
     </head>
 <body>
 
@@ -21261,6 +21289,7 @@ function renderXbExBody(forceFull = false) {
         }
 
         function switchMarketplacePlatform(platKey, optFilter = 'ALL', optEmailProv = 'ALL') {
+            window._mpCexBrandView = false;
             _mpPlatform = platKey || 'github';
             _mpSubFilter = optFilter || 'ALL';
             _mpEmailProv = optEmailProv || 'ALL';
@@ -21273,21 +21302,40 @@ function renderXbExBody(forceFull = false) {
         }
 
         function pickCexBrandFromDrawer(catKey) {
+            // Klik exchange (MEXC/OKX/dll) langsung membuka daftar tahun
+            // exchange itu sebagai view tersendiri di atas layar, bukan
+            // scroll ke bawah melewati konten lain.
+            const brand = String(catKey || '').replace(/^cex_/, '').replace(/_kyc$/, '');
             _mpPlatform = 'cex';
             _mpSubFilter = 'ALL';
             _mpDrawerTab = '';
+            window._mpCexExch = brand || 'ALL';
+            window._mpYearFilter = '';
+            window._mpCexBrandView = true;
+            window._mpLastPlatKey = 'cex';
+            const dr = document.getElementById('inPageVaultDrawer');
+            if (dr) dr.style.display = 'none';
             renderViewport();
-            const liveList = liveDigitalStock[catKey] || [];
-            if (liveList.length > 0) {
-                openInPageDigitalVault(catKey);
+            window.scrollTo({ top: 0, behavior: 'auto' });
+            const mainArea = document.querySelector('.main-area');
+            if (mainArea) mainArea.scrollTop = 0;
+        }
+
+        function closeCexBrandView() {
+            // Dari daftar akun per tahun: kembali ke daftar tahun dulu.
+            // Dari daftar tahun: kembali ke semua CEX.
+            if (window._mpYearFilter) {
+                window._mpYearFilter = '';
             } else {
-                const targetCard = document.querySelector(`[data-dig-vault="${catKey}"]`);
-                if (targetCard) {
-                    targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    targetCard.style.borderColor = '#fbbf24';
-                    setTimeout(() => { targetCard.style.borderColor = ''; }, 1400);
-                }
+                window._mpCexBrandView = false;
+                window._mpCexExch = 'ALL';
             }
+            const dr = document.getElementById('inPageVaultDrawer');
+            if (dr) dr.style.display = 'none';
+            renderViewport();
+            window.scrollTo({ top: 0, behavior: 'auto' });
+            const mainArea = document.querySelector('.main-area');
+            if (mainArea) mainArea.scrollTop = 0;
         }
 
         function setDigitalPlatformFilter(fKey) {
@@ -22035,6 +22083,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             }
             const activeDigYr = String(window._mpYearFilter || '');
             const activeCexExch = String(window._mpCexExch || 'ALL');
+            const isCexBrandView = platKey === 'cex' && !!window._mpCexBrandView && activeCexExch !== 'ALL';
+            vp.classList.toggle('xb-cex-brand-view', isCexBrandView);
 
             const platAccs = allLiveDigitalFlat.filter(a => a.platform === platKey);
             const cleanPlatName = String(plat.title || plat.shortName || '')
@@ -22403,6 +22453,16 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
 
             if (topBentoEl) {
                 topBentoEl.classList.add('is-subplat');
+            }
+
+            if (isCexBrandView) {
+                const backBar = document.createElement('div');
+                backBar.className = 'xb-cex-brand-back';
+                backBar.innerHTML = `
+                    <button type="button" class="xb-cex-brand-back-btn" onclick="closeCexBrandView()">${activeDigYr ? `← ${heroBrandName} Years` : '← All CEX'}</button>
+                    <span class="xb-cex-brand-back-title" style="color:${heroBrandAccent};">${heroBrandName.toUpperCase()}${activeDigYr ? ` - ${activeDigYr}` : ' - NO KYC'}</span>
+                `;
+                mktStage.appendChild(backBar);
             }
 
             const hBar = document.createElement('div');
@@ -23073,6 +23133,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const vp = document.getElementById('mainViewport');
             subContainer.innerHTML = '';
             vp.innerHTML = '';
+            vp.classList.remove('xb-cex-brand-view');
 
             // 1. MARKETPLACE TAB (DESKTOP SPLIT-PANE + MOBILE 100% UNTOUCHED VIA display:contents)
             if (activeTab === 'home') {
