@@ -8017,16 +8017,19 @@
                 gap: 6px;
             }
 
-            /* Grid Tahun 4 Kolom x 5 Baris (2008-2027) di PC */
+            /* Grid chip BY YEAR 4 kolom di PC (grid 12 semu: chip normal span 3).
+               Bila jumlah chip tidak habis dibagi 4, chip tahun tertua di baris
+               paling atas melebar (sendiri full / berdua half / bertiga third)
+               supaya baris berikutnya pas penuh, tidak ada sel kosong. */
             .xb-pc-yr-grid {
                 display: grid;
-                grid-template-columns: repeat(4, minmax(0, 1fr));
+                grid-template-columns: repeat(12, minmax(0, 1fr));
                 gap: 4px;
                 padding-top: 7px;
                 border-top: 1px solid var(--ex-hairline);
             }
             .xb-pc-yr-grid .xb-ex-filter-chip {
-                grid-column: span 1;
+                grid-column: span 3;
                 padding: 5.5px 2px !important;
                 font-size: 0.62rem !important;
                 font-weight: 800 !important;
@@ -8040,6 +8043,21 @@
                 font-size: 0.62rem !important;
                 font-weight: 800 !important;
                 letter-spacing: 0.2px;
+            }
+            /* Sisa 1 (mis. 13 chip): tahun tertua sendiri melebar penuh di atas */
+            .xb-pc-yr-grid .xb-ex-filter-chip:first-child:nth-last-child(4n+1) {
+                grid-column: span 12;
+            }
+            /* Sisa 2 (mis. 10/14/18/22 chip): dua tahun tertua berdua setengah lebar */
+            .xb-pc-yr-grid .xb-ex-filter-chip:first-child:nth-last-child(4n+2),
+            .xb-pc-yr-grid .xb-ex-filter-chip:nth-child(2):nth-last-child(4n+1) {
+                grid-column: span 6;
+            }
+            /* Sisa 3 (mis. 11/15/23 chip): tiga tahun tertua bertiga sepertiga lebar */
+            .xb-pc-yr-grid .xb-ex-filter-chip:first-child:nth-last-child(4n+3),
+            .xb-pc-yr-grid .xb-ex-filter-chip:nth-child(2):nth-last-child(4n+2),
+            .xb-pc-yr-grid .xb-ex-filter-chip:nth-child(3):nth-last-child(4n+1) {
+                grid-column: span 4;
             }
 
             /* #TAG Niche Grid (Semua Niche Punya Warna Masing-Masing) */
@@ -11054,30 +11072,6 @@
                 .xb-pc-hscroll-track .xb-ex-acc-grid {
                     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 }
-            }
-        </style>
-        <style id="xbYearGridBalance">
-            /* Grid kartu tahun tanpa sel kosong: grid diubah jadi 12 kolom semu,
-               kartu biasa span 12/kolom, kartu teratas (tertua) melebar sendiri
-               atau berdua/bertiga setengah/sepertiga lebar sesuai sisa kartu,
-               supaya baris berikutnya selalu pas. Kelas xb-yg{kolom}-{jmlAtas}
-               dipasang xbBalanceYearGrid() per breakpoint. */
-            .grid-years-2col.xb-yg-balance,
-            .xb-pc-hscroll-track .grid-years-2col.xb-yg-balance {
-                grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
-            }
-            .grid-years-2col.xb-yg-balance > * { grid-column: span 6 !important; }
-            .grid-years-2col.xb-yg-balance > .xb-yg2-1 { grid-column: span 12 !important; }
-            @media (min-width: 1250px) and (max-width: 1599px) {
-                .grid-years-2col.xb-yg-balance > * { grid-column: span 4 !important; }
-                .grid-years-2col.xb-yg-balance > .xb-yg3-1 { grid-column: span 12 !important; }
-                .grid-years-2col.xb-yg-balance > .xb-yg3-2 { grid-column: span 6 !important; }
-            }
-            @media (min-width: 1600px) {
-                .grid-years-2col.xb-yg-balance > * { grid-column: span 3 !important; }
-                .grid-years-2col.xb-yg-balance > .xb-yg4-1 { grid-column: span 12 !important; }
-                .grid-years-2col.xb-yg-balance > .xb-yg4-2 { grid-column: span 6 !important; }
-                .grid-years-2col.xb-yg-balance > .xb-yg4-3 { grid-column: span 4 !important; }
             }
         </style>
         <style id="xbBoostMobileFix">
@@ -21833,26 +21827,6 @@ function renderXbExBody(forceFull = false) {
             });
         }
 
-        // Jumlah kartu teratas yang dilebarkan agar grid tahun tidak menyisakan
-        // sel kosong: sisa kartu dibagi kolom (mis. 10 kartu di 3 kolom -> 1
-        // tertua full-width di atas + 9; 11 -> 2 tertua setengah lebar + 9).
-        function xbYearGridTopCount(count, cols) {
-            if (!count || count < 1 || !cols) return 0;
-            return count % cols;
-        }
-        function xbBalanceYearGrid(grid) {
-            if (!grid || !grid.children || grid.children.length < 1) return grid;
-            const count = grid.children.length;
-            grid.classList.add('xb-yg-balance');
-            [2, 3, 4].forEach(cols => {
-                const top = xbYearGridTopCount(count, cols);
-                for (let i = 0; i < top; i++) {
-                    grid.children[i].classList.add(`xb-yg${cols}-${top}`);
-                }
-            });
-            return grid;
-        }
-
         function createDigitalVaultCard(plat, vault, isFullWidth = false) {
             const list = liveDigitalStock[vault.key] || [];
             const hasStock = list.length > 0;
@@ -22624,7 +22598,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     const grid = document.createElement('div');
                     grid.className = 'grid-years-2col';
                     yrVaults.forEach(v => grid.appendChild(createDigitalVaultCard(plat, v, false)));
-                    xbBalanceYearGrid(grid);
                     hTrack.appendChild(grid);
                 } else {
                     hTrack.innerHTML += `<div class="item-card" style="text-align:center;padding:22px;color:var(--text-muted);font-size:0.78rem;font-weight:700;margin:auto;">0 live accounts available for ${cleanPlatName} ${activeDigYr}.</div>`;
@@ -22719,7 +22692,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         `;
                         yrGrid.appendChild(cardEl);
                     });
-                    xbBalanceYearGrid(yrGrid);
                     hTrack.appendChild(yrGrid);
                 }
 
@@ -22743,8 +22715,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 } else if (vList.length > 0) {
                     const grid = document.createElement('div');
                     grid.className = 'grid-years-2col';
-                    vList.forEach(v => grid.appendChild(createDigitalVaultCard(plat, v, false)));
-                    xbBalanceYearGrid(grid);
+                    const oddTopSpan = (vList.length % 2 === 1);
+                    vList.forEach((v, idx) => grid.appendChild(createDigitalVaultCard(plat, v, oddTopSpan && idx === 0)));
                     hTrack.appendChild(grid);
                 } else {
                     hTrack.innerHTML += `<div class="item-card" style="text-align:center;padding:22px;color:var(--text-muted);font-size:0.78rem;font-weight:700;margin:auto;">0 matching catalogs in ${subBrandLbl}.</div>`;
@@ -23732,7 +23704,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 const yrGrid = document.createElement('div');
                 yrGrid.className = 'grid-years-2col';
                 allYearVaults.forEach(y => yrGrid.appendChild(createGithubYearCard(y)));
-                xbBalanceYearGrid(yrGrid);
                 hTrack.appendChild(yrGrid);
 
                 const spDiv = document.createElement('div');
