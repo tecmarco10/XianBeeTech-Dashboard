@@ -23317,7 +23317,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 const row1Filters = [
                     { k: 'ALL', lbl: 'All Assets' },
                     { k: 'Followers', lbl: 'High Followers' },
-                    { k: '6Badge', lbl: '6 Badges' },
                     { k: 'Legion', lbl: 'GitHub Legion Score' }
                 ];
                 const row2Filters = [
@@ -23330,8 +23329,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 chipsWrap.className = 'xb-ex-chips-wrap';
                 chipsWrap.setAttribute('data-xb-mkt-filters', '1');
                 chipsWrap.innerHTML = `
-                    <div class="xb-ex-chips-r1" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-                        ${row1Filters.map(f => `<button type="button" class="xb-ex-filter-chip ${_exFilter === f.k ? 'active' : ''}" ${f.k === 'Legion' ? 'data-no-i18n="1"' : ''} style="font-size:0.58rem !important;padding:7px 2px !important;" onclick="setExchangeFilter('${f.k}')">${f.lbl}</button>`).join('')}
+                    <div class="xb-ex-chips-r1" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+                        ${row1Filters.map(f => `<button type="button" class="xb-ex-filter-chip ${_exFilter === f.k ? 'active' : ''}" ${f.k === 'Legion' ? 'data-no-i18n="1"' : ''} style="font-size:0.62rem !important;padding:7px 2px !important;" onclick="setExchangeFilter('${f.k}')">${f.lbl}</button>`).join('')}
                     </div>
                     <div class="xb-ex-chips-r2">
                         ${row2Filters.map(f => `<button type="button" class="xb-ex-filter-chip ${_exFilter === f.k ? 'active' : ''}" onclick="setExchangeFilter('${f.k}')">${f.lbl}</button>`).join('')}
@@ -23434,9 +23433,9 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     '6Badge': 'GITHUB - 6 BADGES',
                     Arctic: 'GITHUB - ARCTIC CODE VAULT',
                     StudentPack: 'GITHUB - STUDENT DEVELOPER PACK',
-                    Legion: 'GITHUB - LEGION SCORE',
-                    Legion640: 'GITHUB - LEGION SCORE 640',
-                    Legion800: 'GITHUB - LEGION SCORE 800'
+                    Legion: 'GITHUB LEGION SCORE',
+                    Legion640: 'GITHUB LEGION SCORE 640',
+                    Legion800: 'GITHUB LEGION SCORE 800'
                 };
                 const baseViewTitle = _exSearchQuery
                     ? `Search: "${_exSearchQuery}"`
@@ -23513,7 +23512,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     const legionDiv = document.createElement('div');
                     legionDiv.className = 'xb-ex-divider';
                     legionDiv.setAttribute('data-no-i18n', '1');
-                    legionDiv.innerHTML = `<span>GITHUB - LEGION SCORE</span><div class="xb-pc-pillar-cnt">${legionStockCnt}</div>`;
+                    legionDiv.innerHTML = `<span>GITHUB LEGION SCORE</span><div class="xb-pc-pillar-cnt">${legionStockCnt}</div>`;
                     hTrack.appendChild(legionDiv);
 
                     const legionGrid = document.createElement('div');
@@ -23869,7 +23868,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const isYearCard = /^\d{4}$/.test(yObj.yr);
             const fallbackUsdt = Number(yObj.usdt || yObj.basePrice || 15);
             const minPrice = hasStock ? Math.min(...list.map(a => a._computed_usdt || fallbackUsdt)) : fallbackUsdt;
-            const cleanTitle = isYearCard ? 'GitHub Account' : yObj.title.replace(/^GitHub\s+/i, '');
+            const isLegionCard = (yObj.yr === 'Legion640' || yObj.yr === 'Legion800');
+            const cleanTitle = isYearCard ? 'GitHub Account' : (isLegionCard ? yObj.title : yObj.title.replace(/^GitHub\s+/i, ''));
             const tier = resolveGithubCatalogTier(yObj.yr, list);
             const specBadgeMap = { EliteDev: 'ELITE', Followers: '50+ Followers', Arctic: '2020', Contrib: '200K+', '6Badge': '6★', StudentPack: 'PRO', Legion640: '640', Legion800: '800' };
             const rightTag = isYearCard ? yObj.yr : (specBadgeMap[yObj.yr] || yObj.icon || 'PRO');
@@ -23895,7 +23895,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         <span class="xb-ex-chip ${tier.cls}">★ ${tier.label}</span>
                     </div>
                     <div style="position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:6px;">
-                        <span style="font-size:${isFullWidth ? '0.82rem' : '0.68rem'};font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;">${cleanTitle}</span>
+                        <span style="font-size:${isFullWidth ? '0.82rem' : (isLegionCard ? '0.58rem' : '0.68rem')};font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;">${cleanTitle}</span>
                         <span class="xb-ex-year-tag ${isYearCard ? '' : 'sm'}">${rightTag}</span>
                     </div>
                 </div>
