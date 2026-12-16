@@ -18183,6 +18183,61 @@ function renderXbExBody(forceFull = false) {
             else if (cart.some(c => c && c._origUsdt !== undefined)) restoreCartNormalPricesFromExpiredDeal(true);
         }, 600);
 
+        // Pinned LIVE STOCK berlaku 24 jam sejak stok baru terakhir (ts).
+        const XB_PINNED_STOCK_TTL_MS = 24 * 60 * 60 * 1000;
+        function xbPinnedStockTs(n) {
+            const ts = n ? Number(n.ts || 0) : 0;
+            return Number.isFinite(ts) ? ts : 0;
+        }
+        function xbIsPinnedStockExpired(ts, nowMs = Date.now()) {
+            return !(ts > 0) || (nowMs - ts) >= XB_PINNED_STOCK_TTL_MS;
+        }
+        function xbPinnedStockCountdownText(ts, nowMs = Date.now()) {
+            const remMs = Math.max(0, (ts + XB_PINNED_STOCK_TTL_MS) - nowMs);
+            const remHrs = Math.floor(remMs / 3600000);
+            const remMins = Math.floor((remMs % 3600000) / 60000);
+            return `\u23F3 ${remHrs}h ${remMins}m left`;
+        }
+        // Hapus pinned live stock yang sudah lewat 24 jam (atau batch yang sudah
+        // pernah kedaluwarsa) dari storage; penanda ts mencegah batch lama yang
+        // sama diimpor ulang dari cloud. Batch stok baru (ts lebih baru) masuk normal.
+        function xbCleanupExpiredPinnedStock(nowMs = Date.now()) {
+            let changed = false;
+            try {
+                const expiredTs = Number(localStorage.getItem('xb_pinned_stock_expired_ts') || 0) || 0;
+                let pinnedStock = null;
+                try { pinnedStock = JSON.parse(localStorage.getItem('xb_pinned_stock_alert') || 'null'); } catch (e) {}
+                const rawList = JSON.parse(localStorage.getItem('xb_buyer_notifs') || '[]');
+                const stockItems = (Array.isArray(rawList) ? rawList : []).filter(x => x && x.meta && x.meta.type === 'stock_alert');
+                const pinTs = xbPinnedStockTs(pinnedStock);
+                const newestStockTs = stockItems.reduce((mx, x) => Math.max(mx, xbPinnedStockTs(x)), 0);
+                const batchTs = Math.max(pinTs, newestStockTs);
+                if (batchTs > 0 && (batchTs <= expiredTs || xbIsPinnedStockExpired(batchTs, nowMs))) {
+                    if (pinnedStock) { localStorage.removeItem('xb_pinned_stock_alert'); changed = true; }
+                    if (stockItems.length > 0) {
+                        localStorage.setItem('xb_buyer_notifs', JSON.stringify(rawList.filter(x => !(x && x.meta && x.meta.type === 'stock_alert') && x.id !== 'PINNED-STOCK-ALERT')));
+                        changed = true;
+                    }
+                    if (batchTs > expiredTs) localStorage.setItem('xb_pinned_stock_expired_ts', String(batchTs));
+                }
+            } catch (e) {}
+            return changed;
+        }
+        // Ticker 1 menit: update countdown pinned, hapus pinned saat lewat 24 jam.
+        setInterval(() => {
+            const removed = xbCleanupExpiredPinnedStock();
+            const modal = document.getElementById('notificationsModal');
+            const modalOpen = Boolean(modal && modal.classList.contains('active'));
+            if (removed) {
+                if (typeof updateNotifBadgeCount === 'function') updateNotifBadgeCount();
+                if (modalOpen && typeof renderNotificationsList === 'function') renderNotificationsList();
+                return;
+            }
+            const cdEl = document.getElementById('xbPinnedStockCountdown');
+            if (cdEl) cdEl.textContent = xbPinnedStockCountdownText(Number(cdEl.dataset.ts || 0));
+        }, 60000);
+        setTimeout(() => { if (xbCleanupExpiredPinnedStock() && typeof updateNotifBadgeCount === 'function') updateNotifBadgeCount(); }, 1000);
+
         function isPinnedNotifItem(n) {
             if (!n) return false;
             if (n.pinned === true) return true;
@@ -18233,7 +18288,7 @@ function renderXbExBody(forceFull = false) {
             return a.localeCompare(b);
         }
 
-        function mergeStockAlertAccountsList(existingList = [], newList = []) {
+        function mergeStockAlertAccountsList(existingList = [], newList = [], includeSoldVault = true) {
             const mapByUname = new Map();
             const addAcc = (item) => {
                 if (!item || !item.username) return;
@@ -18256,6 +18311,7 @@ function renderXbExBody(forceFull = false) {
             if (Array.isArray(existingList)) existingList.forEach(addAcc);
             if (Array.isArray(newList)) newList.forEach(addAcc);
 
+            if (!includeSoldVault) return Array.from(mapByUname.values());
             // Sertakan juga akun SOLD OUT dari Sheet1 & Purchased Vault yang berada pada kategori/tahun yang sama agar akun SOLD tidak pernah hilang
             const activeCats = new Set(Array.from(mapByUname.values()).map(x => String(x.yearKey)));
             try {
@@ -18277,6 +18333,7 @@ function renderXbExBody(forceFull = false) {
         }
 
         function getMergedBuyerNotifsWithPinned() {
+            xbCleanupExpiredPinnedStock();
             const rawList = JSON.parse(localStorage.getItem('xb_buyer_notifs') || '[]');
             let pinnedStock = null;
             try {
@@ -18288,15 +18345,9 @@ function renderXbExBody(forceFull = false) {
             for (const item of rawList) {
                 if (!item) continue;
                 if (item.meta && item.meta.type === 'stock_alert') {
-                    if (!pinnedStock) {
+                    // Pinned hanya berisi batch stok terbaru: item batch lama tidak digabung.
+                    if (!pinnedStock || xbPinnedStockTs(item) > xbPinnedStockTs(pinnedStock)) {
                         pinnedStock = Object.assign({}, item, { id: 'PINNED-STOCK-ALERT', pinned: true, pinOrder: 2 });
-                    } else {
-                        const mergedAccs = mergeStockAlertAccountsList(
-                            pinnedStock.meta ? pinnedStock.meta.accounts : [],
-                            item.meta ? item.meta.accounts : []
-                        );
-                        pinnedStock.meta.accounts = mergedAccs;
-                        pinnedStock.meta.initialCount = mergedAccs.length;
                     }
                     continue;
                 }
@@ -18307,7 +18358,7 @@ function renderXbExBody(forceFull = false) {
             if (pinnedStock && pinnedStock.meta) {
                 pinnedStock.pinned = true;
                 pinnedStock.pinOrder = 2;
-                pinnedStock.meta.accounts = mergeStockAlertAccountsList(pinnedStock.meta.accounts || [], []);
+                pinnedStock.meta.accounts = mergeStockAlertAccountsList(pinnedStock.meta.accounts || [], [], false);
                 pinnedStock.meta.initialCount = pinnedStock.meta.accounts.length;
                 localStorage.setItem('xb_pinned_stock_alert', JSON.stringify(pinnedStock));
             }
@@ -18329,16 +18380,11 @@ function renderXbExBody(forceFull = false) {
             const newId = isStockPin ? 'PINNED-STOCK-ALERT' : (isFlashPin ? 'PINNED-FLASH-SALE' : ('NTF-' + nowMs + '-' + Math.floor(Math.random() * 999)));
 
             if (role !== 'admin' && isStockPin) {
-                let prevAccs = [];
-                try {
-                    const prevPin = JSON.parse(localStorage.getItem('xb_pinned_stock_alert') || 'null');
-                    if (prevPin && prevPin.meta && Array.isArray(prevPin.meta.accounts)) {
-                        prevAccs = prevPin.meta.accounts;
-                    }
-                } catch (e) {}
-                const mergedAccs = mergeStockAlertAccountsList(prevAccs, extraMeta.accounts || []);
-                extraMeta.accounts = mergedAccs;
-                extraMeta.initialCount = mergedAccs.length;
+                // Batch stok terbaru menggantikan isi pinned sepenuhnya;
+                // akun batch sebelumnya tidak dibawa lagi (tetap ada di katalog biasa).
+                const batchAccs = mergeStockAlertAccountsList([], extraMeta.accounts || [], false);
+                extraMeta.accounts = batchAccs;
+                extraMeta.initialCount = batchAccs.length;
             }
 
             const newObj = {
@@ -18696,7 +18742,7 @@ function renderXbExBody(forceFull = false) {
                     `;
                 } else if (isStockAlert && Array.isArray(n.meta.accounts)) {
                     const liveSet = new Set(allLiveAccountsFlat.map(a => String(a.username || '').toLowerCase()));
-                    const mergedAccounts = mergeStockAlertAccountsList(n.meta.accounts, []);
+                    const mergedAccounts = mergeStockAlertAccountsList(n.meta.accounts, [], false);
                     const totalInit = mergedAccounts.length;
                     let availNowCount = 0;
                     let soldNowCount = 0;
@@ -18808,6 +18854,7 @@ function renderXbExBody(forceFull = false) {
                         <span class="xb-ex-chip" style="color:${isFlashAlert ? '#fbbf24' : '#34d399'};border-color:${isFlashAlert ? 'rgba(251,191,36,0.55)' : 'rgba(52,211,153,0.55)'};">
                             📌 PINNED ${isFlashAlert ? 'FLASH DEAL' : 'LIVE STOCK'}
                         </span>
+                        ${isStockAlert ? `<span id="xbPinnedStockCountdown" data-ts="${xbPinnedStockTs(n)}" style="font-size:0.55rem;color:#fbbf24;font-weight:800;font-family:'JetBrains Mono',monospace;white-space:nowrap;">${xbPinnedStockCountdownText(xbPinnedStockTs(n))}</span>` : ''}
                         <span style="font-size:0.55rem;color:var(--text-muted);font-family:'JetBrains Mono',monospace;">🕒 ${n.time}</span>
                     </div>
                 ` : `
@@ -19666,10 +19713,17 @@ function renderXbExBody(forceFull = false) {
                         localStorage.setItem('xb_cached_digital_stock_arr', JSON.stringify(json.digital_data));
                     }
                     if (json.global_pinned_stock_alert && json.global_pinned_stock_alert.meta) {
-                        const curPinRaw = localStorage.getItem('xb_pinned_stock_alert');
-                        const curPin = curPinRaw ? JSON.parse(curPinRaw) : null;
-                        if (!curPin || (json.global_pinned_stock_alert.ts || 0) > (curPin.ts || 0)) {
-                            localStorage.setItem('xb_pinned_stock_alert', JSON.stringify(json.global_pinned_stock_alert));
+                        xbCleanupExpiredPinnedStock();
+                        const globalPinTs = xbPinnedStockTs(json.global_pinned_stock_alert);
+                        const expiredPinTs = Number(localStorage.getItem('xb_pinned_stock_expired_ts') || 0) || 0;
+                        if (xbIsPinnedStockExpired(globalPinTs)) {
+                            if (globalPinTs > expiredPinTs) localStorage.setItem('xb_pinned_stock_expired_ts', String(globalPinTs));
+                        } else if (globalPinTs > expiredPinTs) {
+                            const curPinRaw = localStorage.getItem('xb_pinned_stock_alert');
+                            const curPin = curPinRaw ? JSON.parse(curPinRaw) : null;
+                            if (!curPin || globalPinTs > xbPinnedStockTs(curPin)) {
+                                localStorage.setItem('xb_pinned_stock_alert', JSON.stringify(json.global_pinned_stock_alert));
+                            }
                         }
                     }
 
