@@ -11019,6 +11019,42 @@
         }
     </style>
     
+            <style id="xbLaptopResponsiveFix">
+            /* Laptop / monitor menengah: sidebar + rail + 4 kolom tetap membuat
+               kartu terpotong. Di lebar ini pakai 3 kolom, chrome lebih ramping,
+               dan tinggi kartu fleksibel. Monitor >= 1600px tidak berubah. */
+            @media (min-width: 1100px) and (max-width: 1599px) {
+                .sidebar { width: 220px !important; }
+                .main-area { margin-left: 220px !important; min-width: 0 !important; }
+                .topbar { left: 220px !important; }
+                body.xb-pc-mkt-lock .container { padding: 0 14px 14px 14px !important; }
+                .xb-pc-mkt-workspace {
+                    grid-template-columns: 220px minmax(0, 1fr) !important;
+                    gap: 10px !important;
+                    min-width: 0 !important;
+                }
+                .xb-pc-mkt-stage, .xb-pc-hscroll-track { min-width: 0 !important; max-width: 100% !important; }
+                .xb-pc-hscroll-track .grid-years-2col,
+                .xb-pc-hscroll-track .xb-ex-acc-grid {
+                    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                    width: 100% !important;
+                    max-width: 100% !important;
+                }
+                .xb-pc-hscroll-track .item-card {
+                    min-width: 0 !important;
+                    max-width: 100% !important;
+                    height: auto !important;
+                    min-height: 168px !important;
+                }
+                .xb-pc-mkt-top { height: auto !important; min-height: 116px !important; max-height: none !important; }
+            }
+            @media (min-width: 1100px) and (max-width: 1249px) {
+                .xb-pc-hscroll-track .grid-years-2col,
+                .xb-pc-hscroll-track .xb-ex-acc-grid {
+                    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                }
+            }
+        </style>
     </head>
 <body>
 
@@ -19387,13 +19423,26 @@ function renderXbExBody(forceFull = false) {
             if (!Array.isArray(stockArray)) return;
             const grouped = {};
             const flat = [];
+            const seenFlatUsernames = new Set();
+            const seenUsernamesByCat = {};
             stockArray.forEach(acc => {
                 const cat = String(acc.category || acc.year || '2026');
+                const unameKey = String(acc.username || '').toLowerCase().trim().replace(/^@/, '');
                 acc._computed_usdt = computeAccountPrice(acc, cat);
                 acc._cat_key = cat;
                 if (!grouped[cat]) grouped[cat] = [];
-                grouped[cat].push(acc);
-                flat.push(acc);
+                if (!seenUsernamesByCat[cat]) seenUsernamesByCat[cat] = new Set();
+                // Satu akun hanya boleh tampil sekali per kategori, dan sekali
+                // di daftar flat (sumber kategori High Followers/search/tag),
+                // walaupun barisnya muncul berkali-kali di Google Sheet.
+                if (!unameKey || !seenUsernamesByCat[cat].has(unameKey)) {
+                    if (unameKey) seenUsernamesByCat[cat].add(unameKey);
+                    grouped[cat].push(acc);
+                }
+                if (!unameKey || !seenFlatUsernames.has(unameKey)) {
+                    if (unameKey) seenFlatUsernames.add(unameKey);
+                    flat.push(acc);
+                }
             });
             grouped['Followers'] = flat.filter(a => (parseInt(a.followers || 0) || 0) >= 50);
             liveGithubStock = grouped;
@@ -22905,7 +22954,14 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         }
 
         function sortSpecificAccountList(list, yrFallback = '2026') {
-            const arr = [...list];
+            const seenSortUsernames = new Set();
+            const arr = [...list].filter(acc => {
+                const unameKey = String((acc && acc.username) || '').toLowerCase().trim().replace(/^@/, '');
+                if (!unameKey) return true;
+                if (seenSortUsernames.has(unameKey)) return false;
+                seenSortUsernames.add(unameKey);
+                return true;
+            });
             const getP = (a) => a._computed_usdt || computeAccountPrice(a, a._cat_key || yrFallback);
             if (_exSort === 'price_asc') arr.sort((a, b) => getP(a) - getP(b));
             else if (_exSort === 'price_desc') arr.sort((a, b) => getP(b) - getP(a));
