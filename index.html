@@ -12607,6 +12607,60 @@
                 .xb-cat-icon { width:14px; height:14px; }
                 #enterpriseAuthGate .xb-cat-title { font-size:0.62rem !important; gap:4px; }
             }
+
+            /* MORPH LOGIN 2026-12-17 (gaya Glassy Login V3, disetujui Abie):
+               transisi Sign In <-> Create Account: isi kartu fade+blur,
+               kartu bermorph clip-path sudut diagonal -> oktagon, emblem
+               X bercahaya di tengah, panel baru fade-in dari blur.
+               Posisi/ukuran kartu & teks XIANBEE tidak bergeser. */
+            @keyframes xbMorphPulse { 0% { transform:scale(.72); opacity:0; } 35% { opacity:1; } 100% { transform:scale(1.28); opacity:0; } }
+            #enterpriseAuthGate .xp-auth-card {
+                position:relative;
+                clip-path:polygon(26px 0,100% 0,100% calc(100% - 26px),calc(100% - 26px) 100%,0 100%,0 26px);
+                transition:clip-path .55s ease-in-out, box-shadow .55s ease;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa {
+                clip-path:polygon(64px 0,calc(100% - 64px) 0,100% 64px,100% calc(100% - 64px),calc(100% - 64px) 100%,64px 100%,0 calc(100% - 64px),0 64px);
+                box-shadow:0 24px 60px rgba(0,0,0,.55), 0 0 42px rgba(34,211,238,.22);
+            }
+            #enterpriseAuthGate .xp-auth-card > *:not(.xb-morph-emblem) {
+                transition:opacity .45s ease, filter .45s ease;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morphing > *:not(.xb-morph-emblem) {
+                opacity:0 !important;
+                filter:blur(10px);
+                pointer-events:none !important;
+            }
+            .xb-morph-emblem {
+                position:absolute; inset:0; z-index:5;
+                display:flex; align-items:center; justify-content:center;
+                opacity:0; pointer-events:none;
+                transition:opacity .35s ease;
+            }
+            .xb-morph-emblem.xb-morph-emblem-on { opacity:1; }
+            .xb-morph-emblem-core { position:relative; width:104px; height:104px; }
+            .xb-morph-ring-pulse {
+                position:absolute; inset:0; border-radius:50%;
+                border:2px solid rgba(34,211,238,.85);
+                animation:xbMorphPulse 1s ease-out infinite;
+            }
+            .xb-morph-ring-spin {
+                position:absolute; inset:16px; border-radius:50%;
+                border:2px solid rgba(56,189,248,.65); border-top-color:transparent;
+                animation:xbLandingSpin 2.4s linear infinite;
+            }
+            .xb-morph-x {
+                position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+                font-size:30px; font-weight:900; color:#a5f3fc;
+                text-shadow:0 0 22px rgba(34,211,238,.95);
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #enterpriseAuthGate .xp-auth-card,
+                #enterpriseAuthGate .xp-auth-card > *:not(.xb-morph-emblem),
+                .xb-morph-emblem { transition:none !important; }
+                .xb-morph-emblem { display:none !important; }
+                .xb-morph-ring-pulse, .xb-morph-ring-spin { animation:none !important; }
+            }
             @media (prefers-reduced-motion: reduce) {
                 #enterpriseAuthGate .xp-mob-hero, #enterpriseAuthGate .xp-left-desk, #enterpriseAuthGate .xp-auth-card, .xb-landing-success-card { animation:none; }
                 #enterpriseAuthGate .xp-auth-card button { transition:none; }
@@ -12757,6 +12811,7 @@
                 <!-- RIGHT COLUMN: GLASS AUTH TERMINAL + SPECIALTIES -->
                 <div class="xp-right-col">
                     <div class="xp-auth-card">
+                        <div class="xb-morph-emblem" id="xbMorphEmblem" aria-hidden="true"><div class="xb-morph-emblem-core"><div class="xb-morph-ring-pulse"></div><div class="xb-morph-ring-spin"></div><div class="xb-morph-x">X</div></div></div>
                         <div class="xb-landing-brand">
                             <div class="xb-landing-logo">XIANBEE</div>
                             <div class="xb-landing-tag">AGED GITHUB · READY IN MINUTES</div>
@@ -46066,12 +46121,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function xbLandingShowSignup() {
             switchAuthPortalTab('signup');
             document.getElementById('authTabSwitcherBox').setAttribute('data-active','signup');
-            const w=document.getElementById('xbLandingWelcome'); if(w) w.textContent='Create your account';
         }
         function xbLandingShowSignin() {
             switchAuthPortalTab('signin');
             document.getElementById('authTabSwitcherBox').setAttribute('data-active','signin');
-            const w=document.getElementById('xbLandingWelcome'); if(w) w.textContent='Welcome back';
         }
         function xbLandingForgot() { showToast('Forgot your password? Contact XianBee-Tech support on Telegram to reset it.'); }
         function xbLandingGoogle() { showToast('Sign in with Google is coming soon. Please use Telegram, Guest, or your XianBee account.'); }
@@ -46116,7 +46169,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbLandingSuccess();
         }
 
-        function switchAuthPortalTab(mode) {
+        let xbAuthMorphBusy = false;
+        function xbApplyAuthPortalTab(mode) {
             const isSignIn = (mode === 'signin');
             document.getElementById('authTabSignInBtn').classList.toggle('active', isSignIn);
             document.getElementById('authTabSignUpBtn').classList.toggle('active', !isSignIn);
@@ -46124,12 +46178,60 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const pUp = document.getElementById('authPanelSignUp');
             const show = isSignIn ? pIn : pUp;
             const hide = isSignIn ? pUp : pIn;
+            // Panel lama hilang total dulu, baru panel baru tampil:
+            // tidak ada frame tumpang tindih.
             hide.classList.add('hidden');
             hide.style.display = 'none';
             hide.setAttribute('aria-hidden', 'true');
             show.classList.remove('hidden');
             show.style.display = 'flex';
             show.removeAttribute('aria-hidden');
+            const w = document.getElementById('xbLandingWelcome');
+            if (w) w.textContent = isSignIn ? 'Welcome back' : 'Create your account';
+        }
+        function switchAuthPortalTab(mode) {
+            const pIn = document.getElementById('authPanelSignIn');
+            const pUp = document.getElementById('authPanelSignUp');
+            const card = document.querySelector('#enterpriseAuthGate .xp-auth-card');
+            const emblem = document.getElementById('xbMorphEmblem');
+            const isSignIn = (mode === 'signin');
+            const alreadyThere = isSignIn
+                ? (pIn && !pIn.classList.contains('hidden'))
+                : (pUp && !pUp.classList.contains('hidden'));
+            const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (xbAuthMorphBusy) return;
+            if (!card || !emblem || reduceMotion || alreadyThere) {
+                xbApplyAuthPortalTab(mode);
+                return;
+            }
+            // MORPH LOGIN: isi fade+blur keluar, kartu jadi oktagon,
+            // emblem X bercahaya di tengah, panel baru fade-in dari blur.
+            // Ukuran kartu dikunci selama transisi agar teks XIANBEE dan
+            // posisi kotak tidak bergeser.
+            xbAuthMorphBusy = true;
+            const lockH = card.offsetHeight;
+            card.style.height = lockH + 'px';
+            card.style.minHeight = lockH + 'px';
+            card.style.maxHeight = lockH + 'px';
+            card.style.flex = '0 0 auto';
+            card.classList.add('xb-morphing');
+            card.classList.add('xb-morph-octa');
+            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 260);
+            setTimeout(() => {
+                xbApplyAuthPortalTab(mode);
+                emblem.classList.remove('xb-morph-emblem-on');
+                card.classList.remove('xb-morph-octa');
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                    card.classList.remove('xb-morphing');
+                }));
+            }, 650);
+            setTimeout(() => {
+                card.style.height = '';
+                card.style.minHeight = '';
+                card.style.maxHeight = '';
+                card.style.flex = '';
+                xbAuthMorphBusy = false;
+            }, 1250);
         }
 
         function toggleAuthPwdVisibility(inputId) {
