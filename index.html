@@ -12690,6 +12690,121 @@
             @media (min-width:960px) {
                 #enterpriseAuthGate .xp-ticker-rail { flex:1 1 0 !important; }
             }
+
+            /* GLASSY-V3 2026-12-17: kartu login KACA transparan ala video
+               referensi. Latar gelombang cahaya biru-cyan menembus kartu
+               (backdrop blur), sudut kiri-atas & kanan-bawah terpotong
+               diagonal beraksen segitiga biru, morph oktagon JELAS
+               (potongan 78px), emblem membesar jadi cincin portal besar
+               di kartu kosong. Tema tetap gelap navy, tidak glossy terang. */
+            @keyframes xbWaveDrift {
+                0% { transform:translate3d(-2%,-1%,0) scale(1); }
+                100% { transform:translate3d(2%,2%,0) scale(1.08); }
+            }
+            #enterpriseAuthGate::before {
+                content:""; position:absolute; inset:-12%; z-index:0;
+                pointer-events:none;
+                background:
+                    radial-gradient(620px 320px at 86% 12%, rgba(34,211,238,.38), transparent 62%),
+                    radial-gradient(720px 400px at 8% 88%, rgba(14,165,233,.34), transparent 62%),
+                    radial-gradient(520px 280px at 52% 52%, rgba(13,148,136,.26), transparent 66%),
+                    linear-gradient(115deg, transparent 28%, rgba(56,189,248,.16) 44%, rgba(34,211,238,.06) 56%, transparent 72%),
+                    linear-gradient(245deg, transparent 34%, rgba(14,165,233,.12) 50%, transparent 68%);
+                filter:blur(16px) saturate(150%);
+                animation:xbWaveDrift 14s ease-in-out infinite alternate;
+            }
+            [data-theme="platinum"] #enterpriseAuthGate::before { opacity:.22; }
+            #enterpriseAuthGate .xp-auth-card {
+                background:linear-gradient(160deg, rgba(56,189,248,.16), rgba(10,18,36,.52) 40%, rgba(8,14,28,.60));
+                backdrop-filter:blur(22px) saturate(165%);
+                -webkit-backdrop-filter:blur(22px) saturate(165%);
+                border:1px solid rgba(103,232,249,.55);
+                border-top:1px solid rgba(103,232,249,.55);
+                border-radius:0;
+                box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(103,232,249,.16), inset 0 1px 0 rgba(255,255,255,.20), inset 0 0 46px rgba(34,211,238,.08);
+                clip-path:polygon(30px 0,calc(100% - 2px) 0,100% 2px,100% calc(100% - 30px),calc(100% - 30px) 100%,2px 100%,0 calc(100% - 2px),0 30px);
+                transition:clip-path .55s ease-in-out, box-shadow .55s ease, background .55s ease;
+            }
+            /* Aksen segitiga biru terang di kedua sudut potong diagonal */
+            #enterpriseAuthGate .xp-auth-card::before,
+            #enterpriseAuthGate .xp-auth-card::after {
+                content:""; position:absolute; z-index:6; pointer-events:none;
+                width:34px; height:34px; opacity:1;
+                transition:opacity .3s ease;
+            }
+            #enterpriseAuthGate .xp-auth-card::before {
+                top:0; left:0;
+                background:linear-gradient(135deg, transparent 40%, rgba(165,243,252,.98) 50%, rgba(34,211,238,.85) 57%, rgba(14,165,233,.18) 68%, transparent 76%);
+            }
+            #enterpriseAuthGate .xp-auth-card::after {
+                bottom:0; right:0;
+                background:linear-gradient(135deg, transparent 24%, rgba(14,165,233,.18) 32%, rgba(34,211,238,.85) 43%, rgba(165,243,252,.98) 50%, transparent 60%);
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::before,
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::after { opacity:0; }
+            /* Oktagon JELAS: potongan 78px, garis tepi cyan tebal + glow
+               dalam, latar lebih transparan agar gelombang menembus
+               kartu kosong */
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa {
+                background:linear-gradient(160deg, rgba(56,189,248,.12), rgba(8,20,38,.36) 45%, rgba(6,12,24,.42));
+                clip-path:polygon(78px 0,calc(100% - 78px) 0,100% 78px,100% calc(100% - 78px),calc(100% - 78px) 100%,78px 100%,0 calc(100% - 78px),0 78px);
+                box-shadow:inset 0 0 0 2px rgba(34,211,238,.95), inset 0 0 64px rgba(34,211,238,.22), inset 0 0 140px rgba(14,165,233,.14), 0 24px 60px rgba(0,0,0,.55);
+            }
+            /* Input tetap terbaca kontras di atas kaca */
+            #enterpriseAuthGate .xp-inp {
+                background:rgba(6,13,26,.74);
+                border-color:rgba(103,232,249,.34);
+                color:#f1f5f9;
+            }
+            #enterpriseAuthGate .xp-inp::placeholder { color:#7d93ad; }
+            [data-theme="platinum"] #enterpriseAuthGate .xp-auth-card {
+                background:linear-gradient(160deg, rgba(255,255,255,.82), rgba(241,245,249,.66));
+                border-color:rgba(37,99,235,.4);
+                box-shadow:0 18px 44px rgba(15,23,42,.16), inset 0 1px 0 rgba(255,255,255,.8);
+            }
+            [data-theme="platinum"] #enterpriseAuthGate .xp-inp {
+                background:rgba(255,255,255,.88); color:#0f172a;
+                border-color:rgba(15,23,42,.2);
+            }
+            /* Emblem portal BESAR: kubus X biru bercahaya membesar menjadi
+               cincin portal ~62% lebar kartu, sendirian di kartu kosong */
+            .xb-morph-emblem { transition:opacity .28s ease; }
+            .xb-morph-emblem-core {
+                width:min(240px,62%); height:auto; aspect-ratio:1/1;
+                transform:scale(.32);
+                transition:transform .52s cubic-bezier(.22,1,.36,1);
+            }
+            .xb-morph-emblem.xb-morph-emblem-on .xb-morph-emblem-core { transform:scale(1); }
+            .xb-morph-emblem-core::before {
+                content:""; position:absolute; inset:11%; border-radius:50%;
+                border:2px solid rgba(103,232,249,.75);
+                box-shadow:0 0 34px rgba(34,211,238,.55), inset 0 0 34px rgba(34,211,238,.35);
+            }
+            .xb-morph-emblem-core::after {
+                content:""; position:absolute; inset:27%; border-radius:50%;
+                background:radial-gradient(circle, rgba(34,211,238,.34), rgba(14,165,233,.10) 58%, transparent 72%);
+            }
+            .xb-morph-ring-pulse {
+                border:3px solid rgba(34,211,238,.95);
+                box-shadow:0 0 44px rgba(34,211,238,.65), inset 0 0 44px rgba(34,211,238,.4);
+            }
+            .xb-morph-ring-spin {
+                inset:21%;
+                border:3px dashed rgba(103,232,249,.8);
+                border-top-color:transparent; border-bottom-color:transparent;
+                filter:drop-shadow(0 0 10px rgba(34,211,238,.8));
+            }
+            .xb-morph-x {
+                inset:35%; z-index:2;
+                background:linear-gradient(145deg,#38bdf8,#0369a1);
+                clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);
+                color:#ffffff; font-size:34px;
+                text-shadow:0 0 18px rgba(255,255,255,.95), 0 0 34px rgba(34,211,238,.95);
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #enterpriseAuthGate::before { animation:none !important; }
+                .xb-morph-emblem-core { transition:none !important; }
+            }
         </style>
 
         <!-- 60FPS INSTITUTIONAL MARKET DEPTH & CANDLESTICK CANVAS -->
@@ -46246,9 +46361,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             card.classList.add('xb-morphing');
             card.classList.add('xb-morph-octa');
             // 350ms: kotak benar-benar kosong -> emblem sendirian.
-            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 360);
+            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 340);
             // 800ms: emblem mulai hilang, kotak masih kosong.
-            setTimeout(() => emblem.classList.remove('xb-morph-emblem-on'), 800);
+            setTimeout(() => emblem.classList.remove('xb-morph-emblem-on'), 850);
             // 900ms: panel diganti saat tidak terlihat, kotak morph
             // balik, panel baru fade-in dari blur kuat ke tajam.
             setTimeout(() => {
@@ -46259,7 +46374,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     card.classList.remove('xb-morphing');
                 }));
-            }, 900);
+            }, 880);
             setTimeout(() => {
                 card.style.height = '';
                 card.style.minHeight = '';
