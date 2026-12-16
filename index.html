@@ -12614,28 +12614,36 @@
                X bercahaya di tengah, panel baru fade-in dari blur.
                Posisi/ukuran kartu & teks XIANBEE tidak bergeser. */
             @keyframes xbMorphPulse { 0% { transform:scale(.72); opacity:0; } 35% { opacity:1; } 100% { transform:scale(1.28); opacity:0; } }
+            /* MORPH-FIX2: polygon WAJIB sama-sama 8 titik agar clip-path
+               benar-benar teranimasi (6->8 titik = lompat diskret, morph
+               tidak terlihat). Border asli terpotong clip-path, jadi garis
+               oktagon digambar ulang pakai inset box-shadow cyan. */
             #enterpriseAuthGate .xp-auth-card {
                 position:relative;
-                clip-path:polygon(26px 0,100% 0,100% calc(100% - 26px),calc(100% - 26px) 100%,0 100%,0 26px);
-                transition:clip-path .55s ease-in-out, box-shadow .55s ease;
+                clip-path:polygon(26px 0,calc(100% - 2px) 0,100% 2px,100% calc(100% - 26px),calc(100% - 26px) 100%,2px 100%,0 calc(100% - 2px),0 26px);
+                transition:clip-path .5s ease-in-out, box-shadow .5s ease;
             }
             #enterpriseAuthGate .xp-auth-card.xb-morph-octa {
                 clip-path:polygon(64px 0,calc(100% - 64px) 0,100% 64px,100% calc(100% - 64px),calc(100% - 64px) 100%,64px 100%,0 calc(100% - 64px),0 64px);
-                box-shadow:0 24px 60px rgba(0,0,0,.55), 0 0 42px rgba(34,211,238,.22);
+                box-shadow:inset 0 0 0 1.5px rgba(34,211,238,.8), inset 0 0 38px rgba(34,211,238,.16), 0 24px 60px rgba(0,0,0,.55);
             }
             #enterpriseAuthGate .xp-auth-card > *:not(.xb-morph-emblem) {
-                transition:opacity .45s ease, filter .45s ease;
+                transition:opacity .35s ease-in, filter .35s ease-in, visibility 0s linear .35s;
             }
             #enterpriseAuthGate .xp-auth-card.xb-morphing > *:not(.xb-morph-emblem) {
                 opacity:0 !important;
-                filter:blur(10px);
+                filter:blur(14px);
+                visibility:hidden;
                 pointer-events:none !important;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-in > *:not(.xb-morph-emblem) {
+                transition:opacity .4s ease-out, filter .4s ease-out, visibility 0s;
             }
             .xb-morph-emblem {
                 position:absolute; inset:0; z-index:5;
                 display:flex; align-items:center; justify-content:center;
                 opacity:0; pointer-events:none;
-                transition:opacity .35s ease;
+                transition:opacity .18s ease;
             }
             .xb-morph-emblem.xb-morph-emblem-on { opacity:1; }
             .xb-morph-emblem-core { position:relative; width:104px; height:104px; }
@@ -12664,6 +12672,23 @@
             @media (prefers-reduced-motion: reduce) {
                 #enterpriseAuthGate .xp-mob-hero, #enterpriseAuthGate .xp-left-desk, #enterpriseAuthGate .xp-auth-card, .xb-landing-success-card { animation:none; }
                 #enterpriseAuthGate .xp-auth-card button { transition:none; }
+            }
+            /* TICKER-FIX2: akar ticker bertumpuk = flex item ticker
+               min-width:auto mengikuti lebar track max-content sehingga
+               rail tidak bisa menyusut dan menimpa brand. Kunci
+               min-width:0 di semua lebar; di HP ticker baris sendiri
+               full-width di bawah brand, ID/EN+USDT+tema di kanan atas. */
+            #enterpriseAuthGate .xp-ticker-rail { min-width:0 !important; }
+            #enterpriseAuthGate .xp-top-brand { min-width:0; }
+            @media (max-width:959px) {
+                #enterpriseAuthGate .xp-topbar { flex-wrap:wrap !important; overflow:hidden; }
+                #enterpriseAuthGate .xp-top-brand { order:1 !important; flex:0 1 auto; }
+                #enterpriseAuthGate #authLangSwitch { order:2 !important; margin-left:auto; flex-shrink:0; }
+                #enterpriseAuthGate .xp-top-ctrls { order:3 !important; margin-left:0; flex-shrink:0; }
+                #enterpriseAuthGate .xp-ticker-rail { order:4 !important; flex:1 0 100% !important; width:100%; max-width:100%; margin:0; overflow:hidden; }
+            }
+            @media (min-width:960px) {
+                #enterpriseAuthGate .xp-ticker-rail { flex:1 1 0 !important; }
             }
         </style>
 
@@ -46214,24 +46239,35 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             card.style.minHeight = lockH + 'px';
             card.style.maxHeight = lockH + 'px';
             card.style.flex = '0 0 auto';
+            // 0-350ms: SELURUH isi (termasuk XIANBEE) fade ke opacity 0
+            // + blur 14px; kotak bermorph jadi oktagon. Emblem BELUM
+            // muncul selama form masih terbaca.
+            card.classList.remove('xb-morph-in');
             card.classList.add('xb-morphing');
             card.classList.add('xb-morph-octa');
-            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 260);
+            // 350ms: kotak benar-benar kosong -> emblem sendirian.
+            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 360);
+            // 800ms: emblem mulai hilang, kotak masih kosong.
+            setTimeout(() => emblem.classList.remove('xb-morph-emblem-on'), 800);
+            // 900ms: panel diganti saat tidak terlihat, kotak morph
+            // balik, panel baru fade-in dari blur kuat ke tajam.
             setTimeout(() => {
                 xbApplyAuthPortalTab(mode);
-                emblem.classList.remove('xb-morph-emblem-on');
                 card.classList.remove('xb-morph-octa');
+                void card.offsetHeight;
+                card.classList.add('xb-morph-in');
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     card.classList.remove('xb-morphing');
                 }));
-            }, 650);
+            }, 900);
             setTimeout(() => {
                 card.style.height = '';
                 card.style.minHeight = '';
                 card.style.maxHeight = '';
                 card.style.flex = '';
+                card.classList.remove('xb-morph-in');
                 xbAuthMorphBusy = false;
-            }, 1250);
+            }, 1350);
         }
 
         function toggleAuthPwdVisibility(inputId) {
