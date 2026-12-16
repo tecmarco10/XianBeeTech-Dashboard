@@ -12561,6 +12561,38 @@
                 #enterpriseAuthGate .xb-landing-circle { width:40px; height:40px; }
                 #enterpriseAuthGate .xb-landing-welcome { margin-top:6px; }
             }
+            /* SCROLLLOCK 2026-12-17: halaman login TIDAK boleh bisa digeser/scroll.
+               Body di belakang gate dikunci total selama gate aktif (kelas .active),
+               bottom nav dashboard disembunyikan, dan begitu gate ditutup (login/
+               guest masuk dashboard) semua kunci lepas otomatis karena :has()
+               tidak lagi cocok. touch-action:none mencegah gestur scroll/bounce/
+               pull-to-refresh di area landing; input/tombol tetap bisa diketuk. */
+            html:has(#enterpriseAuthGate.active),
+            body:has(#enterpriseAuthGate.active) {
+                overflow:hidden !important;
+                overscroll-behavior:none !important;
+                height:100% !important;
+            }
+            body:has(#enterpriseAuthGate.active) {
+                position:fixed !important;
+                inset:0 !important;
+                width:100% !important;
+            }
+            body:has(#enterpriseAuthGate.active) .bottom-nav { display:none !important; }
+            #enterpriseAuthGate { touch-action:none; overscroll-behavior:none; }
+            #enterpriseAuthGate input,
+            #enterpriseAuthGate button,
+            #enterpriseAuthGate label { touch-action:manipulation; }
+            /* Teks XIANBEE jangan bergeser saat Create one / Sign In (HP):
+               brand menempel di atas kartu, panel form mengisi sisa tinggi kartu
+               yang sama di kedua mode, divider+socials menempel di bawah. */
+            @media (max-width:959px) {
+                #enterpriseAuthGate .xp-auth-card { justify-content:flex-start; }
+                #enterpriseAuthGate .xb-landing-brand { flex-shrink:0; }
+                #enterpriseAuthGate .auth-form-panel { flex:1 1 auto; min-height:0; justify-content:space-evenly; }
+                #enterpriseAuthGate .xb-landing-divider,
+                #enterpriseAuthGate .xb-landing-socials { flex-shrink:0; }
+            }
             @media (prefers-reduced-motion: reduce) {
                 #enterpriseAuthGate .xp-mob-hero, #enterpriseAuthGate .xp-left-desk, #enterpriseAuthGate .xp-auth-card, .xb-landing-success-card { animation:none; }
                 #enterpriseAuthGate .xp-auth-card button { transition:none; }
@@ -45999,6 +46031,22 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
         }
 
+
+        // SCROLLLOCK 2026-12-17: cegah gestur scroll/bounce di halaman login.
+        // Hanya aktif selama gate tampil; setelah masuk dashboard listener ini
+        // tidak mencegah apa pun sehingga scroll dashboard normal kembali.
+        (function xbLandingScrollLock(){
+            function gateActive(){
+                const g=document.getElementById('enterpriseAuthGate');
+                return !!(g && g.classList.contains('active'));
+            }
+            document.addEventListener('touchmove', function(e){
+                if (gateActive()) e.preventDefault();
+            }, { passive:false });
+            document.addEventListener('wheel', function(e){
+                if (gateActive()) e.preventDefault();
+            }, { passive:false });
+        })();
 
         // === LANDING FINAL 2026-12-17 helpers (wrap existing auth functions) ===
         function xbLandingShowSignup() {
