@@ -12887,6 +12887,57 @@
             @media (prefers-reduced-motion: reduce) {
                 .xb-tri-shard { transition:none !important; }
             }
+
+            /* TRI-FIX 2026-12-17 (video HP Abie): segitiga sebelumnya
+               terlalu besar/terang pekat dan beterbangan menimpa form
+               yang masih terbaca; kartu oktagon zoom berlebihan.
+               Sekarang: segitiga KECIL kaca transparan tipis, form
+               hilang TOTAL dulu baru segitiga menyatu, zoom kartu
+               maks 1.03, emblem portal kecil. */
+            .xb-tri-shard {
+                width:48px; height:48px;
+                filter:drop-shadow(0 0 8px rgba(34,211,238,.45)) drop-shadow(1px 0 0 rgba(165,243,252,.75)) drop-shadow(-1px 0 0 rgba(165,243,252,.75)) drop-shadow(0 1px 0 rgba(165,243,252,.75)) drop-shadow(0 -1px 0 rgba(165,243,252,.75));
+            }
+            .xb-tri-shard::before {
+                background:linear-gradient(135deg, rgba(224,242,254,.68), rgba(56,189,248,.38) 45%, rgba(14,165,233,.52));
+                backdrop-filter:blur(6px);
+                -webkit-backdrop-filter:blur(6px);
+                box-shadow:inset 0 0 0 1px rgba(165,243,252,.55);
+            }
+            .xb-tri-shard::after {
+                inset:0;
+                background:linear-gradient(135deg, rgba(255,255,255,.28), rgba(103,232,249,.06) 55%, transparent);
+            }
+            /* Zoom kartu dikecilkan, oktagon tidak memenuhi layar */
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa {
+                transform:scale(1.03);
+                clip-path:polygon(56px 0,calc(100% - 56px) 0,100% 56px,100% calc(100% - 56px),calc(100% - 56px) 100%,56px 100%,0 calc(100% - 56px),0 56px);
+                box-shadow:inset 0 0 0 1.5px rgba(34,211,238,.7), inset 0 0 44px rgba(34,211,238,.14), 0 24px 60px rgba(0,0,0,.55);
+            }
+            /* Isi form hilang total lebih cepat (300ms) sebelum
+               segitiga bergerak */
+            #enterpriseAuthGate .xp-auth-card > *:not(.xb-morph-emblem) {
+                transition:opacity .3s ease-in, filter .3s ease-in,
+                           transform .3s ease-in, visibility 0s linear .3s;
+            }
+            /* Emblem portal kecil, bukan memenuhi kartu */
+            .xb-morph-emblem-core {
+                width:min(150px,42%);
+                transform:translateY(36px) scale(.5);
+                transition:transform .45s cubic-bezier(.22,1,.36,1);
+            }
+            .xb-morph-emblem.xb-morph-emblem-on .xb-morph-emblem-core {
+                transform:translateY(0) scale(1);
+            }
+            .xb-morph-ring-pulse {
+                border-width:2px;
+                box-shadow:0 0 24px rgba(34,211,238,.45), inset 0 0 24px rgba(34,211,238,.28);
+            }
+            .xb-morph-ring-spin { border-width:2px; }
+            .xb-morph-x { font-size:24px; }
+            @media (prefers-reduced-motion: reduce) {
+                #enterpriseAuthGate .xp-auth-card.xb-morph-octa { transform:none !important; }
+            }
         </style>
 
         <!-- 60FPS INSTITUTIONAL MARKET DEPTH & CANDLESTICK CANVAS -->
@@ -46411,33 +46462,36 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!r.width) return;
             // TL: kepingan melayang di luar pojok kiri atas, sisi miring
             // sejajar potongan diagonal kartu dengan gap jelas
-            tl.style.left = (r.left - 16) + 'px';
-            tl.style.top = (r.top - 44) + 'px';
+            tl.style.left = (r.left - 12) + 'px';
+            tl.style.top = (r.top - 40) + 'px';
             // BR: pasangan di luar pojok kanan bawah
             br.style.left = (r.right - 36) + 'px';
             br.style.top = (r.bottom - 8) + 'px';
             tl.classList.add('xb-tri-ready');
             br.classList.add('xb-tri-ready');
         }
-        function xbTriMergeToCenter(card) {
+        function xbTriMergeToCenter(card, delayMs) {
             const [tl, br] = xbTriEls();
             if (!tl || !br || !card) return;
             xbTriPlace();
             xbTriBusy = true;
-            const r = card.getBoundingClientRect();
-            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-            [[tl, 180], [br, 180]].forEach(([el, rot]) => {
-                const b = el.getBoundingClientRect();
-                const dx = cx - (b.left + b.width / 2);
-                const dy = cy - (b.top + b.height / 2);
-                el.getAnimations().forEach(a => a.cancel());
-                el.animate([
-                    { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 },
-                    { transform: `translate(${dx * 0.72}px,${dy * 0.72}px) rotate(${rot * 0.72}deg) scale(1.18)`, opacity: 1, offset: 0.72 },
-                    { transform: `translate(${dx}px,${dy}px) rotate(${rot}deg) scale(1.35)`, opacity: 1, offset: 0.88 },
-                    { transform: `translate(${dx}px,${dy}px) rotate(${rot}deg) scale(0.55)`, opacity: 0 }
-                ], { duration: 820, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
-            });
+            // Segitiga DIAM di pojok sampai form hilang total, baru
+            // bergerak menyatu ke tengah (tidak menimpa form terbaca).
+            setTimeout(() => {
+                const r = card.getBoundingClientRect();
+                const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+                [tl, br].forEach((el) => {
+                    const b = el.getBoundingClientRect();
+                    const dx = cx - (b.left + b.width / 2);
+                    const dy = cy - (b.top + b.height / 2);
+                    el.getAnimations().forEach(a => a.cancel());
+                    el.animate([
+                        { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 },
+                        { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(1.05)`, opacity: 1, offset: 0.82 },
+                        { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(0.7)`, opacity: 0 }
+                    ], { duration: 430, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+                });
+            }, delayMs || 0);
         }
         function xbTriSplitBack(card) {
             const [tl, br] = xbTriEls();
@@ -46447,20 +46501,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // target pojok (sama seperti xbTriPlace) dihitung manual karena
             // xbTriBusy masih true
             const targets = [
-                [tl, r.left - 16, r.top - 44],
+                [tl, r.left - 12, r.top - 40],
                 [br, r.right - 36, r.bottom - 8]
             ];
             let done = 0;
             targets.forEach(([el, tx, ty]) => {
-                const dx = cx - (tx + 26), dy = cy - (ty + 26);
+                const dx = cx - (tx + 24), dy = cy - (ty + 24);
                 el.getAnimations().forEach(a => a.cancel());
                 el.style.left = tx + 'px';
                 el.style.top = ty + 'px';
                 const anim = el.animate([
-                    { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(0.55)`, opacity: 0 },
-                    { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(1.3)`, opacity: 1, offset: 0.22 },
+                    { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(0.7)`, opacity: 0 },
+                    { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(1.05)`, opacity: 1, offset: 0.2 },
                     { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 }
-                ], { duration: 620, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+                ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
                 anim.onfinish = () => {
                     anim.cancel();
                     el.style.transform = '';
@@ -46519,7 +46573,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // Ukuran kartu dikunci selama transisi agar teks XIANBEE dan
             // posisi kotak tidak bergeser.
             xbAuthMorphBusy = true;
-            xbTriMergeToCenter(card);
+            xbTriMergeToCenter(card, 320);
             const lockH = card.offsetHeight;
             card.style.height = lockH + 'px';
             card.style.minHeight = lockH + 'px';
@@ -46533,7 +46587,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             card.classList.add('xb-morph-octa');
             // ~300ms: isi sudah hilang -> kubus naik dari bawah
             // membesar jadi portal di kartu oktagon yang ter-zoom.
-            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 560);
+            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 660);
             // 900ms: portal mulai hilang, kartu mulai mengecil balik.
             setTimeout(() => emblem.classList.remove('xb-morph-emblem-on'), 900);
             // 900ms: panel diganti saat tidak terlihat, kotak morph
@@ -46547,7 +46601,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     card.classList.remove('xb-morphing');
                 }));
-            }, 930);
+            }, 940);
             setTimeout(() => {
                 card.style.height = '';
                 card.style.minHeight = '';
@@ -46555,7 +46609,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 card.style.flex = '';
                 card.classList.remove('xb-morph-in');
                 xbAuthMorphBusy = false;
-            }, 1520);
+            }, 1440);
         }
 
         function toggleAuthPwdVisibility(inputId) {
