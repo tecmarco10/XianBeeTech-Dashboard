@@ -15026,7 +15026,13 @@
                     return;
                 }
 
-                // 3. Jika di Browser biasa (Chrome/Safari) -> buka bot di tab baru
+                // 3. Browser biasa -> login Telegram asli di web
+                //    (widget resmi + popup otorisasi + sesi XianBee),
+                //    bukan lagi membuka t.me bot di tab baru.
+                if (typeof window.xbTelegramWebLogin === 'function') {
+                    window.xbTelegramWebLogin();
+                    return;
+                }
                 window.open(botUrl, '_blank', 'noopener,noreferrer');
             }
 
@@ -47852,6 +47858,167 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 document.head.appendChild(sc);
             }
         }
+        /* LOGIN TELEGRAM 2026-12-17: Telegram Login Widget resmi
+           untuk bot @XianBeeTechStore_Bot. Klik lingkaran Telegram
+           membuka modal berisi tombol widget resmi; klik tombol itu
+           membuka popup otorisasi Telegram, setelah approve callback
+           menerima id/username/nama/foto lalu sesi XianBee dibuat
+           seperti login Google (UID = id Telegram asli, sama dengan
+           sesi bot/Mini App). Widget butuh domain situs diset ke bot
+           via BotFather /setdomain; bila belum, widget menampilkan
+           "Bot domain invalid" dan modal menjelaskan langkahnya,
+           bukan diam. Hash widget hanya bisa diverifikasi server
+           dengan token bot, jadi belum diverifikasi di klien. */
+        const XB_TELEGRAM_BOT_USERNAME = 'XianBeeTechStore_Bot';
+        let xbTelegramBusy = false;
+
+        function xbTelegramCloseModal() {
+            const m = document.getElementById('xbTelegramLoginModal');
+            if (m) m.remove();
+            xbTelegramBusy = false;
+        }
+
+        function xbTelegramCancel() {
+            xbTelegramCloseModal();
+            showToast('Telegram sign-in cancelled. Tap the Telegram button to try again.');
+        }
+
+        function xbTelegramEstablishSession(user) {
+            const tgId = String((user && user.id) || '').trim();
+            if (!/^\d+$/.test(tgId)) {
+                xbTelegramBusy = false;
+                return showToast('❌ Telegram sign-in failed: no account returned. Please try again.');
+            }
+            const authDate = Number(user.auth_date || 0);
+            if (authDate && (Date.now() / 1000 - authDate) > 86400) {
+                xbTelegramBusy = false;
+                return showToast('❌ Telegram sign-in expired. Please try again.');
+            }
+            const username = (String(user.username || '').replace(/[^a-zA-Z0-9_.-]/g, '') || ('tg' + tgId)).slice(0, 32);
+            const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || username;
+            const picture = String(user.photo_url || '').trim();
+            const telegramUid = tgId;
+            const sameUser = localStorage.getItem('xb_uid') === telegramUid;
+
+            if (!sameUser) {
+                // Bersihkan cache akun sebelumnya agar tidak tercampur
+                ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
+                 'xb_saved_cart', 'xb_deleted_notif_ids',
+                 'xb_bot_pin_hash', 'xb_user_pin'].forEach(k => localStorage.removeItem(k));
+                setAuthoritativeBalance(0, true);
+            }
+
+            currentUserId = telegramUid;
+            currentUsername = username;
+            currentFullName = fullName;
+            isWebCloudAuthenticated = true;
+            isGuestPreviewSession = false;
+
+            localStorage.removeItem('xb_tg_disconnected');
+            sessionStorage.removeItem('xb_guest_preview');
+            localStorage.setItem('xb_web_logged_in', 'true');
+            localStorage.setItem('xb_uid', currentUserId);
+            localStorage.setItem('xb_uname', currentUsername);
+            localStorage.setItem('xb_fullname', fullName);
+            localStorage.setItem('xb_auth_provider', 'telegram');
+            localStorage.setItem('xb_tg_id', tgId);
+            if (user.username) localStorage.setItem('xb_username', String(user.username));
+            localStorage.removeItem('xb_web_user_email');
+            if (picture) localStorage.setItem('xb_avatar', picture);
+            else localStorage.removeItem('xb_avatar');
+
+            xbTelegramCloseModal();
+            updateTopBalance();
+            checkAdminVisibility();
+            checkInitialAuthGate();
+            renderViewport();
+            xbLandingSuccess();
+            showToast(`✅ Welcome, @${currentUsername}! Signed in with Telegram.`);
+            // Tarik saldo/vault cloud seperti login biasa, di latar belakang.
+            try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+        }
+
+        // Dipanggil widget resmi setelah user approve di popup Telegram.
+        window.xbTelegramAuthCallback = function (user) {
+            if (!user || !user.id) {
+                xbTelegramBusy = false;
+                return showToast('❌ Telegram sign-in cancelled or failed. Please try again.');
+            }
+            xbTelegramEstablishSession(user);
+        };
+
+        window.xbTelegramWebLogin = function () {
+            if (xbTelegramBusy) return;
+            const old = document.getElementById('xbTelegramLoginModal');
+            if (old) old.remove();
+            xbTelegramBusy = true;
+            try { xbPortalSound(); } catch (e) {}
+
+            const modal = document.createElement('div');
+            modal.id = 'xbTelegramLoginModal';
+            modal.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(2,6,16,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:18px;box-sizing:border-box;');
+            modal.innerHTML =
+                '<div role="dialog" aria-modal="true" aria-label="Sign in with Telegram" style="width:min(360px,100%);background:linear-gradient(160deg,rgba(10,25,47,.97),rgba(4,10,24,.97));border:1px solid rgba(56,189,248,.35);border-radius:20px;padding:26px 22px;text-align:center;color:#f1f5f9;box-shadow:0 24px 60px rgba(0,0,0,.55);box-sizing:border-box;">' +
+                '<svg width="54" height="54" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="display:block;margin:0 auto;"><circle cx="12" cy="12" r="12" fill="#229ED9"/><path d="M17.9 6.6 5.7 11.3c-.8.3-.8 1.5.1 1.8l3.1 1 1.2 3.7c.2.7 1.1.9 1.7.4l1.7-1.6 3.2 2.4c.7.5 1.7.1 1.9-.7l2-10.4c.2-1-.8-1.7-1.7-1.3ZM10.2 13.5l7-4.4c.2-.1.4.2.2.3l-5.9 5.3-.3 2.5-1-3.7Z" fill="#fff"/></svg>' +
+                '<div style="font-size:19px;font-weight:800;margin-top:14px;">Sign in with Telegram</div>' +
+                '<div style="font-size:12.5px;color:#94a3b8;line-height:1.55;margin-top:7px;">Tap the button below and approve in Telegram. You will be signed in here automatically, no need to open the bot.</div>' +
+                '<div id="xbTelegramWidgetBox" style="min-height:48px;display:flex;align-items:center;justify-content:center;margin:18px 0 6px;"><span id="xbTelegramWidgetLoading" style="font-size:12px;color:#7dd3fc;">Loading Telegram button...</span></div>' +
+                '<div style="font-size:11px;color:#64748b;line-height:1.5;">If Telegram shows &quot;Bot domain invalid&quot;, this domain still needs to be set for the bot in BotFather (/setdomain). Use Google or username sign-in for now.</div>' +
+                '<button type="button" id="xbTelegramCancelBtn" style="margin-top:18px;width:100%;padding:12px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.08);color:#cbd5e1;font-size:13px;font-weight:800;cursor:pointer;">Cancel</button>' +
+                '</div>';
+            document.body.appendChild(modal);
+
+            modal.addEventListener('click', (ev) => {
+                if (ev.target === modal) xbTelegramCancel();
+            });
+            document.getElementById('xbTelegramCancelBtn')
+                .addEventListener('click', xbTelegramCancel);
+            const escHandler = (ev) => {
+                if (ev.key === 'Escape' && document.getElementById('xbTelegramLoginModal')) {
+                    document.removeEventListener('keydown', escHandler);
+                    xbTelegramCancel();
+                }
+            };
+            document.addEventListener('keydown', escHandler);
+
+            // Muat widget resmi; script ini diganti iframe tombol
+            // "Log in with Telegram" oleh telegram-widget.js.
+            const box = document.getElementById('xbTelegramWidgetBox');
+            const sc = document.createElement('script');
+            sc.async = true;
+            sc.src = 'https://telegram.org/js/telegram-widget.js?22';
+            sc.setAttribute('data-telegram-login', XB_TELEGRAM_BOT_USERNAME);
+            sc.setAttribute('data-size', 'large');
+            sc.setAttribute('data-radius', '12');
+            sc.setAttribute('data-onauth', 'xbTelegramAuthCallback(user)');
+            sc.onerror = () => {
+                const l = document.getElementById('xbTelegramWidgetLoading');
+                if (l) l.textContent = '❌ Telegram button could not load. Check your connection and try again.';
+                showToast('❌ Telegram sign-in could not load. Check your connection and try again.');
+            };
+            box.appendChild(sc);
+
+            let waited = 0;
+            const timer = setInterval(() => {
+                if (!document.getElementById('xbTelegramLoginModal')) {
+                    clearInterval(timer);
+                    return;
+                }
+                if (box.querySelector('iframe')) {
+                    clearInterval(timer);
+                    const l = document.getElementById('xbTelegramWidgetLoading');
+                    if (l) l.remove();
+                } else {
+                    waited += 250;
+                    if (waited >= 8000) {
+                        clearInterval(timer);
+                        const l = document.getElementById('xbTelegramWidgetLoading');
+                        if (l) l.textContent = '❌ Telegram button could not load. Check your connection and try again.';
+                        showToast('❌ Telegram sign-in could not load. Check your connection and try again.');
+                    }
+                }
+            }, 250);
+        };
         function xbLandingRestoreBtn(id, label) {
             const b=document.getElementById(id);
             if(b){ b.disabled=false; b.innerHTML='<span class="xb-landing-cta-label">'+label+'</span>'; }
