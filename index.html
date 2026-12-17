@@ -13232,6 +13232,34 @@
                 #enterpriseAuthGate .xp-auth-card { margin-top:12px; min-height:0; }
             }
 
+            /* TRI-BESAR-DIAGONAL 2026-12-17 (keluhan Abie dari
+               screenshot HP): segitiga 26px KEKECILAN -> 42px jelas
+               sebagai kepingan kaca di 4 sudut. Garis diagonal
+               potongan sudut sebelumnya tipis/meleset ke dalam
+               (stop gradient sudut kanan salah hitung) -> digambar
+               tepat di garis potong, tebal sama dengan garis kotak
+               keseluruhan (border 3px cyan, band diagonal dibuat
+               sedikit lebih lebar agar ketebalan visualnya sama
+               setelah anti-aliasing). Jarak segitiga ke potongan
+               kotak celah ~7px (posisi JS), tidak mepet, tidak
+               melayang jauh. */
+            .xb-tri-shard {
+                width:42px; height:42px;
+                filter:drop-shadow(0 0 8px rgba(34,211,238,.55));
+            }
+            .xb-tri-shard::before {
+                background:linear-gradient(135deg, rgba(224,242,254,.80), rgba(56,189,248,.50) 48%, rgba(14,165,233,.62));
+                box-shadow:inset 0 0 0 1.5px rgba(165,243,252,.85);
+            }
+            #enterpriseAuthGate .xp-auth-card::after {
+                background:
+                    linear-gradient(135deg, transparent 23.5px, rgba(165,243,252,1) 24px, rgba(34,211,238,1) 28px, transparent 28.5px) 0 0/40px 40px no-repeat,
+                    linear-gradient(45deg, transparent 27.5px, rgba(34,211,238,1) 28px, rgba(165,243,252,1) 32.5px, transparent 33px) 100% 0/40px 40px no-repeat,
+                    linear-gradient(45deg, transparent 23.5px, rgba(34,211,238,1) 24px, rgba(165,243,252,1) 28px, transparent 28.5px) 0 100%/40px 40px no-repeat,
+                    linear-gradient(135deg, transparent 27.5px, rgba(165,243,252,1) 28px, rgba(34,211,238,1) 32.5px, transparent 33px) 100% 100%/40px 40px no-repeat;
+                filter:drop-shadow(0 0 6px rgba(34,211,238,.60));
+            }
+
 
         </style>
 
@@ -46757,13 +46785,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!gate.classList.contains('active')) return;
             const r = card.getBoundingClientRect();
             if (!r.width) return;
-            // 4 kepingan menempel di 4 sudut kotak, sejalur garis
-            // border, celah kecil 7px dari badan kotak (26px - 7px)
+            // 4 kepingan 42px di 4 sudut kotak: sisi miring segitiga
+            // sejajar garis potong diagonal kotak (potongan 34px)
+            // dengan celah ~7px, tidak mepet, tidak melayang jauh.
             const pos = [
-                [r.left + 3, r.top + 3],
-                [r.right - 29, r.top + 3],
-                [r.left + 3, r.bottom - 29],
-                [r.right - 29, r.bottom - 29]
+                [r.left - 9, r.top - 9],
+                [r.right - 33, r.top - 9],
+                [r.left - 9, r.bottom - 33],
+                [r.right - 33, r.bottom - 33]
             ];
             els.forEach((el, i) => {
                 el.style.left = pos[i][0] + 'px';
@@ -46802,14 +46831,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // target pojok (sama seperti xbTriPlace) dihitung manual karena
             // xbTriBusy masih true
             const targets = [
-                [els[0], r.left + 3, r.top + 3],
-                [els[1], r.right - 29, r.top + 3],
-                [els[2], r.left + 3, r.bottom - 29],
-                [els[3], r.right - 29, r.bottom - 29]
+                [els[0], r.left - 9, r.top - 9],
+                [els[1], r.right - 33, r.top - 9],
+                [els[2], r.left - 9, r.bottom - 33],
+                [els[3], r.right - 33, r.bottom - 33]
             ];
             let done = 0;
             targets.forEach(([el, tx, ty], i) => {
-                const dx = cx - (tx + 13), dy = cy - (ty + 13);
+                const dx = cx - (tx + 21), dy = cy - (ty + 21);
                 el.getAnimations().forEach(a => a.cancel());
                 el.style.left = tx + 'px';
                 el.style.top = ty + 'px';
