@@ -11,6 +11,7 @@
     <meta name="twitter:card" content="summary">
     <meta name="twitter:image" content="https://xianbeetech.loc.cc/logo.png">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap');
 
@@ -47345,7 +47346,193 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             document.getElementById('authTabSwitcherBox').setAttribute('data-active','signin');
         }
         function xbLandingForgot() { showToast('Forgot your password? Contact XianBee-Tech support on Telegram to reset it.'); }
-        function xbLandingGoogle() { showToast('Sign in with Google is coming soon. Please use Telegram or your XianBee account.'); }
+        /* LOGIN GOOGLE 2026-12-17: Google Identity Services.
+           Klik lingkaran Google -> popup pilih akun Google (One Tap,
+           fallback popup OAuth2 bila One Tap tidak tampil), ambil
+           nama/email/foto profil, lalu buat sesi XianBee seperti
+           login biasa (xb_web_logged_in/xb_uid/xb_uname di
+           localStorage, username dari email) dan masuk dashboard.
+           Client ID publik saja; client secret tidak dipakai/disimpan. */
+        const XB_GOOGLE_CLIENT_ID = '172183478261-efokpv3u53djd0897dnv0dpg4k6cns21.apps.googleusercontent.com';
+        let xbGoogleInitialized = false;
+        let xbGoogleBusy = false;
+        let xbGoogleFallbackTried = false;
+
+        function xbGoogleDecodeCredential(credential) {
+            try {
+                const part = String(credential || '').split('.')[1];
+                if (!part) return null;
+                const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+                const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+                const json = decodeURIComponent(atob(padded).split('').map(c =>
+                    '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+                return JSON.parse(json);
+            } catch (e) { return null; }
+        }
+
+        async function xbGoogleEstablishSession(profile) {
+            const email = String((profile && profile.email) || '').trim().toLowerCase();
+            if (!email) {
+                xbGoogleBusy = false;
+                return showToast('❌ Google sign-in failed: no email returned. Please try again.');
+            }
+            const fullName = String(profile.name || '').trim() || email.split('@')[0];
+            const picture = String(profile.picture || '').trim();
+            const username = (email.split('@')[0].replace(/[^a-zA-Z0-9_.-]/g, '') || 'googleuser').slice(0, 32);
+            // UID stabil per akun Google (dari sub, fallback email),
+            // format 88 + 8 digit seperti UID web lain.
+            const seed = String(profile.sub || email);
+            let hash = 0;
+            for (let i = 0; i < seed.length; i++) hash = ((hash * 31) + seed.charCodeAt(i)) >>> 0;
+            const googleUid = '88' + String(10000000 + (hash % 90000000));
+            const sameUser = localStorage.getItem('xb_uid') === googleUid;
+
+            if (!sameUser) {
+                // Bersihkan cache akun sebelumnya agar tidak tercampur
+                ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
+                 'xb_saved_cart', 'xb_deleted_notif_ids',
+                 'xb_bot_pin_hash', 'xb_user_pin'].forEach(k => localStorage.removeItem(k));
+                setAuthoritativeBalance(0, true);
+            }
+
+            currentUserId = googleUid;
+            currentUsername = username;
+            currentFullName = fullName;
+            isWebCloudAuthenticated = true;
+            isGuestPreviewSession = false;
+
+            localStorage.removeItem('xb_tg_disconnected');
+            sessionStorage.removeItem('xb_guest_preview');
+            localStorage.setItem('xb_web_logged_in', 'true');
+            localStorage.setItem('xb_uid', currentUserId);
+            localStorage.setItem('xb_uname', currentUsername);
+            localStorage.setItem('xb_web_user_email', email);
+            localStorage.setItem('xb_fullname', fullName);
+            localStorage.setItem('xb_auth_provider', 'google');
+            if (picture) localStorage.setItem('xb_avatar', picture);
+            else localStorage.removeItem('xb_avatar');
+
+            xbGoogleBusy = false;
+            updateTopBalance();
+            checkAdminVisibility();
+            checkInitialAuthGate();
+            renderViewport();
+            xbLandingSuccess();
+            showToast(`✅ Welcome, @${currentUsername}! Signed in with Google.`);
+            // Tarik saldo/vault cloud seperti login biasa, di latar
+            // belakang agar masuk dashboard tidak menunggu jaringan.
+            try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+        }
+
+        function xbGoogleCredentialCallback(response) {
+            const payload = xbGoogleDecodeCredential(response && response.credential);
+            if (!payload || payload.aud !== XB_GOOGLE_CLIENT_ID ||
+                (payload.exp && payload.exp * 1000 < Date.now())) {
+                xbGoogleBusy = false;
+                return showToast('❌ Google sign-in failed. Please try again.');
+            }
+            xbGoogleEstablishSession(payload);
+        }
+
+        function xbGoogleTokenFallback() {
+            // Popup pilih akun OAuth2 bila One Tap tidak tampil.
+            if (xbGoogleFallbackTried) { xbGoogleBusy = false; return; }
+            xbGoogleFallbackTried = true;
+            try {
+                const client = google.accounts.oauth2.initTokenClient({
+                    client_id: XB_GOOGLE_CLIENT_ID,
+                    scope: 'openid email profile',
+                    callback: async (resp) => {
+                        if (!resp || !resp.access_token) {
+                            xbGoogleBusy = false;
+                            return showToast('❌ Google sign-in cancelled or failed. Please try again.');
+                        }
+                        try {
+                            const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                                headers: { 'Authorization': 'Bearer ' + resp.access_token }
+                            });
+                            const profile = await r.json();
+                            if (!r.ok || !profile || !profile.email) throw new Error('userinfo');
+                            xbGoogleEstablishSession(profile);
+                        } catch (e) {
+                            xbGoogleBusy = false;
+                            showToast('❌ Google sign-in failed. Please try again.');
+                        }
+                    },
+                    error_callback: () => {
+                        xbGoogleBusy = false;
+                        showToast('Google sign-in cancelled. Tap the Google button to try again.');
+                    }
+                });
+                client.requestAccessToken({ prompt: 'select_account' });
+            } catch (e) {
+                xbGoogleBusy = false;
+                showToast('❌ Google sign-in is unavailable right now. Please try again later.');
+            }
+        }
+
+        function xbGoogleStart() {
+            try {
+                if (!xbGoogleInitialized) {
+                    google.accounts.id.initialize({
+                        client_id: XB_GOOGLE_CLIENT_ID,
+                        callback: xbGoogleCredentialCallback,
+                        ux_mode: 'popup',
+                        auto_select: false,
+                        cancel_on_tap_outside: true
+                    });
+                    xbGoogleInitialized = true;
+                }
+                google.accounts.id.prompt((notification) => {
+                    if (!notification) return;
+                    if (notification.isNotDisplayed && notification.isNotDisplayed()) {
+                        xbGoogleTokenFallback();
+                    } else if (notification.isSkippedMoment && notification.isSkippedMoment()) {
+                        xbGoogleTokenFallback();
+                    } else if (notification.isDismissedMoment && notification.isDismissedMoment()) {
+                        const reason = notification.getDismissedReason && notification.getDismissedReason();
+                        if (reason !== 'credential_returned') {
+                            xbGoogleBusy = false;
+                            showToast('Google sign-in cancelled. Tap the Google button to try again.');
+                        }
+                    }
+                });
+            } catch (e) {
+                xbGoogleTokenFallback();
+            }
+        }
+
+        function xbLandingGoogle() {
+            if (xbGoogleBusy) return;
+            xbGoogleBusy = true;
+            xbGoogleFallbackTried = false;
+            try { xbPortalSound(); } catch (e) {}
+            if (window.google && google.accounts && google.accounts.id) {
+                xbGoogleStart();
+                return;
+            }
+            // Library GIS belum termuat: muat lalu mulai, atau toast jelas.
+            showToast('Opening Google sign-in...');
+            let waited = 0;
+            const timer = setInterval(() => {
+                waited += 200;
+                if (window.google && google.accounts && google.accounts.id) {
+                    clearInterval(timer);
+                    xbGoogleStart();
+                } else if (waited >= 6000) {
+                    clearInterval(timer);
+                    xbGoogleBusy = false;
+                    showToast('❌ Google sign-in could not load. Check your connection and try again.');
+                }
+            }, 200);
+            if (!document.querySelector('script[src="https://accounts.google.com/gsi/client"]')) {
+                const sc = document.createElement('script');
+                sc.src = 'https://accounts.google.com/gsi/client';
+                sc.async = true;
+                sc.defer = true;
+                document.head.appendChild(sc);
+            }
+        }
         function xbLandingRestoreBtn(id, label) {
             const b=document.getElementById(id);
             if(b){ b.disabled=false; b.innerHTML='<span class="xb-landing-cta-label">'+label+'</span>'; }
