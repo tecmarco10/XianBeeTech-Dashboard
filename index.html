@@ -12805,6 +12805,53 @@
                 #enterpriseAuthGate::before { animation:none !important; }
                 .xb-morph-emblem-core { transition:none !important; }
             }
+            /* ZOOM-MORPH 2026-12-17 (frame referensi Glassy v3):
+               KARTU SENDIRI MEMBESAR mendekat ke penonton sambil jadi
+               oktagon, kubus naik dari bawah-tengah membesar jadi
+               portal, form baru masuk fade+blur+geser dari kiri sambil
+               kartu mengecil kembali. Satu rangkaian mulus. */
+            #enterpriseAuthGate .xp-auth-card {
+                transform-origin:50% 50%;
+                will-change:transform, clip-path;
+                transition:clip-path .62s cubic-bezier(.22,1,.36,1),
+                           transform .62s cubic-bezier(.22,1,.36,1),
+                           box-shadow .62s ease, background .62s ease;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa {
+                transform:scale(1.07);
+                z-index:30;
+            }
+            /* Isi keluar: fade+blur+sedikit menyusut, menyatu dgn zoom */
+            #enterpriseAuthGate .xp-auth-card > *:not(.xb-morph-emblem) {
+                transition:opacity .38s ease-in, filter .38s ease-in,
+                           transform .38s ease-in, visibility 0s linear .38s;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morphing > *:not(.xb-morph-emblem) {
+                transform:scale(.96);
+            }
+            /* Kubus naik dari bawah-tengah, membesar jadi portal */
+            .xb-morph-emblem-core {
+                transform:translateY(110px) scale(.24);
+                transition:transform .68s cubic-bezier(.22,1,.36,1);
+            }
+            .xb-morph-emblem.xb-morph-emblem-on .xb-morph-emblem-core {
+                transform:translateY(0) scale(1);
+            }
+            /* Form baru masuk: fade+blur+geser dari kiri */
+            @keyframes xbFormSlideIn {
+                from { opacity:0; filter:blur(14px); transform:translateX(-30px); }
+                to   { opacity:1; filter:blur(0);    transform:translateX(0); }
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-in > *:not(.xb-morph-emblem) {
+                transition:none;
+                animation:xbFormSlideIn .5s cubic-bezier(.22,1,.36,1) both;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-in > *:nth-child(3) { animation-delay:.05s; }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-in > *:nth-child(4) { animation-delay:.1s; }
+            @media (prefers-reduced-motion: reduce) {
+                #enterpriseAuthGate .xp-auth-card { transition:none !important; transform:none !important; }
+                #enterpriseAuthGate .xp-auth-card.xb-morph-in > *:not(.xb-morph-emblem) { animation:none !important; }
+            }
         </style>
 
         <!-- 60FPS INSTITUTIONAL MARKET DEPTH & CANDLESTICK CANVAS -->
@@ -46360,10 +46407,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             card.classList.remove('xb-morph-in');
             card.classList.add('xb-morphing');
             card.classList.add('xb-morph-octa');
-            // 350ms: kotak benar-benar kosong -> emblem sendirian.
-            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 340);
-            // 800ms: emblem mulai hilang, kotak masih kosong.
-            setTimeout(() => emblem.classList.remove('xb-morph-emblem-on'), 850);
+            // ~300ms: isi sudah hilang -> kubus naik dari bawah
+            // membesar jadi portal di kartu oktagon yang ter-zoom.
+            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 300);
+            // 900ms: portal mulai hilang, kartu mulai mengecil balik.
+            setTimeout(() => emblem.classList.remove('xb-morph-emblem-on'), 900);
             // 900ms: panel diganti saat tidak terlihat, kotak morph
             // balik, panel baru fade-in dari blur kuat ke tajam.
             setTimeout(() => {
@@ -46374,7 +46422,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     card.classList.remove('xb-morphing');
                 }));
-            }, 880);
+            }, 930);
             setTimeout(() => {
                 card.style.height = '';
                 card.style.minHeight = '';
@@ -46382,7 +46430,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 card.style.flex = '';
                 card.classList.remove('xb-morph-in');
                 xbAuthMorphBusy = false;
-            }, 1350);
+            }, 1520);
         }
 
         function toggleAuthPwdVisibility(inputId) {
