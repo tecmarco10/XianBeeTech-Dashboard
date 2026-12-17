@@ -12938,6 +12938,55 @@
             @media (prefers-reduced-motion: reduce) {
                 #enterpriseAuthGate .xp-auth-card.xb-morph-octa { transform:none !important; }
             }
+
+            /* TRI-POS 2026-12-17 (disepakati Abie): badan kotak UTUH
+               membulat normal, pojok kiri atas & kanan bawah TIDAK
+               dipotong. Segitiga kaca adalah kepingan terpisah yang
+               menempel/melapisi sudut utuh itu, sejalur garis kotak
+               dengan celah kecil. Clip-path 16 titik menyerupai sudut
+               membulat (radius 24px) supaya morph ke oktagon saat
+               transisi tetap teranimasi mulus (jumlah titik sama). */
+            #enterpriseAuthGate .xp-auth-card {
+                border-radius:24px;
+                clip-path:polygon(24px 0,calc(100% - 24px) 0,calc(100% - 12px) 3px,calc(100% - 3px) 12px,100% 24px,100% calc(100% - 24px),calc(100% - 3px) calc(100% - 12px),calc(100% - 12px) calc(100% - 3px),calc(100% - 24px) 100%,24px 100%,12px calc(100% - 3px),3px calc(100% - 12px),0 calc(100% - 24px),0 24px,3px 12px,12px 3px);
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa {
+                clip-path:polygon(56px 0,calc(100% - 56px) 0,calc(100% - 37px) 19px,calc(100% - 19px) 37px,100% 56px,100% calc(100% - 56px),calc(100% - 19px) calc(100% - 37px),calc(100% - 37px) calc(100% - 19px),calc(100% - 56px) 100%,56px 100%,37px calc(100% - 19px),19px calc(100% - 37px),0 calc(100% - 56px),0 56px,19px 37px,37px 19px);
+            }
+
+            /* NEON BORDER BERJALAN 2026-12-17 (video referensi):
+               cahaya cyan terang bergerak menyusuri garis tepi kotak
+               login terus-menerus dan halus (conic-gradient berputar,
+               hanya ring border 2px yang terlihat via mask). */
+            @property --xbNeonAngle {
+                syntax:"<angle>"; initial-value:0deg; inherits:false;
+            }
+            @keyframes xbNeonRun { to { --xbNeonAngle:360deg; } }
+            #enterpriseAuthGate .xp-auth-card::before {
+                content:""; position:absolute; inset:0; z-index:5;
+                width:auto; height:auto; pointer-events:none;
+                border-radius:24px; padding:2px;
+                background:conic-gradient(from var(--xbNeonAngle),
+                    transparent 0deg, transparent 35deg,
+                    rgba(34,211,238,.25) 55deg,
+                    rgba(165,243,252,.95) 78deg,
+                    rgba(34,211,238,.85) 98deg,
+                    transparent 140deg, transparent 215deg,
+                    rgba(56,189,248,.45) 255deg,
+                    transparent 300deg);
+                -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+                -webkit-mask-composite:xor;
+                mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+                mask-composite:exclude;
+                filter:drop-shadow(0 0 6px rgba(34,211,238,.55));
+                opacity:1 !important;
+                animation:xbNeonRun 4.5s linear infinite;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #enterpriseAuthGate .xp-auth-card::before {
+                    animation:none !important; opacity:.55 !important;
+                }
+            }
         </style>
 
         <!-- 60FPS INSTITUTIONAL MARKET DEPTH & CANDLESTICK CANVAS -->
@@ -46460,13 +46509,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!gate.classList.contains('active')) return;
             const r = card.getBoundingClientRect();
             if (!r.width) return;
-            // TL: kepingan melayang di luar pojok kiri atas, sisi miring
-            // sejajar potongan diagonal kartu dengan gap jelas
-            tl.style.left = (r.left - 12) + 'px';
-            tl.style.top = (r.top - 40) + 'px';
-            // BR: pasangan di luar pojok kanan bawah
-            br.style.left = (r.right - 36) + 'px';
-            br.style.top = (r.bottom - 8) + 'px';
+            // TL: kepingan menempel di sudut kiri atas kotak, sejalur
+            // garis border, celah kecil 6px dari badan kotak
+            tl.style.left = (r.left - 6) + 'px';
+            tl.style.top = (r.top - 6) + 'px';
+            // BR: pasangan di sudut kanan bawah, celah kecil 6px
+            br.style.left = (r.right - 42) + 'px';
+            br.style.top = (r.bottom - 42) + 'px';
             tl.classList.add('xb-tri-ready');
             br.classList.add('xb-tri-ready');
         }
@@ -46501,8 +46550,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // target pojok (sama seperti xbTriPlace) dihitung manual karena
             // xbTriBusy masih true
             const targets = [
-                [tl, r.left - 12, r.top - 40],
-                [br, r.right - 36, r.bottom - 8]
+                [tl, r.left - 6, r.top - 6],
+                [br, r.right - 42, r.bottom - 42]
             ];
             let done = 0;
             targets.forEach(([el, tx, ty]) => {
