@@ -15019,9 +15019,20 @@
                     return;
                 }
 
-                // 2. Jika di dalam WebView Telegram tanpa user data -> buka lewat API resmi Telegram (anti blokir WebView)
+                // 2. Jika BENAR-BENAR di dalam WebView Telegram tanpa user
+                //    data -> buka lewat API resmi Telegram (anti blokir
+                //    WebView). PENTING: SDK telegram-web-app.js termuat di
+                //    semua browser dan membuat stub window.Telegram.WebApp
+                //    (termasuk openTelegramLink) walau di browser biasa,
+                //    jadi keberadaan tgApp saja TIDAK berarti di Telegram.
+                //    Di dalam Telegram asli initData terisi dan platform
+                //    bukan 'unknown'; di browser biasa initData kosong.
                 const botUrl = 'https://t.me/XianBeeTechStore_Bot';
-                if (tgApp && typeof tgApp.openTelegramLink === 'function') {
+                const inRealTelegram = Boolean(tgApp && (
+                    (typeof tgApp.initData === 'string' && tgApp.initData.length > 0) ||
+                    (tgApp.platform && tgApp.platform !== 'unknown')
+                ));
+                if (inRealTelegram && typeof tgApp.openTelegramLink === 'function') {
                     tgApp.openTelegramLink(botUrl);
                     return;
                 }
@@ -15033,7 +15044,10 @@
                     window.xbTelegramWebLogin();
                     return;
                 }
-                window.open(botUrl, '_blank', 'noopener,noreferrer');
+                // Jangan pernah jatuh ke t.me di browser biasa.
+                if (typeof showToast === 'function') {
+                    showToast('Telegram sign-in is loading. Please try again in a moment.');
+                }
             }
 
             function reconnectTelegramSession() {
