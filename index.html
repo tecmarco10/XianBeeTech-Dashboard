@@ -47321,10 +47321,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         // === LANDING FINAL 2026-12-17 helpers (wrap existing auth functions) ===
         function xbLandingShowSignup() {
+            xbPortalSound();
             switchAuthPortalTab('signup');
             document.getElementById('authTabSwitcherBox').setAttribute('data-active','signup');
         }
         function xbLandingShowSignin() {
+            xbPortalSound();
             switchAuthPortalTab('signin');
             document.getElementById('authTabSwitcherBox').setAttribute('data-active','signin');
         }
@@ -47339,54 +47341,97 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
            pecah berkeping-keping, teks tombol berhamburan jauh sambil
            muter. Tanpa garis bulet menyebar. Proses login/daftar tetap
            jalan seperti biasa; tombol pulih setelah animasi. */
-        /* BUNYI KACA 2026-12-17: retak lalu pecah pakai Web Audio API,
-           tanpa file eksternal. Singkat dan volume wajar. Diam bila tab
-           tidak aktif; reduced-motion dicek pemanggil (xbGlassShatter). */
+        /* SOUND PILIHAN ABIE 2026-12-17, Web Audio API tanpa file
+           eksternal, volume wajar. Diam bila tab tidak aktif dan
+           menghormati prefers-reduced-motion.
+           - Tombol Sign In/Create Account: PURE kaca pecah (contoh
+             sound-21 disetujui Abie): hantaman pecah + banyak denting
+             kepingan pendek acak tinggi memudar, tanpa boom/chime.
+           - Klik teks Create one/Sign In ganti form: portal (contoh
+             sound-13): dengung energi lembut + denting akhir. */
         let xbAudioCtx = null;
+        function xbAudio() {
+            if (document.hidden) return null;
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            if (!xbAudioCtx) xbAudioCtx = new AC();
+            if (xbAudioCtx.state === 'suspended') xbAudioCtx.resume();
+            return xbAudioCtx;
+        }
         function xbGlassSound() {
             try {
-                if (document.hidden) return;
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                if (!xbAudioCtx) xbAudioCtx = new AC();
-                const ac = xbAudioCtx;
-                if (ac.state === 'suspended') ac.resume();
+                const ac = xbAudio();
+                if (!ac) return;
                 const t0 = ac.currentTime;
                 const master = ac.createGain();
                 master.gain.value = 0.16;
                 master.connect(ac.destination);
-                // Buffer noise pendek dipakai ulang untuk retak dan pecah
                 const len = Math.floor(ac.sampleRate * 0.5);
                 const buf = ac.createBuffer(1, len, ac.sampleRate);
                 const data = buf.getChannelData(0);
                 for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-                const noiseHit = (start, dur, freq, type, vol) => {
+                const noiseHit = (start, dur, freq, vol) => {
                     const src = ac.createBufferSource(); src.buffer = buf;
-                    const flt = ac.createBiquadFilter(); flt.type = type; flt.frequency.value = freq; flt.Q.value = 0.9;
+                    const flt = ac.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = freq; flt.Q.value = 0.7;
                     const g = ac.createGain();
                     g.gain.setValueAtTime(vol, start);
                     g.gain.exponentialRampToValueAtTime(0.001, start + dur);
                     src.connect(flt); flt.connect(g); g.connect(master);
                     src.start(start); src.stop(start + dur + 0.02);
                 };
-                // Fase retak: bunyi retak kecil menjalar (0-190ms, sama animasi)
-                [0, 0.04, 0.09, 0.14].forEach((off, i) => {
-                    noiseHit(t0 + off, 0.05, 2600 + i * 700 + Math.random() * 600, 'highpass', 0.35);
-                });
-                // Fase pecah di 190ms: hantaman kaca + denting kepingan
-                noiseHit(t0 + 0.19, 0.28, 3200, 'bandpass', 0.9);
-                noiseHit(t0 + 0.19, 0.16, 5200, 'highpass', 0.5);
-                for (let i = 0; i < 9; i++) {
-                    const start = t0 + 0.19 + Math.random() * 0.22;
+                // Hantaman pecah bersamaan animasi kaca retak pecah
+                noiseHit(t0, 0.28, 1600, 1.0);
+                noiseHit(t0, 0.14, 4200, 0.55);
+                // Kepingan berantakan: denting pendek acak tinggi memudar
+                let at = 0.01;
+                for (let i = 0; i < 52; i++) {
+                    at += (0.008 + Math.random() * 0.037) * (1 + i * 0.012);
+                    const start = t0 + at;
+                    const vol = Math.max(0.018, 0.13 - i * 0.0022);
                     const osc = ac.createOscillator(); osc.type = 'sine';
-                    osc.frequency.value = 2800 + Math.random() * 3800;
+                    osc.frequency.value = 3800 + Math.random() * 4400;
                     const g = ac.createGain();
-                    g.gain.setValueAtTime(0.12, start);
-                    g.gain.exponentialRampToValueAtTime(0.001, start + 0.14 + Math.random() * 0.12);
+                    const dur = 0.05 + Math.random() * 0.11;
+                    g.gain.setValueAtTime(vol, start);
+                    g.gain.exponentialRampToValueAtTime(0.001, start + dur);
                     osc.connect(g); g.connect(master);
-                    osc.start(start); osc.stop(start + 0.3);
+                    osc.start(start); osc.stop(start + dur + 0.02);
+                    if (i % 4 === 0) noiseHit(start, 0.05, 3000, vol * 2.4);
                 }
             } catch (e) { /* bunyi gagal tidak boleh mengganggu login */ }
+        }
+        function xbPortalSound() {
+            try {
+                const ac = xbAudio();
+                if (!ac) return;
+                const t0 = ac.currentTime;
+                const master = ac.createGain();
+                master.gain.setValueAtTime(0.0001, t0);
+                master.gain.exponentialRampToValueAtTime(0.5, t0 + 0.28);
+                master.gain.exponentialRampToValueAtTime(0.001, t0 + 1.0);
+                master.connect(ac.destination);
+                // Dengung energi lembut dengan tremolo halus
+                const humGain = ac.createGain(); humGain.gain.value = 0.75;
+                humGain.connect(master);
+                const lfo = ac.createOscillator(); lfo.frequency.value = 13;
+                const lfoGain = ac.createGain(); lfoGain.gain.value = 0.22;
+                lfo.connect(lfoGain); lfoGain.connect(humGain.gain);
+                lfo.start(t0); lfo.stop(t0 + 1.05);
+                [[220, 0.11], [331, 0.075], [554, 0.05]].forEach(([freq, vol]) => {
+                    const osc = ac.createOscillator(); osc.type = 'sine'; osc.frequency.value = freq;
+                    const g = ac.createGain(); g.gain.value = vol;
+                    osc.connect(g); g.connect(humGain);
+                    osc.start(t0); osc.stop(t0 + 1.05);
+                });
+                // Denting akhir
+                const ding = ac.createOscillator(); ding.type = 'sine'; ding.frequency.value = 1760;
+                const dg = ac.createGain();
+                dg.gain.setValueAtTime(0.12, t0 + 0.55);
+                dg.gain.exponentialRampToValueAtTime(0.001, t0 + 1.0);
+                ding.connect(dg); dg.connect(ac.destination);
+                ding.start(t0 + 0.55); ding.stop(t0 + 1.05);
+            } catch (e) { /* bunyi gagal tidak boleh mengganggu ganti form */ }
         }
         function xbGlassShatter(b, label) {
             if (!b || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
