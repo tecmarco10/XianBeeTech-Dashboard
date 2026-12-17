@@ -12852,10 +12852,47 @@
                 #enterpriseAuthGate .xp-auth-card { transition:none !important; transform:none !important; }
                 #enterpriseAuthGate .xp-auth-card.xb-morph-in > *:not(.xb-morph-emblem) { animation:none !important; }
             }
+
+            /* SEGITIGA-MENYATU 2026-12-17 (koreksi Abie dari frame video):
+               dua kepingan kaca segitiga TERPISAH melayang di LUAR pojok
+               KIRI ATAS & KANAN BAWAH kartu, ada GAP jelas dari badan
+               kartu (bukan aksen menempel). Saat toggle diklik keduanya
+               bergerak menyatu ke tengah membentuk kubus/emblem, lalu
+               berpisah kembali ke pojoknya. Elemen di level gate (bukan
+               di dalam kartu) agar tidak terpotong clip-path kartu. */
+            .xb-tri-shard {
+                position:absolute; z-index:60; width:52px; height:52px;
+                pointer-events:none; opacity:0;
+                filter:drop-shadow(0 0 14px rgba(34,211,238,.75)) drop-shadow(0 10px 22px rgba(0,0,0,.5));
+                will-change:transform, opacity;
+            }
+            .xb-tri-shard.xb-tri-ready { opacity:1; }
+            .xb-tri-shard::before {
+                content:""; position:absolute; inset:0;
+                background:linear-gradient(135deg, rgba(224,242,254,.95), rgba(56,189,248,.82) 42%, rgba(3,105,161,.92));
+            }
+            .xb-tri-shard::after {
+                content:""; position:absolute; inset:7px;
+                background:linear-gradient(135deg, rgba(255,255,255,.55), rgba(103,232,249,.16) 55%, transparent);
+            }
+            /* Kiri atas: segitiga siku, sisi miring menghadap kartu */
+            #xbTriTL::before, #xbTriTL::after { clip-path:polygon(0 0, 100% 0, 0 100%); }
+            /* Kanan bawah: pasangan berlawanan */
+            #xbTriBR::before, #xbTriBR::after { clip-path:polygon(100% 0, 100% 100%, 0 100%); }
+            #enterpriseAuthGate:not(.active) .xb-tri-shard { display:none !important; }
+            /* Aksen gradient lama di sudut kartu dimatikan: digantikan
+               kepingan segitiga terpisah yang sesungguhnya */
+            #enterpriseAuthGate .xp-auth-card::before,
+            #enterpriseAuthGate .xp-auth-card::after { opacity:0 !important; }
+            @media (prefers-reduced-motion: reduce) {
+                .xb-tri-shard { transition:none !important; }
+            }
         </style>
 
         <!-- 60FPS INSTITUTIONAL MARKET DEPTH & CANDLESTICK CANVAS -->
         <canvas id="xbExProCanvas"></canvas>
+        <div class="xb-tri-shard" id="xbTriTL" aria-hidden="true"></div>
+        <div class="xb-tri-shard" id="xbTriBR" aria-hidden="true"></div>
 
         <!-- TOP MARKET TICKER BAR -->
         <header class="xp-topbar">
@@ -46356,6 +46393,92 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbLandingSuccess();
         }
 
+
+        /* Kepingan segitiga kaca terpisah (kiri atas & kanan bawah kartu).
+           Posisi idle dihitung dari rect kartu: melayang DI LUAR pojok
+           dengan gap, sisi miring sejajar potongan diagonal kartu. */
+        let xbTriBusy = false;
+        function xbTriEls() {
+            return [document.getElementById('xbTriTL'), document.getElementById('xbTriBR')];
+        }
+        function xbTriPlace() {
+            const gate = document.getElementById('enterpriseAuthGate');
+            const card = document.querySelector('#enterpriseAuthGate .xp-auth-card');
+            const [tl, br] = xbTriEls();
+            if (!gate || !card || !tl || !br || xbTriBusy) return;
+            if (!gate.classList.contains('active')) return;
+            const r = card.getBoundingClientRect();
+            if (!r.width) return;
+            // TL: kepingan melayang di luar pojok kiri atas, sisi miring
+            // sejajar potongan diagonal kartu dengan gap jelas
+            tl.style.left = (r.left - 16) + 'px';
+            tl.style.top = (r.top - 44) + 'px';
+            // BR: pasangan di luar pojok kanan bawah
+            br.style.left = (r.right - 36) + 'px';
+            br.style.top = (r.bottom - 8) + 'px';
+            tl.classList.add('xb-tri-ready');
+            br.classList.add('xb-tri-ready');
+        }
+        function xbTriMergeToCenter(card) {
+            const [tl, br] = xbTriEls();
+            if (!tl || !br || !card) return;
+            xbTriPlace();
+            xbTriBusy = true;
+            const r = card.getBoundingClientRect();
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            [[tl, 180], [br, 180]].forEach(([el, rot]) => {
+                const b = el.getBoundingClientRect();
+                const dx = cx - (b.left + b.width / 2);
+                const dy = cy - (b.top + b.height / 2);
+                el.getAnimations().forEach(a => a.cancel());
+                el.animate([
+                    { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 },
+                    { transform: `translate(${dx * 0.72}px,${dy * 0.72}px) rotate(${rot * 0.72}deg) scale(1.18)`, opacity: 1, offset: 0.72 },
+                    { transform: `translate(${dx}px,${dy}px) rotate(${rot}deg) scale(1.35)`, opacity: 1, offset: 0.88 },
+                    { transform: `translate(${dx}px,${dy}px) rotate(${rot}deg) scale(0.55)`, opacity: 0 }
+                ], { duration: 820, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+            });
+        }
+        function xbTriSplitBack(card) {
+            const [tl, br] = xbTriEls();
+            if (!tl || !br || !card) { xbTriBusy = false; return; }
+            const r = card.getBoundingClientRect();
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            // target pojok (sama seperti xbTriPlace) dihitung manual karena
+            // xbTriBusy masih true
+            const targets = [
+                [tl, r.left - 16, r.top - 44],
+                [br, r.right - 36, r.bottom - 8]
+            ];
+            let done = 0;
+            targets.forEach(([el, tx, ty]) => {
+                const dx = cx - (tx + 26), dy = cy - (ty + 26);
+                el.getAnimations().forEach(a => a.cancel());
+                el.style.left = tx + 'px';
+                el.style.top = ty + 'px';
+                const anim = el.animate([
+                    { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(0.55)`, opacity: 0 },
+                    { transform: `translate(${dx}px,${dy}px) rotate(180deg) scale(1.3)`, opacity: 1, offset: 0.22 },
+                    { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 }
+                ], { duration: 620, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+                anim.onfinish = () => {
+                    anim.cancel();
+                    el.style.transform = '';
+                    el.classList.add('xb-tri-ready');
+                    if (++done === 2) { xbTriBusy = false; xbTriPlace(); }
+                };
+            });
+        }
+        // Jaga posisi idle segitiga mengikuti kartu (resize/rotasi/layout)
+        (function xbTriWatch() {
+            let ticking = false;
+            function loop() {
+                if (!xbTriBusy) xbTriPlace();
+                requestAnimationFrame(loop);
+            }
+            requestAnimationFrame(loop);
+        })();
+
         let xbAuthMorphBusy = false;
         function xbApplyAuthPortalTab(mode) {
             const isSignIn = (mode === 'signin');
@@ -46396,6 +46519,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // Ukuran kartu dikunci selama transisi agar teks XIANBEE dan
             // posisi kotak tidak bergeser.
             xbAuthMorphBusy = true;
+            xbTriMergeToCenter(card);
             const lockH = card.offsetHeight;
             card.style.height = lockH + 'px';
             card.style.minHeight = lockH + 'px';
@@ -46409,12 +46533,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             card.classList.add('xb-morph-octa');
             // ~300ms: isi sudah hilang -> kubus naik dari bawah
             // membesar jadi portal di kartu oktagon yang ter-zoom.
-            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 300);
+            setTimeout(() => emblem.classList.add('xb-morph-emblem-on'), 560);
             // 900ms: portal mulai hilang, kartu mulai mengecil balik.
             setTimeout(() => emblem.classList.remove('xb-morph-emblem-on'), 900);
             // 900ms: panel diganti saat tidak terlihat, kotak morph
             // balik, panel baru fade-in dari blur kuat ke tajam.
             setTimeout(() => {
+                xbTriSplitBack(card);
                 xbApplyAuthPortalTab(mode);
                 card.classList.remove('xb-morph-octa');
                 void card.offsetHeight;
