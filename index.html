@@ -13201,6 +13201,38 @@
                 #enterpriseAuthGate .xb-landing-circle { width:36px; height:36px; }
             }
 
+            /* TRI-DEKAT-DIAGONAL 2026-12-17 (keluhan Abie dari screenshot
+               HP): segitiga 4 sisi sebelumnya KEJAUHAN dari sudut kotak,
+               garis diagonal potongan sudut hilang/tipis, dan atas kotak
+               mepet kartu kategori. Sekarang segitiga nempel sejalur
+               garis potong (posisi JS digeser masuk, celah ~3px), garis
+               diagonal 4 sudut digambar ulang 3px cyan menyambung border,
+               kotak dipendekin lagi + margin atas agar ruang atas lega. */
+            #enterpriseAuthGate .xp-auth-card::after {
+                content:""; position:absolute; inset:0; width:auto; height:auto;
+                z-index:6; pointer-events:none; opacity:1;
+                background:
+                    linear-gradient(135deg, transparent 23px, rgba(103,232,249,.95) 24px, rgba(34,211,238,.95) 26px, transparent 27px) 0 0/40px 40px no-repeat,
+                    linear-gradient(45deg, transparent 23px, rgba(103,232,249,.95) 24px, rgba(34,211,238,.95) 26px, transparent 27px) 100% 0/40px 40px no-repeat,
+                    linear-gradient(45deg, transparent 23px, rgba(103,232,249,.95) 24px, rgba(34,211,238,.95) 26px, transparent 27px) 0 100%/40px 40px no-repeat,
+                    linear-gradient(135deg, transparent 23px, rgba(103,232,249,.95) 24px, rgba(34,211,238,.95) 26px, transparent 27px) 100% 100%/40px 40px no-repeat;
+                filter:drop-shadow(0 0 5px rgba(34,211,238,.45));
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::after { opacity:0; }
+            @media (max-width:959px) {
+                #enterpriseAuthGate .xp-right-col { justify-content:center; gap:20px; }
+                #enterpriseAuthGate .xp-auth-card {
+                    min-height:404px;
+                    margin:22px auto 0;
+                    padding:11px 18px 10px;
+                    gap:6px;
+                }
+            }
+            @media (max-width:959px) and (max-height:740px) {
+                #enterpriseAuthGate .xp-auth-card { margin-top:12px; min-height:0; }
+            }
+
+
         </style>
 
         <!-- 60FPS INSTITUTIONAL MARKET DEPTH & CANDLESTICK CANVAS -->
@@ -46728,10 +46760,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // 4 kepingan menempel di 4 sudut kotak, sejalur garis
             // border, celah kecil 7px dari badan kotak (26px - 7px)
             const pos = [
-                [r.left - 7, r.top - 7],
-                [r.right - 19, r.top - 7],
-                [r.left - 7, r.bottom - 19],
-                [r.right - 19, r.bottom - 19]
+                [r.left + 3, r.top + 3],
+                [r.right - 29, r.top + 3],
+                [r.left + 3, r.bottom - 29],
+                [r.right - 29, r.bottom - 29]
             ];
             els.forEach((el, i) => {
                 el.style.left = pos[i][0] + 'px';
@@ -46770,10 +46802,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // target pojok (sama seperti xbTriPlace) dihitung manual karena
             // xbTriBusy masih true
             const targets = [
-                [els[0], r.left - 7, r.top - 7],
-                [els[1], r.right - 19, r.top - 7],
-                [els[2], r.left - 7, r.bottom - 19],
-                [els[3], r.right - 19, r.bottom - 19]
+                [els[0], r.left + 3, r.top + 3],
+                [els[1], r.right - 29, r.top + 3],
+                [els[2], r.left + 3, r.bottom - 29],
+                [els[3], r.right - 29, r.bottom - 29]
             ];
             let done = 0;
             targets.forEach(([el, tx, ty], i) => {
