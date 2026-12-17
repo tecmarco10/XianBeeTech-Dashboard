@@ -14223,8 +14223,8 @@
                                     <input type="text" class="xp-inp" id="regUsernameInput" placeholder="Choose a username" autocomplete="username">
                                 </div>
                                 <div>
-                                    <div class="xp-field-lbl"><span>TELEGRAM / EMAIL</span></div>
-                                    <input type="text" class="xp-inp" id="regContactInput" placeholder="Email address">
+                                    <div class="xp-field-lbl"><span>TELEGRAM / EMAIL</span><span style="color:#fb7185;">REQUIRED</span></div>
+                                    <input type="text" class="xp-inp" id="regContactInput" placeholder="@telegram or email" required aria-required="true" autocomplete="email" oninput="this.removeAttribute('aria-invalid');this.style.borderColor='';this.style.boxShadow='';">
                                 </div>
                                 <div>
                                     <div class="xp-field-lbl"><span>PASSWORD</span></div>
@@ -48066,7 +48066,32 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbLandingRestoreBtn('btnExecSignIn','Sign In');
             xbLandingSuccess();
         }
+        function xbValidateRegContact() {
+            const el = document.getElementById('regContactInput');
+            const contact = ((el && el.value) || '').trim();
+            const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact);
+            const isTelegram = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(contact);
+            if (!contact || (!isEmail && !isTelegram)) {
+                if (el) {
+                    el.setAttribute('aria-invalid', 'true');
+                    el.style.borderColor = '#fb7185';
+                    el.style.boxShadow = '0 0 0 2px rgba(251,113,133,.35)';
+                    el.focus();
+                }
+                showToast(!contact
+                    ? '⚠️ Telegram / Email is required! Please enter your @telegram username or email address.'
+                    : '⚠️ Invalid Telegram / Email! Use your @telegram username or a valid email address.');
+                return null;
+            }
+            if (el) {
+                el.removeAttribute('aria-invalid');
+                el.style.borderColor = '';
+                el.style.boxShadow = '';
+            }
+            return contact;
+        }
         async function xbLandingSignUp() {
+            if (!xbValidateRegContact()) return;
             const pwd=(document.getElementById('regPasswordInput').value||'');
             const conf=(document.getElementById('regConfirmInput').value||'');
             if(pwd && conf && pwd!==conf) return showToast('Password and confirmation do not match.');
@@ -48312,7 +48337,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         async function executeWebCloudSignUp() {
             const rawUname = (document.getElementById('regUsernameInput').value || '').trim().replace(/^@/, '').replace(/\s+/g, '');
-            const contact = (document.getElementById('regContactInput').value || '').trim() || '-';
+            const contact = xbValidateRegContact();
+            if (!contact) return;
             const rawPwd = (document.getElementById('regPasswordInput').value || '').trim();
 
             if (rawUname.length < 3) return showToast('⚠️ Username must be at least 3 characters!');
