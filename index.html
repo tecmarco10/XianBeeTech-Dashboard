@@ -13288,6 +13288,133 @@
             }
             #enterpriseAuthGate .xp-auth-card.xb-morph-octa::after { opacity:0 !important; }
 
+
+            /* DIAGONAL-TETAP-UKURAN-TETAP 2026-12-17 (video HP Abie):
+               1) Garis diagonal sebelumnya band gradient terpisah:
+                  ketebalan tidak sama rata dgn garis kotak, posisinya
+                  terlalu ke bawah/ke dalam, dan HILANG saat animasi
+                  (opacity dimatikan di xb-morph-octa).
+                  Sekarang SELURUH border oktagon digambar satu
+                  kesatuan oleh ::after: polygon evenodd (luar = bentuk
+                  oktagon persis tepi potongan sudut, dalam = inset
+                  tegak lurus tepat 3px di SEMUA sisi termasuk
+                  diagonal). Jadi diagonal tepat menempel di tepi
+                  potongan, sejajar & menyambung border atas/samping,
+                  sama tebal/warna/terang, dan clip-path-nya
+                  bertransisi mengikuti morph sehingga tetap terlihat
+                  selama animasi.
+               2) Ukuran kotak TETAP: zoom scale morph dimatikan dan
+                  tinggi kotak dikunci tetap di mode Sign In maupun
+                  Create Account (sebelumnya Create one memperbesar,
+                  Sign In memperkecil). Ruang atas tidak diubah. */
+            #enterpriseAuthGate .xp-auth-card {
+                border:0 !important;
+                clip-path:polygon(34px 0,calc(100% - 34px) 0,100% 34px,100% calc(100% - 34px),calc(100% - 34px) 100%,34px 100%,0 calc(100% - 34px),0 34px);
+                transition:clip-path .62s cubic-bezier(.22,1,.36,1), box-shadow .55s ease, background .55s ease;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa {
+                transform:none !important;
+                clip-path:polygon(56px 0,calc(100% - 56px) 0,100% 56px,100% calc(100% - 56px),calc(100% - 56px) 100%,56px 100%,0 calc(100% - 56px),0 56px);
+                box-shadow:inset 0 0 44px rgba(34,211,238,.16), 0 0 26px rgba(34,211,238,.30), 0 24px 60px rgba(0,0,0,.55);
+            }
+            #enterpriseAuthGate .xp-auth-card::before {
+                clip-path:polygon(34px 0,calc(100% - 34px) 0,100% 34px,100% calc(100% - 34px),calc(100% - 34px) 100%,34px 100%,0 calc(100% - 34px),0 34px);
+                transition:clip-path .62s cubic-bezier(.22,1,.36,1);
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::before {
+                clip-path:polygon(56px 0,calc(100% - 56px) 0,100% 56px,100% calc(100% - 56px),calc(100% - 56px) 100%,56px 100%,0 calc(100% - 56px),0 56px);
+            }
+            #enterpriseAuthGate .xp-auth-card::after,
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::after {
+                content:""; position:absolute; inset:0; width:auto; height:auto;
+                z-index:6; pointer-events:none;
+                opacity:1 !important;
+                background:rgba(34,211,238,.88);
+                filter:drop-shadow(0 0 6px rgba(34,211,238,.45));
+                transition:clip-path .62s cubic-bezier(.22,1,.36,1);
+            }
+            #enterpriseAuthGate .xp-auth-card::after {
+                clip-path:polygon(evenodd,
+                    34px 0,calc(100% - 34px) 0,100% 34px,100% calc(100% - 34px),calc(100% - 34px) 100%,34px 100%,0 calc(100% - 34px),0 34px,
+                    35.66px 4px,calc(100% - 35.66px) 4px,calc(100% - 4px) 35.66px,calc(100% - 4px) calc(100% - 35.66px),calc(100% - 35.66px) calc(100% - 4px),35.66px calc(100% - 4px),4px calc(100% - 35.66px),4px 35.66px);
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::after {
+                clip-path:polygon(evenodd,
+                    56px 0,calc(100% - 56px) 0,100% 56px,100% calc(100% - 56px),calc(100% - 56px) 100%,56px 100%,0 calc(100% - 56px),0 56px,
+                    57.66px 4px,calc(100% - 57.66px) 4px,calc(100% - 4px) 57.66px,calc(100% - 4px) calc(100% - 57.66px),calc(100% - 57.66px) calc(100% - 4px),57.66px calc(100% - 4px),4px calc(100% - 57.66px),4px 57.66px);
+            }
+            @media (max-width:959px) {
+                #enterpriseAuthGate .xp-auth-card {
+                    height:404px !important;
+                    min-height:404px !important;
+                    max-height:404px !important;
+                    flex:0 0 auto !important;
+                    overflow:hidden;
+                }
+            }
+            @media (max-width:959px) and (max-height:740px) {
+                #enterpriseAuthGate .xp-auth-card {
+                    height:min(404px,56dvh) !important;
+                    min-height:min(404px,56dvh) !important;
+                    max-height:min(404px,56dvh) !important;
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #enterpriseAuthGate .xp-auth-card,
+                #enterpriseAuthGate .xp-auth-card::before,
+                #enterpriseAuthGate .xp-auth-card::after { transition:none !important; }
+            }
+
+            /* DIAG-SAMA 2026-12-17 (screenshot Abie): diagonal pojok
+               KIRI ATAS terlihat lebih kecil/pendek dari 3 pojok lain
+               karena tertutup lapisan di atasnya & drop-shadow yang
+               terpotong clip-path. Ring border oktagon dinaikkan ke
+               lapisan teratas, warna solid penuh, tanpa filter, agar
+               keempat diagonal sama panjang/tebal/terang/simetris. */
+            #enterpriseAuthGate .xp-auth-card::before { z-index:4; }
+            #enterpriseAuthGate .xp-auth-card::after,
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::after {
+                z-index:50;
+                opacity:1 !important;
+                background:#22d3ee;
+                filter:none;
+            }
+
+            /* DIAG-RATA-2: penyebab taper tengah diagonal kiri atas
+               adalah backdrop-filter:blur pada segitiga kaca
+               (z-index 60, di atas ring border) yang mengaburkan
+               garis diagonal tepat di belakang sisi miringnya.
+               Blur segitiga dimatikan agar diagonal tampil tebal
+               merata ujung ke ujung seperti pojok lain. */
+            .xb-tri-shard::before {
+                backdrop-filter:none !important;
+                -webkit-backdrop-filter:none !important;
+            }
+
+            /* DIAG-RATA-3: akar taper diagonal kiri atas adalah
+               polygon evenodd satu path: garis sambungan dari
+               titik luar terakhir ke titik dalam pertama memotong
+               band diagonal kiri atas sehingga menyempit di tengah.
+               Ring sekarang: clip-path oktagon luar + mask
+               mengecualikan oktagon dalam (SVG), tanpa garis
+               sambungan, tebal merata di keempat diagonal. */
+            #enterpriseAuthGate .xp-auth-card::after {
+                clip-path:polygon(34px 0,calc(100% - 34px) 0,100% 34px,100% calc(100% - 34px),calc(100% - 34px) 100%,34px 100%,0 calc(100% - 34px),0 34px);
+                -webkit-mask-image:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 366 404' preserveAspectRatio='none'%3E%3Cpolygon points='35.66,4 330.34,4 362,35.66 362,368.34 330.34,400 35.66,400 4,368.34 4,35.66' fill='%23000'/%3E%3C/svg%3E");
+                -webkit-mask-size:100% 100%,100% 100%;
+                -webkit-mask-composite:xor;
+                mask-image:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 366 404' preserveAspectRatio='none'%3E%3Cpolygon points='35.66,4 330.34,4 362,35.66 362,368.34 330.34,400 35.66,400 4,368.34 4,35.66' fill='%23000'/%3E%3C/svg%3E");
+                mask-size:100% 100%,100% 100%;
+                mask-composite:exclude;
+            }
+            #enterpriseAuthGate .xp-auth-card.xb-morph-octa::after {
+                clip-path:polygon(56px 0,calc(100% - 56px) 0,100% 56px,100% calc(100% - 56px),calc(100% - 56px) 100%,56px 100%,0 calc(100% - 56px),0 56px);
+                -webkit-mask-image:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 366 404' preserveAspectRatio='none'%3E%3Cpolygon points='57.66,4 308.34,4 362,57.66 362,346.34 308.34,400 57.66,400 4,346.34 4,57.66' fill='%23000'/%3E%3C/svg%3E");
+                mask-image:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 366 404' preserveAspectRatio='none'%3E%3Cpolygon points='57.66,4 308.34,4 362,57.66 362,346.34 308.34,400 57.66,400 4,346.34 4,57.66' fill='%23000'/%3E%3C/svg%3E");
+            }
+
+
+
         </style>
 
         <!-- 60FPS INSTITUTIONAL MARKET DEPTH & CANDLESTICK CANVAS -->
