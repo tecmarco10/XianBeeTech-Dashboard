@@ -47338,8 +47338,58 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
            pecah berkeping-keping, teks tombol berhamburan jauh sambil
            muter. Tanpa garis bulet menyebar. Proses login/daftar tetap
            jalan seperti biasa; tombol pulih setelah animasi. */
+        /* BUNYI KACA 2026-12-17: retak lalu pecah pakai Web Audio API,
+           tanpa file eksternal. Singkat dan volume wajar. Diam bila tab
+           tidak aktif; reduced-motion dicek pemanggil (xbGlassShatter). */
+        let xbAudioCtx = null;
+        function xbGlassSound() {
+            try {
+                if (document.hidden) return;
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return;
+                if (!xbAudioCtx) xbAudioCtx = new AC();
+                const ac = xbAudioCtx;
+                if (ac.state === 'suspended') ac.resume();
+                const t0 = ac.currentTime;
+                const master = ac.createGain();
+                master.gain.value = 0.16;
+                master.connect(ac.destination);
+                // Buffer noise pendek dipakai ulang untuk retak dan pecah
+                const len = Math.floor(ac.sampleRate * 0.5);
+                const buf = ac.createBuffer(1, len, ac.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+                const noiseHit = (start, dur, freq, type, vol) => {
+                    const src = ac.createBufferSource(); src.buffer = buf;
+                    const flt = ac.createBiquadFilter(); flt.type = type; flt.frequency.value = freq; flt.Q.value = 0.9;
+                    const g = ac.createGain();
+                    g.gain.setValueAtTime(vol, start);
+                    g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+                    src.connect(flt); flt.connect(g); g.connect(master);
+                    src.start(start); src.stop(start + dur + 0.02);
+                };
+                // Fase retak: bunyi retak kecil menjalar (0-190ms, sama animasi)
+                [0, 0.04, 0.09, 0.14].forEach((off, i) => {
+                    noiseHit(t0 + off, 0.05, 2600 + i * 700 + Math.random() * 600, 'highpass', 0.35);
+                });
+                // Fase pecah di 190ms: hantaman kaca + denting kepingan
+                noiseHit(t0 + 0.19, 0.28, 3200, 'bandpass', 0.9);
+                noiseHit(t0 + 0.19, 0.16, 5200, 'highpass', 0.5);
+                for (let i = 0; i < 9; i++) {
+                    const start = t0 + 0.19 + Math.random() * 0.22;
+                    const osc = ac.createOscillator(); osc.type = 'sine';
+                    osc.frequency.value = 2800 + Math.random() * 3800;
+                    const g = ac.createGain();
+                    g.gain.setValueAtTime(0.12, start);
+                    g.gain.exponentialRampToValueAtTime(0.001, start + 0.14 + Math.random() * 0.12);
+                    osc.connect(g); g.connect(master);
+                    osc.start(start); osc.stop(start + 0.3);
+                }
+            } catch (e) { /* bunyi gagal tidak boleh mengganggu login */ }
+        }
         function xbGlassShatter(b, label) {
             if (!b || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            xbGlassSound();
             const r = b.getBoundingClientRect();
             if (!r.width) return;
             const cv = document.createElement('canvas');
