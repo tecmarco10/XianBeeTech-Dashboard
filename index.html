@@ -15966,12 +15966,34 @@
                         if (rawHashUser) { const hu = JSON.parse(rawHashUser); if (hu && hu.id) return hu; }
                     }
                 } catch (e) {}
-                const cachedId = localStorage.getItem('xb_tg_id') || '';
                 const wasTelegramDisconnected = localStorage.getItem('xb_tg_disconnected') === 'true';
-                if (cachedId && (isTelegramMiniAppEnv() || wasTelegramDisconnected)) {
-                    const cachedName = String(localStorage.getItem('xb_uname') || localStorage.getItem('xb_tg_last_handle') || '').replace(/^@/, '');
+                const inMiniApp = isTelegramMiniAppEnv();
+                const cachedName = String(localStorage.getItem('xb_uname') || localStorage.getItem('xb_tg_last_handle') || '').replace(/^@/, '');
+                const cachedId = String(localStorage.getItem('xb_tg_id') || '').trim();
+                if (/^\d+$/.test(cachedId) && (inMiniApp || wasTelegramDisconnected)) {
                     return { id: cachedId, username: cachedName };
                 }
+                // Bot bisa membuka Web App dengan ?uid=&uname= dan
+                // redirect domain membuang hash tgWebAppData, jadi
+                // initData kosong walau benar-benar dari bot.
+                const botUid = String(new URLSearchParams(window.location.search).get('uid') || '').trim();
+                if (/^\d+$/.test(botUid) && (inMiniApp || wasTelegramDisconnected)) {
+                    const botUname = String(new URLSearchParams(window.location.search).get('uname') || '').replace(/^@/, '');
+                    return { id: botUid, username: botUname || cachedName };
+                }
+                // Sesi Telegram sebelumnya: flag disconnected hanya
+                // ditulis saat sign out dari Telegram, dan xb_uid
+                // numerik adalah ID Telegram akun itu.
+                const storedUid = String(localStorage.getItem('xb_uid') || '').trim();
+                if (wasTelegramDisconnected && /^\d+$/.test(storedUid)) {
+                    return { id: storedUid, username: cachedName };
+                }
+                try {
+                    const curId = String(typeof currentUserId !== 'undefined' ? currentUserId : '').trim();
+                    if (wasTelegramDisconnected && /^\d+$/.test(curId)) {
+                        return { id: curId, username: cachedName };
+                    }
+                } catch (e) {}
                 return null;
             }
             function xbEnterTelegramSessionInPlace() {
@@ -15982,6 +16004,8 @@
                 sessionStorage.removeItem('xb_guest_preview');
                 localStorage.setItem('xb_tg_id', String(u.id));
                 localStorage.setItem('xb_uid', String(u.id));
+                localStorage.setItem('xb_web_logged_in', 'true');
+                localStorage.setItem('xb_auth_provider', 'telegram');
                 if (u.username) {
                     localStorage.setItem('xb_username', String(u.username));
                     localStorage.setItem('xb_uname', String(u.username));
@@ -16407,7 +16431,12 @@
                     // Telegram Mode: lock session & require explicit Reconnect Telegram
                     localStorage.setItem('xb_tg_last_handle', getTelegramNativeHandle());
                     const xbOutTgUser = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
-                    if (xbOutTgUser && xbOutTgUser.id) localStorage.setItem('xb_tg_id', String(xbOutTgUser.id));
+                    const xbOutTgId = (xbOutTgUser && xbOutTgUser.id) ? String(xbOutTgUser.id)
+                        : (/^\d+$/.test(String(typeof currentUserId !== 'undefined' ? currentUserId : '')) ? String(currentUserId) : '');
+                    if (xbOutTgId) {
+                        localStorage.setItem('xb_tg_id', xbOutTgId);
+                        localStorage.setItem('xb_uid', xbOutTgId);
+                    }
                     localStorage.setItem('xb_tg_disconnected', 'true');
 
                     // Langsung reload agar splash tampil dulu; login portal
@@ -20906,6 +20935,7 @@ function renderXbExBody(forceFull = false) {
             return null;
         })();
         if (tgUser && tgUser.id) { try { localStorage.setItem('xb_tg_id', String(tgUser.id)); } catch (e) {} }
+        else if (/^\d+$/.test(String(urlParams.get('uid') || ''))) { try { localStorage.setItem('xb_tg_id', String(urlParams.get('uid'))); } catch (e) {} }
         let currentUserId = urlParams.get('uid') || (tgUser ? String(tgUser.id) : (localStorage.getItem('xb_uid') || 'Client-Web'));
         let currentUsername = urlParams.get('uname') || (tgUser ? (tgUser.username || tgUser.first_name) : (localStorage.getItem('xb_uname') || 'XianBeeClient'));
         let currentFullName = (tgUser ? `${tgUser.first_name || ''} ${tgUser.last_name || ''}`.trim() : currentUsername) || 'Client';
@@ -49284,15 +49314,73 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             const fullName = String(profile.name || '').trim() || email.split('@')[0];
             const picture = String(profile.picture || '').trim();
-            // ALUR GOOGLE DIBEDAKAN 2026-12-18: sesi lokal TIDAK dibuat
-            // sebelum backend memastikan akunnya. Sign In + Google yang
-            // belum terdaftar -> notif Create Account with Google, bukan
-            // otomatis buat akun. Create Account + Google -> backend
-            // membuat akun dan menyimpannya ke spreadsheet. Email yang
-            // sudah terdaftar manual/Google -> peringatan dari backend.
+            // INSTAN seperti OTP 2026-12-18: dashboard tampil seketika
+            // begitu profil Google diterima, verifikasi backend
+            // google_login jalan di belakang. UID provisional sama
+            // persis rumus backend (prefix 89 + hash sub/email) dan
+            // username dari email / sesi tersimpan, jadi yang tampil
+            // memang akunnya. Kalau backend menolak (belum terdaftar,
+            // email sudah terdaftar, jaringan gagal), sesi provisional
+            // dibatalkan dan user kembali ke login + pesan error,
+            // persis pola OTP/Forgot. Sync cloud menunggu backend OK.
+            const xbGoogleHash = (str) => {
+                let h = 5381;
+                for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+                return h;
+            };
+            const provUid = '89' + String(10000000 + (xbGoogleHash(String(profile.sub || '') || email) % 90000000));
+            const sameStoredEmail = String(localStorage.getItem('xb_web_user_email') || '').trim().toLowerCase() === email;
+            const provUsername = ((sameStoredEmail && localStorage.getItem('xb_uname'))
+                ? String(localStorage.getItem('xb_uname'))
+                : email.split('@')[0].replace(/\+.*$/, '').replace(/[^a-z0-9._-]/gi, '.').replace(/^\.+|\.+$/g, '')
+            ).replace(/^@/, '').slice(0, 32) || 'user';
+            const sessionKeys = ['xb_web_logged_in', 'xb_uid', 'xb_uname', 'xb_username',
+                'xb_web_user_email', 'xb_fullname', 'xb_auth_provider', 'xb_avatar', 'xb_tg_disconnected'];
+            const prevSession = {};
+            sessionKeys.forEach(k => { prevSession[k] = localStorage.getItem(k); });
+            const prevGlobals = {
+                uid: currentUserId, uname: currentUsername, full: currentFullName,
+                web: isWebCloudAuthenticated, guest: isGuestPreviewSession
+            };
+            const rollbackGoogle = () => {
+                sessionKeys.forEach(k => {
+                    if (prevSession[k] === null) localStorage.removeItem(k);
+                    else localStorage.setItem(k, prevSession[k]);
+                });
+                currentUserId = prevGlobals.uid;
+                currentUsername = prevGlobals.uname;
+                currentFullName = prevGlobals.full;
+                isWebCloudAuthenticated = prevGlobals.web;
+                isGuestPreviewSession = prevGlobals.guest;
+                const gate = document.getElementById('enterpriseAuthGate');
+                if (gate) gate.classList.add('active');
+                try { renderViewport(); } catch (e) {}
+            };
+            // Masuk dashboard SEKETIKA (provisional).
+            currentUserId = (sameStoredEmail && localStorage.getItem('xb_uid')) || provUid;
+            currentUsername = provUsername;
+            currentFullName = fullName;
+            isWebCloudAuthenticated = true;
+            isGuestPreviewSession = false;
+            localStorage.removeItem('xb_tg_disconnected');
+            sessionStorage.removeItem('xb_guest_preview');
+            localStorage.setItem('xb_web_logged_in', 'true');
+            localStorage.setItem('xb_uid', currentUserId);
+            localStorage.setItem('xb_uname', currentUsername);
+            localStorage.setItem('xb_web_user_email', email);
+            localStorage.setItem('xb_fullname', fullName);
+            localStorage.setItem('xb_auth_provider', 'google');
+            if (picture) localStorage.setItem('xb_avatar', picture);
+            else localStorage.removeItem('xb_avatar');
+            updateTopBalance();
+            checkAdminVisibility();
+            checkInitialAuthGate();
+            renderViewport();
+            xbLandingSuccess();
+            showToast(`✅ Welcome, @${currentUsername}! Signed in with Google.`);
+            // Verifikasi backend di belakang.
             let gData = null;
             try {
-                showToast(xbGoogleIntent === 'signup' ? 'Creating your account with Google...' : 'Checking your Google account...');
                 const gRes = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -49308,53 +49396,38 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 gData = await gRes.json();
             } catch (e) {
                 xbGoogleBusy = false;
+                rollbackGoogle();
                 return showToast('❌ Google account could not be verified. Check your connection and try again.');
             }
             if (!gData || !gData.result || !gData.user) {
                 xbGoogleBusy = false;
+                rollbackGoogle();
                 const gErr = (gData && gData.error) || 'Google sign-in failed. Please try again.';
                 showToast('⚠️ ' + gErr);
                 if (gData && gData.code === 'GOOGLE_NOT_REGISTERED') {
-                    // Arahkan ke Create Account agar klik Google berikutnya
-                    // memang membuat akun (tersimpan spreadsheet).
                     try { xbLandingShowSignup(); } catch (e) {}
                 }
                 return;
             }
             const gUser = gData.user;
-            const username = String(gUser.username || email.split('@')[0]).replace(/^@/, '').slice(0, 32);
+            const username = String(gUser.username || provUsername).replace(/^@/, '').slice(0, 32);
             const googleUid = String(gUser.user_id || '');
             if (!googleUid) {
                 xbGoogleBusy = false;
+                rollbackGoogle();
                 return showToast('❌ Google sign-in failed: no account returned. Please try again.');
             }
-            const sameUser = localStorage.getItem('xb_uid') === googleUid;
-
+            const sameUser = prevSession.xb_uid === googleUid;
             if (!sameUser) {
-                // Bersihkan cache akun sebelumnya agar tidak tercampur
                 ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
                  'xb_saved_cart', 'xb_deleted_notif_ids',
                  'xb_bot_pin_hash', 'xb_user_pin'].forEach(k => localStorage.removeItem(k));
                 setAuthoritativeBalance(0, true);
             }
-
             currentUserId = googleUid;
             currentUsername = username;
-            currentFullName = fullName;
-            isWebCloudAuthenticated = true;
-            isGuestPreviewSession = false;
-
-            localStorage.removeItem('xb_tg_disconnected');
-            sessionStorage.removeItem('xb_guest_preview');
-            localStorage.setItem('xb_web_logged_in', 'true');
             localStorage.setItem('xb_uid', currentUserId);
             localStorage.setItem('xb_uname', currentUsername);
-            localStorage.setItem('xb_web_user_email', email);
-            localStorage.setItem('xb_fullname', fullName);
-            localStorage.setItem('xb_auth_provider', 'google');
-            if (picture) localStorage.setItem('xb_avatar', picture);
-            else localStorage.removeItem('xb_avatar');
-
             xbGoogleBusy = false;
             if (gUser.balance !== undefined && gUser.balance !== null) {
                 try { setAuthoritativeBalance(Number(gUser.balance) || 0, true); } catch (e) {}
@@ -49364,21 +49437,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 checkAdminVisibility();
                 checkInitialAuthGate();
                 renderViewport();
-                xbLandingSuccess();
-                showToast(gData.is_new
-                    ? `✅ Account created, @${currentUsername}! Welcome to XianBee-Tech.`
-                    : `✅ Welcome, @${currentUsername}! Signed in with Google.`);
-                // Tarik saldo/vault cloud seperti login biasa, di latar
-                // belakang agar masuk dashboard tidak menunggu jaringan.
+                if (gData.is_new) showToast(`✅ Account created, @${currentUsername}! Welcome to XianBee-Tech.`);
                 try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
             };
-            // SET PASSWORD SETELAH CREATE ACCOUNT WITH GOOGLE
-            // 2026-12-18: akun Google lahir tanpa password. Tampilkan
-            // page Create Password (Password + Confirm, gaya clean)
-            // sebelum masuk dashboard, simpan hash ke spreadsheet,
-            // agar langsung bisa login manual email + password ke
-            // akun yang sama. Akun Google lama yang belum punya
-            // password juga diminta sekali saat Continue with Google.
+            // SET PASSWORD SETELAH CREATE ACCOUNT WITH GOOGLE:
+            // akun Google lahir tanpa password -> page Create Password;
+            // dashboard sudah tampil di belakangnya.
             const xbNeedsPassword = (gData.needs_password === true) ||
                 (gData.needs_password === undefined && gUser.has_password !== true && gData.is_new === true);
             if (xbNeedsPassword && typeof window.xbOpenSetPassword === 'function') {
@@ -49392,7 +49456,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             xbFinishGoogleEnter();
         }
-
         function xbGoogleCredentialCallback(response) {
             const payload = xbGoogleDecodeCredential(response && response.credential);
             if (!payload || payload.aud !== XB_GOOGLE_CLIENT_ID ||
@@ -49479,6 +49542,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbGoogleBusy = true;
             xbGoogleFallbackTried = false;
             try { xbPortalSound(); } catch (e) {}
+            try { if (typeof xbOtpWarmup === 'function') xbOtpWarmup(); } catch (e) {}
             if (window.google && google.accounts && google.accounts.id) {
                 xbGoogleStart();
                 return;
