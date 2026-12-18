@@ -3,6 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <script>
+    /* Audit 2026-12-18: cache xb_* yang korup (JSON rusak) sebelumnya
+       membunuh script utama (cart/activeTab tidak terdefinisi, dashboard
+       mati). Buang hanya nilai xb_* berbentuk JSON yang gagal di-parse;
+       nilai normal tidak disentuh. */
+    (function(){var JK={'xb_adm_boost_queue_cache':1,'xb_admin_flash_accs':1,'xb_admin_flash_cfg':1,'xb_admin_notifs':1,'xb_bst_mon_last_focus_v1':1,'xb_bst_mon_persisted_logs_v1':1,'xb_bst_mon_persisted_orders_v1':1,'xb_buyer_notifs':1,'xb_cached_digital_stock_arr':1,'xb_cached_live_stock_arr':1,'xb_cached_sold_stock_arr':1,'xb_cached_vip_holders':1,'xb_custom_vouchers':1,'xb_cyber_telem_cache_v2':1,'xb_deleted_notif_ids':1,'xb_global_theme_cfg':1,'xb_gsheet_telemetry':1,'xb_helpdesk_logs':1,'xb_known_stock_unames':1,'xb_login_cache_v1':1,'xb_oxa_handled_invoices':1,'xb_p2p_recent_contacts':1,'xb_pat_age_audit_cache':1,'xb_pending_invoices':1,'xb_pinned_stock_alert':1,'xb_purchased_vault':1,'xb_pv_health_map':1,'xb_rail_chat_cache_v1':1,'xb_resolved_actions':1,'xb_saved_cart':1,'xb_store_box_vis':1,'xb_tx_history':1,'xb_vlt_checklist_v2':1,'xb_web_user':1,'xb_active_nego_deal':1};try{[localStorage,sessionStorage].forEach(function(st){try{var bad=[];for(var i=0;i<st.length;i++){var k=st.key(i);if(!k||k.indexOf('xb_')!==0)continue;var v=st.getItem(k);if(!v)continue;var t=v.trim();if(JK[k]||t.charAt(0)==='{'||t.charAt(0)==='['){try{JSON.parse(v);}catch(e){bad.push(k);}}}bad.forEach(function(k){st.removeItem(k);});}catch(e){}});}catch(e){}})();
+    </script>
     <style>html{background:#04101f}body{margin:0;background:radial-gradient(circle at 50% 40%,#0a1a33 0%,#04101f 55%,#02040a 100%)}</style>
     <style>
 /* ===== Splash XianBee kotak full 1 layar (drawing dari atas + portal) =====
@@ -19269,7 +19276,7 @@ function renderXbExBody(forceFull = false) {
                 const st = window._xbExState || {};
                 const ord = st.pendingOrder || {};
                 const buyer = xbExGetBuyerIdentity();
-                const invId = 'INV-EX-' + Math.floor(10000 + Math.random() * 89999);
+                const invId = 'INV-EX-' + Math.floor(10000000 + Math.random() * 89999999);
                 const payload = {
                     action: 'xb_exchange_order',
                     invoice_id: invId,
@@ -20941,7 +20948,6 @@ function renderXbExBody(forceFull = false) {
         const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
         if (tg) { try { tg.expand(); tg.ready(); } catch(e){} }
 
-        const BOT_TOKEN = "";
         const ADMIN_IDS = ["6740043923", "7095661271"];
         const CHANNEL_ID = "-1002983831228";
         const GROUP_ID = "-1002609111408";
@@ -21333,6 +21339,15 @@ function renderXbExBody(forceFull = false) {
         
 
         async function syncCloudStateWithGSheet(mode = 'pull', extraPayload = {}) {
+            if (mode === 'pull') {
+                if (window._xbCloudPullPromise) return window._xbCloudPullPromise;
+                window._xbCloudPullPromise = _syncCloudStateWithGSheetInner(mode, extraPayload)
+                    .finally(() => { window._xbCloudPullPromise = null; });
+                return window._xbCloudPullPromise;
+            }
+            return _syncCloudStateWithGSheetInner(mode, extraPayload);
+        }
+        async function _syncCloudStateWithGSheetInner(mode = 'pull', extraPayload = {}) {
             try {
                 const isAdmin = ADMIN_IDS.includes(String(currentUserId));
                 const localCart = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
@@ -21651,6 +21666,7 @@ function renderXbExBody(forceFull = false) {
 
         // Fast-poll 5 detik saat pembeli baru saja mengirim penawaran (maks 10 menit)
         setInterval(() => {
+            if (document.hidden) return;
             const until = parseInt(sessionStorage.getItem('xb_pending_nego_until') || '0', 10);
             if (until > Date.now() && !getActiveBuyerNegoDeal()) {
                 syncCloudStateWithGSheet('pull');
@@ -23139,6 +23155,15 @@ function renderXbExBody(forceFull = false) {
         } catch (e) {}
 
         async function syncGoogleSheetInventory(notify = false, isRetry = false) {
+            if (!isRetry && window._xbPullStockPromise) return window._xbPullStockPromise;
+            const _p = _syncGoogleSheetInventoryInner(notify, isRetry);
+            if (!isRetry) {
+                window._xbPullStockPromise = _p.finally(() => { window._xbPullStockPromise = null; });
+                return window._xbPullStockPromise;
+            }
+            return _p;
+        }
+        async function _syncGoogleSheetInventoryInner(notify = false, isRetry = false) {
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
@@ -23267,7 +23292,7 @@ function renderXbExBody(forceFull = false) {
             }
         }
         syncGoogleSheetInventory(false);
-        setInterval(() => syncGoogleSheetInventory(false), 45000);
+        setInterval(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 45000);
 
         // Remove Flash Sale accounts automatically when expired or sold out
         function cleanupExpiredOrSoldFlashAccounts() {
@@ -24386,7 +24411,7 @@ function renderXbExBody(forceFull = false) {
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Executing on Server...'; }
             if (errEl) errEl.innerText = '';
 
-            const invId = 'INV-VIP-' + Math.floor(10000 + Math.random() * 89999);
+            const invId = 'INV-VIP-' + Math.floor(10000000 + Math.random() * 89999999);
             const dispUser = currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`;
             const fullTarget = ord.zone ? `${ord.target} (${ord.zone})` : ord.target;
 
@@ -31547,18 +31572,21 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             if (typeof initiateTopUp === 'function') {
                 initiateTopUp(amt, 'USDT');
             } else if (typeof openOxaPayInstantGateway === 'function') {
-                const invId = 'DEP-USDT-' + Math.floor(10000 + Math.random() * 89999);
+                const invId = 'DEP-USDT-' + Math.floor(10000000 + Math.random() * 89999999);
                 openOxaPayInstantGateway(invId, `Wallet Top-Up ($${amt.toFixed(2)} USDT)`, `@${currentUsername}`, amt, true, false, [], false);
             }
         }
 
         function createWalDepIdrInvoice() {
+            const _nowDep = Date.now();
+            if (_nowDep - (window._xbWalDepIdrLastTs || 0) < 1500) return;
+            window._xbWalDepIdrLastTs = _nowDep;
             const idrAmt = parseInt(window._walDepState.idrAmt || 0, 10);
             if (isNaN(idrAmt) || idrAmt < 50000) {
                 return showToast('⚠️ Minimum IDR deposit is Rp 50.000!');
             }
             const usdtAmt = parseFloat((idrAmt / liveUsdtIdrRate).toFixed(2));
-            const invId = 'DEP-IDR-' + Math.floor(10000 + Math.random() * 89999);
+            const invId = 'DEP-IDR-' + Math.floor(10000000 + Math.random() * 89999999);
             const methodKey = window._walDepState.idrMethod || 'QRIS';
 
             const idrFmt = 'Rp ' + idrAmt.toLocaleString('id-ID');
@@ -32068,7 +32096,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             const rawTarget = String(st.recipient || '').trim().replace(/^@/, '');
             const amt = parseFloat(st.amount || 0);
             const newSenderBal = Math.max(0, userBalanceUsdt - amt);
-            const trfId = 'TRF-' + Math.floor(10000 + Math.random() * 89999);
+            const trfId = 'TRF-' + Math.floor(10000000 + Math.random() * 89999999);
 
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
@@ -32444,7 +32472,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     }
                     const newHash = (typeof md5Hash === 'function') ? md5Hash(st.newPin) : '';
                     if (newHash) localStorage.setItem('xb_bot_pin_hash', newHash);
-                    localStorage.setItem('xb_user_pin', st.newPin);
+                    localStorage.removeItem('xb_user_pin');
                     if (typeof scheduleCloudStatePush === 'function' && newHash) {
                         scheduleCloudStatePush({ pin_hash: newHash });
                     }
@@ -32526,8 +32554,13 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         // 💳 9. WALLET & DEPOSIT TAB (LEGACY HELPERS KEPT INTACT)
         // =========================================================
         async function syncWalletBalanceInWeb() {
-            const btn = document.getElementById('btnWebSyncBal');
-            if (btn) btn.innerText = '⏳ Syncing...';
+            if (window._xbSyncBalBusy) return;
+            window._xbSyncBalBusy = true;
+            try { return await _syncWalletBalanceInWebInner(); }
+            finally { window._xbSyncBalBusy = false; }
+        }
+        async function _syncWalletBalanceInWebInner() {
+            document.querySelectorAll('#btnWebSyncBal').forEach(b => { b.innerText = '⏳ Syncing...'; });
 
             await fetchRealTimeUsdtIdrRate();
             // Tarik langsung saldo resmi dari Sheet2 (Master Wallet Ledger)
@@ -37726,7 +37759,7 @@ let _ghAgeCheckerResults = [];
             } catch (e) {}
         }
         setTimeout(pullGlobalStoreBoxVisibility, 350);
-        setInterval(pullGlobalStoreBoxVisibility, 30000);
+        setInterval(() => { if (!document.hidden) pullGlobalStoreBoxVisibility(); }, 30000);
 
         function toggleAdminStoreBoxVis(key) {
             const cfg = getStoreBoxVisibilityCfg();
@@ -41841,6 +41874,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
         setTimeout(() => { updateCartUI(true); syncCloudStateWithGSheet('pull'); }, 80);
         setInterval(() => {
+            if (document.hidden) return;
             if (document.getElementById('paymentGatewayModal')?.classList.contains('active')) return;
             syncCloudStateWithGSheet('pull');
         }, 15000);
@@ -42229,7 +42263,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             const newHash = md5Hash(newPin);
             localStorage.setItem('xb_bot_pin_hash', newHash);
-            localStorage.setItem('xb_user_pin', newPin);
+            localStorage.removeItem('xb_user_pin');
             scheduleCloudStatePush({ pin_hash: newHash, old_pin_hash: oldVal ? md5Hash(oldVal) : '' });
 
             const pinChangeMsg = (
@@ -42543,7 +42577,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function processPaymentFlow(itemsList, totalUsdt, method, isFromCart = false) {
-            const invId = 'INV-XIAN-' + Math.floor(10000 + Math.random() * 90000);
+            const invId = 'INV-XIAN-' + Math.floor(10000000 + Math.random() * 90000000);
             const summaryTitle = itemsList.map(x => x.title).join(' + ');
             const targetStr = itemsList.map(x => x.target).join(', ');
 
@@ -42579,7 +42613,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (isNaN(amountUsdt) || amountUsdt < 5) {
                 return showToast('Minimum deposit amount is 5.00 USDT!');
             }
-            const invId = 'INV-TOPUP-' + Math.floor(10000 + Math.random() * 90000);
+            const invId = 'INV-TOPUP-' + Math.floor(10000000 + Math.random() * 90000000);
             if (currencyMode === 'IDR') {
                 openIdrPaymentGatewayModal(invId, `Wallet Balance Deposit (${amountUsdt.toFixed(2)} USDT)`, `@${currentUsername}`, amountUsdt, true, false, []);
             } else {
@@ -42807,6 +42841,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function submitIdrPaymentProofToAdmin() {
+            if (window._xbIdrProofBusy) return;
+            window._xbIdrProofBusy = true;
+            try { return await _submitIdrPaymentProofInner(); }
+            finally { window._xbIdrProofBusy = false; }
+        }
+        async function _submitIdrPaymentProofInner() {
             if (!_pendingIdrOrderCtx) return;
             const fileInput = document.getElementById('idrProofFileInput');
             const file = fileInput && fileInput.files ? fileInput.files[0] : null;
@@ -45363,8 +45403,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             box.innerHTML = `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                     <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                        ${d.avatar ? `<img src="${d.avatar}" style="width:20px;height:20px;border-radius:50%;border:1px solid #34d399;flex-shrink:0;">` : ''}
-                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.70rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${d.name}</span>
+                        ${d.avatar ? `<img src="${escXbEx(d.avatar)}" style="width:20px;height:20px;border-radius:50%;border:1px solid #34d399;flex-shrink:0;">` : ''}
+                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.70rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escXbEx(d.name)}</span>
                     </div>
                     <span style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:#34d399;flex-shrink:0;">● 200 OK</span>
                 </div>
@@ -46020,7 +46060,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Dispatching to Server...'; }
             if (errEl) errEl.innerText = '';
 
-            const invId = 'INV-SMM-' + Math.floor(10000 + Math.random() * 89999);
+            const invId = 'INV-SMM-' + Math.floor(10000000 + Math.random() * 89999999);
             const dispUser = currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`;
 
             try {
@@ -46295,7 +46335,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const estVal = baseP + (d.followers * 0.15) + (d.public_repos * 0.05);
                     out.innerHTML = `
                         <div style="padding:14px;border-radius:12px;background:var(--bg-soft);border:1px solid var(--success);display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-                            <img src="${d.avatar_url}" style="width:52px;height:52px;border-radius:50%;border:2px solid var(--success);">
+                            <img src="${escXbEx(d.avatar_url)}" style="width:52px;height:52px;border-radius:50%;border:2px solid var(--success);">
                             <div style="flex:1;">
                                 <div style="font-weight:800;color:var(--success);">🟢 ACCOUNT HEALTHY (200 OK) — @${d.login} (Year ${yr})</div>
                                 <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:3px;">
@@ -46474,7 +46514,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     <div style="padding:18px;border-radius:16px;background:var(--bg-soft);border:1.5px solid var(--success);box-shadow:var(--shadow-card);">
                         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;border-bottom:1px solid var(--border-subtle);padding-bottom:10px;">
                             <div style="display:flex;align-items:center;gap:10px;">
-                                ${avatarImg ? `<img src="${avatarImg}" style="width:48px;height:48px;border-radius:50%;border:2px solid var(--success);object-fit:cover;">` : ''}
+                                ${avatarImg ? `<img src="${escXbEx(avatarImg)}" style="width:48px;height:48px;border-radius:50%;border:2px solid var(--success);object-fit:cover;">` : ''}
                                 <div>
                                     <div style="display:flex;align-items:center;gap:6px;">
                                         <span style="font-size:0.7rem;font-weight:800;color:var(--success);letter-spacing:0.8px;">🟢 REAL-TIME VERIFIED</span>
@@ -47595,10 +47635,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function submitWebNegoOffer() {
+            if (window._xbNegoOfferBusy) return;
+            window._xbNegoOfferBusy = true;
+            try { return await _submitWebNegoOfferInner(); }
+            finally { window._xbNegoOfferBusy = false; }
+        }
+        async function _submitWebNegoOfferInner() {
             const offerUsdt = parseFloat(document.getElementById('negoOfferUsdt').value);
             const note = document.getElementById('negoBuyerNote').value.trim() || '-';
             const dispUser = currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`;
-            const negoId = 'NEG' + Math.floor(10000 + Math.random() * 90000);
+            const negoId = 'NEG' + Math.floor(10000000 + Math.random() * 90000000);
             const actionKey = `OFFER_${negoId}`;
 
             let origPrice = 0;
@@ -47731,6 +47777,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         // Handler when Admin clicks Accept / Counter / Decline from Web Admin Logs (Syncs & Disables Telegram Bot Buttons!)
         async function adminWebNegoDecision(notifIdx, decision) {
+            window._negoDecisionBusy = window._negoDecisionBusy || {};
+            const _negoLockKey = String(notifIdx);
+            if (window._negoDecisionBusy[_negoLockKey]) return;
+            window._negoDecisionBusy[_negoLockKey] = true;
+            try { return await _adminWebNegoDecisionInner(notifIdx, decision); }
+            finally { delete window._negoDecisionBusy[_negoLockKey]; }
+        }
+        async function _adminWebNegoDecisionInner(notifIdx, decision) {
             const adminList = JSON.parse(localStorage.getItem('xb_admin_notifs') || '[]');
             const notif = adminList[notifIdx];
             if (!notif || !notif.meta) return;
@@ -49109,8 +49163,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const init = String(th.username || 'CL').replace(/^@/, '').slice(0, 2).toUpperCase();
                     const unr = Number(th.unread_admin || 0);
                     return `
-                        <button type="button" class="xb-rail-item ${isAct ? 'active' : ''}" style="border-color:${isAct ? '#38bdf8' : ringCol};" title="@${xbEscChatHtml(th.username)}" onclick="selectRailSupportThread('${th.thread_key}')">
-                            ${th.avatar ? `<img src="${th.avatar}" alt="${xbEscChatHtml(init)}">` : `<span>${xbEscChatHtml(init)}</span>`}
+                        <button type="button" class="xb-rail-item ${isAct ? 'active' : ''}" style="border-color:${isAct ? '#38bdf8' : ringCol};" title="@${xbEscChatHtml(th.username)}" onclick="selectRailSupportThread(decodeURIComponent('${encodeURIComponent(th.thread_key).replace(/'/g,'%27')}'))">
+                            ${th.avatar ? `<img src="${xbEscChatHtml(th.avatar)}" alt="${xbEscChatHtml(init)}">` : `<span>${xbEscChatHtml(init)}</span>`}
                             ${unr > 0 ? `<span class="xb-rail-unread">${unr > 9 ? '9+' : unr}</span>` : ''}
                         </button>
                     `;
@@ -49182,7 +49236,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const mKey = String(m.msg_id || (activeTh.thread_key + '_' + idx));
                     const isShown = window._railChatRevealedIds.has(mKey);
                     return `
-                        <div class="xb-msg-row ${isMe ? 'me' : 'them'} ${isShown ? 'show-time' : ''}" onclick="toggleRailMsgTime('${xbEscChatHtml(mKey)}', this)">
+                        <div class="xb-msg-row ${isMe ? 'me' : 'them'} ${isShown ? 'show-time' : ''}" onclick="toggleRailMsgTime(decodeURIComponent('${encodeURIComponent(mKey).replace(/'/g,'%27')}'), this)">
                             <div class="xb-msg-bub">${xbEscChatHtml(m.message)}</div>
                             <div class="xb-msg-meta">${whoLbl} • ${xbEscChatHtml(m.time_wib || '')}</div>
                         </div>
@@ -49348,7 +49402,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         // Background unread checker every 18 seconds
         setTimeout(() => { updateChatFabUnreadBadge(); pullRailSupportThreads(true); }, 2500);
         setInterval(() => {
-            if (!window._railChatState.isOpen) pullRailSupportThreads(true);
+            if (!document.hidden && !window._railChatState.isOpen) pullRailSupportThreads(true);
         }, 18000);
 
         // =========================================================
@@ -53029,7 +53083,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (cfg.locked) applyXbCustomTheme(cfg.theme, false);
             else if (userPicked && XB_THEME_CATALOG.some(t => t.key === userPicked)) applyXbCustomTheme(userPicked, false);
             setTimeout(() => pullGlobalThemeConfig(true), 600);
-            setInterval(() => pullGlobalThemeConfig(true), 60000);
+            setInterval(() => { if (!document.hidden) pullGlobalThemeConfig(true); }, 60000);
         })();
     </script>
     <script>
@@ -53242,7 +53296,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
         function xbKerenGuest() { xbKerenEnterCatalog(); }
         (function xbKerenGuestGuard() {
-            var blockedFn = /(buySpecific|openNegoModal|addSpecific|openCartMakeOffer|openCartModal|checkoutCartWith|openDirectOrderModal|addConfiguredItemToCart|openLegionCustomOrder|orderLegionCustom|openBoostTerminalCheckout|openSmmPinCheckout|openVipPinCheckout|executeVipConfirmedOrder|executeSmmConfirmedOrder|submitWebNegoOffer|claimApprovedWebNego|executeWalTrf|submitXbEx\w*Order|openDigitalPreOrderModal|buySpecificDigital|verifyCheckoutPin|finalizeBalanceCheckout|open\w*Checkout|add\w*ToCart)/;
+            var blockedFn = /(initiateTopUp|launchWalDepOxaPay|createWalDepIdrInvoice|xbWebDepCreateInvoice|claimWalletVoucher|applyCartVoucher|applyVoucherFromWalletVault|execBoostTerminalPay|executeDirectPayment|processPaymentFlow|openOxaPayInstantGateway|openIdrPaymentGatewayModal|submitWalDepIdrProof|submitIdrPaymentProof|buySpecific|openNegoModal|addSpecific|openCartMakeOffer|openCartModal|checkoutCartWith|openDirectOrderModal|addConfiguredItemToCart|openLegionCustomOrder|orderLegionCustom|openBoostTerminalCheckout|openSmmPinCheckout|openVipPinCheckout|executeVipConfirmedOrder|executeSmmConfirmedOrder|submitWebNegoOffer|claimApprovedWebNego|executeWalTrf|submitXbEx\w*Order|openDigitalPreOrderModal|buySpecificDigital|verifyCheckoutPin|finalizeBalanceCheckout|open\w*Checkout|add\w*ToCart)/;
             var blockedText = /^[^A-Za-z]*(Buy|Offer|Make Offer|Checkout|Transfer|\+Cart|Add to Cart|Custom Order|Deposit|Withdraw|Pay\b|Accept & Checkout)/i;
             function isGuest() {
                 try {
