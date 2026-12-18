@@ -2,7 +2,7 @@
 <html lang="en" data-theme="obsidian">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <style>html{background:#04101f}body{margin:0;background:radial-gradient(circle at 50% 40%,#0a1a33 0%,#04101f 55%,#02040a 100%)}</style>
     <style>
 /* ===== Splash XianBee kotak full 1 layar (drawing dari atas + portal) =====
@@ -16,7 +16,7 @@
    durasi tahap lain tidak diubah.
    Tanpa blitz, tanpa blank hitam: latar navy aurora statis dari
    paint pertama, animasi hanya stroke-dashoffset/transform/opacity. */
-  #xbSplash {
+  #xbSplash { pointer-events: none;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff;
     position: fixed; inset: 0; z-index: 99999; height: 100dvh;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -1557,7 +1557,7 @@
             font-size: 0.82rem;
             font-weight: 800;
             box-shadow: var(--shadow-glow);
-            z-index: 9999;
+            z-index: 200000;
             transition: 0.3s ease;
         }
 
@@ -6471,6 +6471,21 @@
             background: rgba(255, 255, 255, 0.95) !important;
             border-color: rgba(79, 70, 229, 0.2) !important;
             box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08) !important;
+        }
+        /* HP/app: switcher jangan sticky. Posisi naturalnya di bawah
+           topbar tetap, sticky top:96 memaksanya turun menimpa saldo/
+           panel Exchange. Beri ruang di atas wrap agar switcher tampil
+           utuh di antara topbar dan kartu saldo/hub Exchange. */
+        @media (max-width: 1099px) {
+            .xb-wal-wrap:has(> #xbWalExSwitcher) {
+                padding-top: 64px !important;
+            }
+            #xbWalExSwitcher.xb-wal-switcher {
+                position: relative !important;
+                top: auto !important;
+                z-index: 2 !important;
+                flex-shrink: 0 !important;
+            }
         }
         #xbWalExSwitcher .xb-wal-sw-btn {
             border: 1.5px solid transparent !important;
@@ -11734,8 +11749,45 @@
                 padding: 16px 20px !important;
             }
         }
+        :focus-visible { outline: 2px solid var(--accent-cyan, #22d3ee); outline-offset: 2px; }
     </style>
-    <div class="toast-msg" id="toastBanner">✅ Action completed</div>
+    <style id="xbLaptopResponsiveFixLate">
+            /* Laptop / monitor menengah: sidebar + rail + 4 kolom tetap membuat
+               kartu terpotong. Di lebar ini pakai 3 kolom, chrome lebih ramping,
+               dan tinggi kartu fleksibel. Monitor >= 1600px tidak berubah. */
+            @media (min-width: 1100px) and (max-width: 1599px) {
+                .sidebar { width: 220px !important; }
+                .main-area { margin-left: 220px !important; min-width: 0 !important; }
+                .topbar { left: 220px !important; }
+                body.xb-pc-mkt-lock .container { padding: 0 14px 14px 14px !important; }
+                .xb-pc-mkt-workspace {
+                    grid-template-columns: 220px minmax(0, 1fr) !important;
+                    gap: 10px !important;
+                    min-width: 0 !important;
+                }
+                .xb-pc-mkt-stage, .xb-pc-hscroll-track { min-width: 0 !important; max-width: 100% !important; }
+                .xb-pc-hscroll-track .grid-years-2col,
+                .xb-pc-hscroll-track .xb-ex-acc-grid {
+                    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                    width: 100% !important;
+                    max-width: 100% !important;
+                }
+                .xb-pc-hscroll-track .item-card {
+                    min-width: 0 !important;
+                    max-width: 100% !important;
+                    height: auto !important;
+                    min-height: 168px !important;
+                }
+                .xb-pc-mkt-top { height: auto !important; min-height: 116px !important; max-height: none !important; }
+            }
+            @media (min-width: 1100px) and (max-width: 1249px) {
+                .xb-pc-hscroll-track .grid-years-2col,
+                .xb-pc-hscroll-track .xb-ex-acc-grid {
+                    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                }
+            }
+        </style>
+    <div class="toast-msg" id="toastBanner" role="status" aria-live="polite">✅ Action completed</div>
 
     <!-- =========================================================
          🏦 EXCHANGE PRO — INSTITUTIONAL LOGIN PORTAL (DARK & LIGHT)
@@ -16567,7 +16619,7 @@
                             <span style="color:#34d399;font-weight:800;flex-shrink:0;">ID #${rawUid}</span>
                         </div>
                         <div class="xb-sess-actions dual">
-                            <a href="https://t.me/XianBeeTechStore_Bot" target="_blank" class="xb-sess-alt-btn">
+                            <a href="https://t.me/XianBeeTechStore_Bot" target="_blank" rel="noopener" class="xb-sess-alt-btn">
                                 <span>✈️</span>
                                 <span>Telegram Bot</span>
                             </a>
@@ -21952,7 +22004,7 @@ function renderXbExBody(forceFull = false) {
                                 </div>
                                 ${isStillAvail ? `
                                     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;">
-                                        <a href="https://github.com/${fItem.username}" target="_blank" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;">🌐 View</a>
+                                        <a href="https://github.com/${fItem.username}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;">🌐 View</a>
                                         <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;color:#fbbf24;border-color:rgba(251,191,36,0.45);" onclick="closeModal('notificationsModal'); openNegoModalById('${accId}')">🤝 Offer</button>
                                         <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="addSpecificAccountById('${accId}')">🛒 +Cart</button>
                                         <button type="button" class="btn-ui buy-now" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="closeModal('notificationsModal'); buySpecificAccountById('${accId}')">⚡ Claim</button>
@@ -22037,7 +22089,7 @@ function renderXbExBody(forceFull = false) {
                                     </div>
                                     ${isStillAvail ? `
                                         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;">
-                                            <a href="${item.url}" target="_blank" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;">🌐 View</a>
+                                            <a href="${item.url}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;">🌐 View</a>
                                             <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;color:#fbbf24;border-color:rgba(251,191,36,0.45);" onclick="closeModal('notificationsModal'); openNegoModalById('${item.accId}')">🤝 Offer</button>
                                             <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="addSpecificAccountById('${item.accId}')">🛒 +Cart</button>
                                             <button type="button" class="btn-ui buy-now" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="closeModal('notificationsModal'); buySpecificAccountById('${item.accId}')">⚡ Buy</button>
@@ -25226,7 +25278,7 @@ function renderXbExBody(forceFull = false) {
                     <button type="button" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;" onclick="openNegoModalById('${accId}')">🤝 Offer</button>
                     <button type="button" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;" onclick="addSpecificDigitalAccountById('${accId}')">🛒 +Cart</button>
                     ${viewUrl
-                        ? `<a href="${viewUrl}" target="_blank" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;">🌐 View</a>`
+                        ? `<a href="${viewUrl}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;">🌐 View</a>`
                         : `<button type="button" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;" onclick="showToast('🔐 Verified asset ready for instant Vault unlock!')">🛡️ Verified</button>`}
                 </div>
             `;
@@ -27277,7 +27329,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     <button class="btn-ui buy-now" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;" onclick="buySpecificAccountById('${accId}')">⚡ Buy</button>
                     <button class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;" onclick="openNegoModalById('${accId}')">🤝 Offer</button>
                     <button class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;" onclick="addSpecificAccountById('${accId}')">🛒 +Cart</button>
-                    <a href="${url}" target="_blank" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;">🌐 View</a>
+                    <a href="${url}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;">🌐 View</a>
                 </div>
             `;
             return card;
@@ -27536,7 +27588,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     <div style="font-size:1.4rem;margin-bottom:6px;">📭</div>
                     <div style="font-weight:800;margin-bottom:4px;">No Accounts Currently Listed in ${title}</div>
                     <p style="font-size:0.8rem;color:var(--text-secondary);margin:0 0 14px 0;">This category is currently out of stock (0 available). Please inspect another year or request a restock alert from Admin.</p>
-                    <a href="https://t.me/XianBeeTechStore?text=${encodeURIComponent(`Hello Admin, please notify me when GitHub ${title} (${yrKey}) is restocked!`)}" target="_blank" class="btn-ui primary" style="max-width:260px;">🔔 Request Restock Alert</a>
+                    <a href="https://t.me/XianBeeTechStore?text=${encodeURIComponent(`Hello Admin, please notify me when GitHub ${title} (${yrKey}) is restocked!`)}" target="_blank" rel="noopener" class="btn-ui primary" style="max-width:260px;">🔔 Request Restock Alert</a>
                 `;
                 wrapper.appendChild(emptyBox);
                 drawer.appendChild(wrapper);
@@ -30096,6 +30148,22 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             return lines.join("\r\n");
         }
 
+        function sendProfileHelpdeskMsgV2() {
+            const inp = document.getElementById('prfHelpdeskMsgInp');
+            const msg = inp ? String(inp.value || '').trim() : '';
+            if (!msg) return showToast('⚠️ Type a message first!');
+            let logs = [];
+            try { logs = JSON.parse(localStorage.getItem('xb_helpdesk_logs') || '[]'); } catch (e) { logs = []; }
+            logs.push({ msg: msg, time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WIB' });
+            localStorage.setItem('xb_helpdesk_logs', JSON.stringify(logs.slice(-50)));
+            if (inp) inp.value = '';
+            const cleanU = String(currentUsername || 'Client').replace(/^@/, '');
+            const adminMsg = '🆘 <b>HELPDESK MESSAGE</b>\n👤 @' + cleanU + ' (' + String(currentUserId || '') + ')\n💬 ' + msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            ADMIN_IDS.forEach(admId => { try { sendTelegramSilentPush(admId, adminMsg, true); } catch (e) {} });
+            showToast('📨 Message sent to Admin!');
+            if (typeof renderViewport === 'function') renderViewport();
+        }
+
         function downloadCredentialTxt(idx) {
             const vault = JSON.parse(localStorage.getItem('xb_purchased_vault') || '[]');
             const entry = vault[idx];
@@ -30254,7 +30322,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             <div style="display:grid;grid-template-columns:repeat(${entry.url ? 3 : 2},minmax(0,1fr));gap:6px;">
                                 <button class="btn-ui secondary" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;" onclick="copyFullCredentialBlock(${idx})">📋 Copy All</button>
                                 <button class="btn-ui buy-now" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;" onclick="downloadCredentialTxt(${idx})">💾 Save .TXT</button>
-                                ${entry.url ? `<a href="${entry.url}" target="_blank" class="btn-ui secondary" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;">🌐 ${String(entry.platform || 'github') === 'github' ? 'GitHub' : 'Profile'}</a>` : ''}
+                                ${entry.url ? `<a href="${entry.url}" target="_blank" rel="noopener" class="btn-ui secondary" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;">🌐 ${String(entry.platform || 'github') === 'github' ? 'GitHub' : 'Profile'}</a>` : ''}
                             </div>
                         </div>
                     </div>
@@ -31359,6 +31427,11 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         }
 
         function handleWalDepProofFile(inputEl) {
+            const _pf = inputEl.files && inputEl.files[0];
+            if (_pf && (!/^image\//.test(_pf.type || '') || _pf.size > 8 * 1024 * 1024)) {
+                inputEl.value = '';
+                return showToast('⚠️ Payment proof must be an image (max 8 MB).');
+            }
             const file = inputEl && inputEl.files && inputEl.files[0];
             if (!file) return;
             window._walDepState.proofFile = file;
@@ -32086,6 +32159,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
             if (clean === 'XIANBEE5' || clean === 'VIP5') {
                 cartDiscountPct = 5;
+                window._appliedCartPromoCode = clean;
                 if (typeof updateCartUI === 'function') updateCartUI(true);
                 return showToast(`🎟️ Code "${clean}" (5% OFF) activated for your checkout!`);
             }
@@ -32094,8 +32168,9 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             if (!found) return showToast('❌ Invalid or expired voucher code!');
             if (found.type === 'once' && found.used) return showToast('❌ This once-off voucher has already been used!');
 
-            const pctVal = Number(found.disc || found.pct || 5);
+            const pctVal = Math.min(100, Math.max(0, Number(found.disc || found.pct || 5) || 0));
             cartDiscountPct = pctVal;
+            window._appliedCartPromoCode = clean;
             if (found.type === 'once') {
                 found.used = true;
                 localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
@@ -32918,7 +32993,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             <button type="button" class="btn-ui secondary" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;" onclick="copyFullCredentialBlock(${idx})">📋 Copy All</button>
                             <button type="button" class="btn-ui buy-now" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;" onclick="downloadCredentialTxt(${idx})">💾 Save .TXT</button>
                             ${(entry.url || !entry.platform || entry.platform === 'github') ? `
-                                <a href="${entry.url || ('https://github.com/' + entry.username)}" target="_blank" class="btn-ui primary" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;">🌐 Open Link</a>
+                                <a href="${entry.url || ('https://github.com/' + entry.username)}" target="_blank" rel="noopener" class="btn-ui primary" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;">🌐 Open Link</a>
                             ` : ''}
                         </div>
                     </div>
@@ -33101,7 +33176,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             </div>
 
                             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--bg-input);border:1px solid var(--ex-hairline);border-radius:9px;padding:7px 9px;font-family:'JetBrains Mono',monospace;">
-                                <a href="${ghUrl}" target="_blank" style="color:var(--text-primary);font-size:0.70rem;font-weight:800;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">
+                                <a href="${ghUrl}" target="_blank" rel="noopener" style="color:var(--text-primary);font-size:0.70rem;font-weight:800;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">
                                     🎯 ${tgtDisplay} ↗
                                 </a>
                                 <span style="font-size:0.66rem;font-weight:800;color:${isDone ? '#34d399' : '#38bdf8'};flex-shrink:0;">${ord.pct}%</span>
@@ -33132,7 +33207,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             </div>
 
                             <div class="xb-vb-actions">
-                                <a href="${ghUrl}" target="_blank" class="btn-ui secondary" style="min-width:0;padding:8px 6px;font-size:0.65rem;border-radius:9px;">🌐 Verify on GitHub</a>
+                                <a href="${ghUrl}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:8px 6px;font-size:0.65rem;border-radius:9px;">🌐 Verify on GitHub</a>
                                 <button type="button" class="btn-ui primary" style="min-width:0;padding:8px 6px;font-size:0.65rem;border-radius:9px;" onclick="boostAgainFromVault('${ord.svcKey}', '${safeTgtArg}')">⚡ Boost Again</button>
                             </div>
                         </div>
@@ -34864,9 +34939,9 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         <div style="background:var(--bg-input);border:1px solid var(--ex-hairline);border-left:3px solid #38bdf8;border-radius:9px;padding:7px 9px;">
                             <div style="display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:#38bdf8;font-weight:800;margin-bottom:2px;">
                                 <span>👤 @${cleanU}</span>
-                                <span style="color:var(--text-muted);">${c.time}</span>
+                                <span style="color:var(--text-muted);">${String(c.time || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span>
                             </div>
-                            <div style="font-size:0.67rem;color:var(--text-primary);line-height:1.4;">${c.msg}</div>
+                            <div style="font-size:0.67rem;color:var(--text-primary);line-height:1.4;">${String(c.msg || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
                         </div>
                     `).join('');
 
@@ -34882,13 +34957,14 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                 <input type="text" id="prfHelpdeskMsgInp" class="xb-bst-target-inp" placeholder="Type message to Admin..." onkeydown="if(event.key==='Enter') sendProfileHelpdeskMsgV2();">
                                 <button type="button" class="btn-ui primary" style="flex:0 0 auto;min-width:0;padding:8px 12px;font-size:0.70rem;border-radius:9px;" onclick="sendProfileHelpdeskMsgV2()">📨 Send</button>
                             </div>
-                            <a href="https://t.me/XianBeeTechStore" target="_blank" class="btn-ui secondary" style="width:100%;padding:9px;font-size:0.7rem;color:#38bdf8;border-color:rgba(56,189,248,0.45);">✈️ Open Direct Telegram Support</a>
+                            <a href="https://t.me/XianBeeTechStore" target="_blank" rel="noopener" class="btn-ui secondary" style="width:100%;padding:9px;font-size:0.7rem;color:#38bdf8;border-color:rgba(56,189,248,0.45);">✈️ Open Direct Telegram Support</a>
                         </div>
                     </div>
                 `;
                 return;
             }
 
+            // (handler helpdesk didefinisikan global di bawah)
             // DEFAULT: PROFILE MAIN VIEW (ZERO DUPLICATION WITH WALLET & VAULT)
             const an = computeProfileSpendAnalytics(st.range);
             const accShare = an.totalSpend > 0 ? Math.round((an.accSpend / an.totalSpend) * 100) : 0;
@@ -35387,7 +35463,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         // ⚡ 11B. ADMIN BOOST OPS ENGINE (QUEUE MONITOR + PC BRIDGE LINK)
         // =========================================================
         window._admPcBridgeOnline = false;
-        window._admBoostQueueCache = JSON.parse(localStorage.getItem('xb_adm_boost_queue_cache') || '[]');
+        window._admBoostQueueCache = (() => { try { const v = JSON.parse(localStorage.getItem('xb_adm_boost_queue_cache') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })();
 
         window._xbBridgeCloudSyncTs = 0;
 
@@ -35669,12 +35745,12 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     <div style="display:flex;justify-content:space-between;gap:8px;">
                         <span style="color:var(--text-muted);">Worker Account</span>
                         ${cleanU && cleanU !== '-' && cleanU !== 'waiting_pool' && cleanU !== 'synced'
-                            ? `<a href="https://github.com/${cleanU}" target="_blank" style="color:#38bdf8;font-weight:800;text-decoration:none;">@${cleanU} ↗</a>`
+                            ? `<a href="https://github.com/${cleanU}" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:800;text-decoration:none;">@${cleanU} ↗</a>`
                             : `<b style="color:var(--text-primary);">${cleanU}</b>`}
                     </div>
                     <div style="display:flex;justify-content:space-between;gap:8px;">
                         <span style="color:var(--text-muted);">Target</span>
-                        <a href="https://github.com/${cleanTgt}" target="_blank" style="color:var(--text-primary);font-weight:800;text-decoration:none;">${cleanTgt} ↗</a>
+                        <a href="https://github.com/${cleanTgt}" target="_blank" rel="noopener" style="color:var(--text-primary);font-weight:800;text-decoration:none;">${cleanTgt} ↗</a>
                     </div>
                     <div style="display:flex;justify-content:space-between;gap:8px;">
                         <span style="color:var(--text-muted);">HTTP Response</span>
@@ -35922,7 +35998,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         </div>
 
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--bg-input);border:1px solid var(--ex-hairline);border-radius:9px;padding:7px 9px;font-family:'JetBrains Mono',monospace;">
-                            <a href="${ghUrl}" target="_blank" style="color:var(--text-primary);font-size:0.70rem;font-weight:800;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">
+                            <a href="${ghUrl}" target="_blank" rel="noopener" style="color:var(--text-primary);font-size:0.70rem;font-weight:800;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">
                                 🎯 ${tgtDisp} ↗
                             </a>
                             <span style="font-size:0.66rem;font-weight:800;color:${isDone ? '#34d399' : '#38bdf8'};flex-shrink:0;">${pct}%</span>
@@ -35974,7 +36050,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                     <button type="button" class="xb-adm-mini-btn" style="color:#f87171;" onclick="adminControlBoostOrder('${inv}', 'CANCELLED')">✕ Cancel</button>
                                 </div>
                             ` : `
-                                <a href="${ghUrl}" target="_blank" class="xb-adm-mini-btn" style="color:#38bdf8;text-decoration:none;">🌐 Verify ↗</a>
+                                <a href="${ghUrl}" target="_blank" rel="noopener" class="xb-adm-mini-btn" style="color:#38bdf8;text-decoration:none;">🌐 Verify ↗</a>
                             `}
                         </div>
                     </div>
@@ -36780,7 +36856,7 @@ let _ghAgeCheckerResults = [];
                 linkRow.style.cssText = `padding:7px 8px;border-bottom:1px solid var(--border-subtle);background:${rowBg};display:flex;align-items:center;gap:5px;min-height:36px;`;
                 linkRow.innerHTML = `
                     <span style="color:var(--text-muted);font-weight:800;flex-shrink:0;">${idx + 1}.</span>
-                    <a href="${item.url}" target="_blank" style="color:#38bdf8;text-decoration:none;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;flex:1;" title="${item.url}">
+                    <a href="${item.url}" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;flex:1;" title="${item.url}">
                         ${item.url}
                     </a>
                 `;
@@ -37185,7 +37261,7 @@ let _ghAgeCheckerResults = [];
                         const deadHtml = _matchedDeadSheetRows.map((m, idx) => `
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--bg-input);padding:4px 7px;border-radius:6px;border:1px solid rgba(239,68,68,0.4);">
                                 <span style="color:var(--danger);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                    🚨 ${idx + 1}. @${m.username} ➔ <a href="${m.url}" target="_blank" style="color:#38bdf8;text-decoration:none;">${m.url}</a>
+                                    🚨 ${idx + 1}. @${m.username} ➔ <a href="${m.url}" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;">${m.url}</a>
                                 </span>
                                 <span style="color:var(--text-secondary);font-size:0.55rem;flex-shrink:0;">
                                     [${m.sheetName} #${m.rowNumber}]
@@ -37196,7 +37272,7 @@ let _ghAgeCheckerResults = [];
                         const renameHtml = _matchedRenamedSheetRows.map((rn, idx) => `
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--bg-input);padding:4px 7px;border-radius:6px;border:1px solid rgba(245,158,11,0.45);">
                                 <span style="color:var(--warning);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                    ✏️ ${idx + 1}. @${rn.oldUsername} ➔ <a href="${rn.newUrl}" target="_blank" style="color:var(--success);text-decoration:none;">@${rn.newUsername}</a>
+                                    ✏️ ${idx + 1}. @${rn.oldUsername} ➔ <a href="${rn.newUrl}" target="_blank" rel="noopener" style="color:var(--success);text-decoration:none;">@${rn.newUsername}</a>
                                 </span>
                                 <span style="color:var(--text-secondary);font-size:0.55rem;flex-shrink:0;">
                                     [${rn.sheetName} #${rn.rowNumber}]
@@ -39599,7 +39675,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                                     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;">
                                         <button type="button" class="top-pill" style="justify-content:center;padding:4px 3px;font-size:0.58rem;" onclick="navigator.clipboard.writeText('${j.username}|${j.password}|${j.twofa}'); showToast('Credentials copied!');">📋 Copy</button>
                                         ${canMove ? `<button type="button" class="top-pill" style="justify-content:center;padding:4px 3px;font-size:0.58rem;border-color:#10b981;color:#10b981;" onclick="promoteCreatorAccountToSheet1('${j.job_id}')">🚀 To Sheet1</button>` : `<span style="font-size:0.56rem;color:#64748b;text-align:center;align-self:center;">${j.profile_note || ''}</span>`}
-                                        <a href="https://github.com/${j.username}" target="_blank" class="top-pill" style="justify-content:center;padding:4px 3px;font-size:0.58rem;">🌐 Profile</a>
+                                        <a href="https://github.com/${j.username}" target="_blank" rel="noopener" class="top-pill" style="justify-content:center;padding:4px 3px;font-size:0.58rem;">🌐 Profile</a>
                                     </div>
                                 </div>
                             `;
@@ -41545,7 +41621,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let modalUnitPrice = 0;
         let modalTierLabel = 'Standard';
         let modalSpeedCode = 'reg';
-        let cart = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
+        let cart = (() => { try { const v = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })();
         let cartDiscountPct = 0;
         let oxaPollTimer = null;
 
@@ -41882,17 +41958,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             if (localPlainPin && /^\d{6}$/.test(localPlainPin) && cleanPin === localPlainPin) {
                 localStorage.setItem('xb_bot_pin_hash', enteredHash);
+                localStorage.removeItem('xb_user_pin');
                 return true;
             }
             if (botHash && botHash.length === 32 && enteredHash === botHash) {
-                localStorage.setItem('xb_user_pin', cleanPin);
+                localStorage.removeItem('xb_user_pin');
                 return true;
             }
-            if ((!botHash || botHash.length !== 32) && (!localPlainPin || !/^\d{6}$/.test(localPlainPin))) {
-                localStorage.setItem('xb_bot_pin_hash', enteredHash);
-                localStorage.setItem('xb_user_pin', cleanPin);
-                return true;
-            }
+            // Belum ada PIN tersimpan: PIN apa pun TIDAK diterima.
+            // User diarahkan ke flow Create PIN yang sudah ada di UI.
             return false;
         }
 
@@ -42103,8 +42177,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
                 _pendingBalanceCheckout = null;
                 const finalCharged = Number(chkData.total_charged || cleanTotal);
-                const newBalAfterPay = Math.max(0, Number(parseFloat(chkData.new_balance || 0).toFixed(2)));
-                setAuthoritativeBalance(newBalAfterPay, true);
+                if (chkData.new_balance !== undefined && !isNaN(parseFloat(chkData.new_balance))) {
+                    setAuthoritativeBalance(Math.max(0, Number(parseFloat(chkData.new_balance).toFixed(2))), true);
+                } else {
+                    // Server tidak kirim saldo baru: kurangi lokal, jangan nol-kan saldo.
+                    setAuthoritativeBalance(Math.max(0, Number((userBalanceUsdt - finalCharged).toFixed(2))), true);
+                }
                 recordWebTransaction(invId, summaryTitle, targetStr, finalCharged, 'OUT', 'Wallet Balance (PIN Verified)');
 
                 const unlockedAccounts = Array.isArray(chkData.unlocked_accounts) ? chkData.unlocked_accounts : [];
@@ -42513,6 +42591,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function previewIdrProofImage(inputEl) {
             const file = inputEl.files && inputEl.files[0];
+            if (file && (!/^image\//.test(file.type || '') || file.size > 8 * 1024 * 1024)) {
+                inputEl.value = '';
+                return showToast('⚠️ Payment proof must be an image (max 8 MB).');
+            }
             const nameEl = document.getElementById('idrProofFileName');
             if (!file) {
                 if (nameEl) nameEl.innerText = 'No screenshot selected yet';
@@ -42632,9 +42714,21 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function adminWebIdrDecision(notifIdx, decision) {
-            const adminList = JSON.parse(localStorage.getItem('xb_admin_notifs') || '[]');
+            let adminList = [];
+            try { adminList = JSON.parse(localStorage.getItem('xb_admin_notifs') || '[]'); } catch (e) { adminList = []; }
             const notif = adminList[notifIdx];
             if (!notif || !notif.meta) return;
+            const _idrLockKey = String(notif.meta.actionKey || notif.meta.invId || notifIdx);
+            window._idrDecisionBusy = window._idrDecisionBusy || {};
+            if (window._idrDecisionBusy[_idrLockKey]) return;
+            window._idrDecisionBusy[_idrLockKey] = true;
+            try {
+            return await _adminWebIdrDecisionInner(adminList, notif, decision);
+            } finally {
+                delete window._idrDecisionBusy[_idrLockKey];
+            }
+        }
+        async function _adminWebIdrDecisionInner(adminList, notif, decision) {
             const m = notif.meta;
             const amt = parseFloat(m.amountUsdt || 0);
 
@@ -42857,7 +42951,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 </div>
 
                 ${payUrl ? `
-                    <a href="${payUrl}" target="_blank" class="btn-ui primary" style="width:100%;padding:13px;font-size:0.88rem;margin-bottom:12px;">
+                    <a href="${payUrl}" target="_blank" rel="noopener" class="btn-ui primary" style="width:100%;padding:13px;font-size:0.88rem;margin-bottom:12px;">
                         💳 Pay ${amountUsdt.toFixed(2)} USDT on OxaPay (Instant)
                     </a>
                 ` : `
@@ -42886,6 +42980,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function checkOxaPayInvoiceNow(trackId, invId, title, targetStr, amountUsdt, isTopup, clearCartOnPaid, silent = false) {
+            const _oxaKey = String(trackId || invId || '');
+            window._oxaCheckBusy = window._oxaCheckBusy || {};
+            if (_oxaKey && window._oxaCheckBusy[_oxaKey]) return;
+            if (_oxaKey) window._oxaCheckBusy[_oxaKey] = true;
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
@@ -42902,6 +43000,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (badgeEl && st) badgeEl.innerText = `(Status: ${st.toUpperCase()})`;
 
                 if (st === 'paid') {
+                    // Anti dobel-kredit: tandai invoice sudah diproses SEBELUM kredit,
+                    // persisten agar reload/polling/manual tidak memproses ulang.
+                    let _oxaHandled = [];
+                    try { _oxaHandled = JSON.parse(localStorage.getItem('xb_oxa_handled_invoices') || '[]'); } catch (e) { _oxaHandled = []; }
+                    if (_oxaHandled.includes(String(invId))) {
+                        if (oxaPollTimer) clearInterval(oxaPollTimer);
+                        if (!silent) showToast('✅ Payment already processed for this invoice.');
+                        return;
+                    }
+                    _oxaHandled.push(String(invId));
+                    localStorage.setItem('xb_oxa_handled_invoices', JSON.stringify(_oxaHandled.slice(-100)));
                     if (oxaPollTimer) clearInterval(oxaPollTimer);
                     recordWebTransaction(invId, title, targetStr, amountUsdt, isTopup ? 'IN' : 'OUT', 'OxaPay Crypto (Confirmed)');
 
@@ -42973,6 +43082,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 }
             } catch (e) {
                 if (!silent) showToast('Checking blockchain status...');
+            } finally {
+                if (_oxaKey) delete window._oxaCheckBusy[_oxaKey];
             }
         }
 
@@ -42981,11 +43092,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const body = document.getElementById('paymentGatewayBody');
             modal.classList.add('active');
 
+            window._lastReceiptAccounts = unlockedAccounts;
+            window._lastReceiptInvId = invId;
             const credsHtml = unlockedAccounts.length > 0
                 ? `<div style="margin-bottom:14px;">
                        ${unlockedAccounts.map((acc, i) => renderCredentialCardHtml(acc, i)).join('')}
                        ${unlockedAccounts.length > 1 ? `
-                           <button class="btn-ui buy-now" style="width:100%;padding:12px;" onclick='downloadBatchCredentialsTxt(${JSON.stringify(unlockedAccounts)}, "${invId}")'>
+                           <button class="btn-ui buy-now" style="width:100%;padding:12px;" onclick="downloadBatchCredentialsTxt(window._lastReceiptAccounts || [], window._lastReceiptInvId || '')">
                                💾 Save / Download All ${unlockedAccounts.length} Credentials (.TXT)
                            </button>
                        ` : ''}
@@ -43020,7 +43133,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function recordWebTransaction(invId, title, target, usdt, type, method) {
-            const list = JSON.parse(localStorage.getItem('xb_tx_history') || '[]');
+            let list = [];
+            try { list = JSON.parse(localStorage.getItem('xb_tx_history') || '[]'); } catch (e) { list = []; }
+            if (list.some(t => String(t.invoice) === String(invId) && String(t.method) === String(method))) return;
             list.unshift({
                 invoice: invId,
                 title: title,
@@ -43440,7 +43555,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const cfg = XB_BOOST_SVCS[st.svc] || XB_BOOST_SVCS.followers;
             const tier = cfg.tiers[st.speed] || cfg.tiers.reg;
             const maxCap = getBoostMaxQtyCap();
-            const qty = Math.min(maxCap, Math.max(10, parseInt(st.qty, 10) || 10));
+            const qty = maxCap < 10 ? 0 : Math.min(maxCap, Math.max(10, parseInt(st.qty, 10) || 10));
             const rawUsdt = qty * tier.p;
             const hasBulkDisc = qty >= 200;
             const finalUsdt = hasBulkDisc ? rawUsdt * 0.95 : rawUsdt;
@@ -44161,7 +44276,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         </div>
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--bg-input);border:1px solid var(--ex-hairline);border-radius:7px;padding:4px 7px;font-family:'JetBrains Mono',monospace;">
                             ${hasGhLink
-                                ? `<a href="https://github.com/${escSmmHtml(ord.target)}" target="_blank" onclick="event.stopPropagation()" style="color:var(--text-primary);font-size:0.59rem;font-weight:800;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🎯 ${ord.svcKey === 'followers' ? '@' : ''}${escSmmHtml(ord.target)} ↗</a>`
+                                ? `<a href="https://github.com/${escSmmHtml(ord.target)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--text-primary);font-size:0.59rem;font-weight:800;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🎯 ${ord.svcKey === 'followers' ? '@' : ''}${escSmmHtml(ord.target)} ↗</a>`
                                 : `<span style="color:var(--text-primary);font-size:0.59rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🎯 ${escSmmHtml(ord.target)}</span>`}
                             <span style="font-size:0.58rem;font-weight:800;color:${stCol};flex-shrink:0;">${ord.kind === 'metric' ? `${ord.done}/${ord.qty} (${ord.pct}%)` : fmtPrice(ord.usdt)}</span>
                         </div>
@@ -45143,6 +45258,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return null;
             }
             const maxCap = getBoostMaxQtyCap();
+            if (calc.qty < 10) {
+                showToast('⚠️ Boost capacity exhausted for this target (minimum order is 10 units).');
+                return null;
+            }
             if (calc.qty > maxCap) {
                 showToast(`⚠️ Max available for this target is ${maxCap} units!`);
                 return null;
@@ -45247,7 +45366,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function escSmmHtml(str) {
             return String(str == null ? '' : str)
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
 
         function toggleBoostCatBox(catKey) {
@@ -46129,7 +46249,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);">
                             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                                 <span style="font-size:0.72rem;font-weight:800;color:var(--accent-cyan);text-transform:uppercase;">🏆 Authentic GitHub Achievements (${realBadges.length} Detected):</span>
-                                <a href="https://github.com/${d.login}?tab=achievements" target="_blank" style="font-size:0.70rem;color:var(--accent-cyan);text-decoration:none;font-weight:700;">Verify Achievements Tab ↗</a>
+                                <a href="https://github.com/${d.login}?tab=achievements" target="_blank" rel="noopener" style="font-size:0.70rem;color:var(--accent-cyan);text-decoration:none;font-weight:700;">Verify Achievements Tab ↗</a>
                             </div>
                             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                                 ${badgeItemsHtml}
@@ -46172,7 +46292,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                                     <h4 style="margin:2px 0 0 0;font-size:0.92rem;font-weight:800;">${titleHeading}</h4>
                                 </div>
                             </div>
-                            <a href="${profileUrl}" target="_blank" class="top-pill" style="font-size:0.75rem;">🌐 Open on GitHub ↗</a>
+                            <a href="${profileUrl}" target="_blank" rel="noopener" class="top-pill" style="font-size:0.75rem;">🌐 Open on GitHub ↗</a>
                         </div>
                         ${metricsHtml}
                     </div>
@@ -48551,7 +48671,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         window._railChatState = window._railChatState || {
-            threads: JSON.parse(localStorage.getItem('xb_rail_chat_cache_v1') || '[]'),
+            threads: (() => { try { const v = JSON.parse(localStorage.getItem('xb_rail_chat_cache_v1') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })(),
             activeKey: '',
             isOpen: false,
             sending: false,
@@ -48563,7 +48683,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
 
         function isCurrentUserSupportAdmin() {
@@ -48850,7 +48971,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     </div>
                     <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
                         <button type="button" class="xb-adm-mini-btn" style="color:#38bdf8;" onclick="pullRailSupportThreads(false)">↻</button>
-                        <a href="https://t.me/XianBeeTechStore" target="_blank" class="xb-adm-mini-btn" style="color:#38bdf8;text-decoration:none;">✈️ TG</a>
+                        <a href="https://t.me/XianBeeTechStore" target="_blank" rel="noopener" class="xb-adm-mini-btn" style="color:#38bdf8;text-decoration:none;">✈️ TG</a>
                     </div>
                 `;
             }
@@ -50318,7 +50439,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (eEl) { eEl.focus(); eEl.select(); }
         }
         async function xbOtpEnterDashboard() {
-            if (!xbOtpData) return;
+            if (!xbOtpData || !xbOtpVerified || xbOtpVerified.result !== true) {
+                return showToast('⚠️ Please verify your email code first.');
+            }
+            isGuestPreviewSession = false;
+            localStorage.removeItem('xb_guest_mode');
             const data = xbOtpVerified || {};
             const rawUname = xbOtpData.username;
             const contact = xbOtpData.email;
@@ -50664,7 +50789,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             if (isWebCloudAuthenticated) {
                 const doTopSignOut = () => {
-                    localStorage.removeItem('xb_web_logged_in');
+                    ['xb_web_logged_in','xb_uid','xb_uname','xb_web_user','xb_email','xb_avatar',
+                     'xb_bot_pin_hash','xb_user_pin','xb_saved_pin','xb_purchased_vault','xb_tx_history',
+                     'xb_saved_cart','xb_buyer_notifs','xb_deleted_notif_ids','xb_helpdesk_logs',
+                     'xb_rail_chat_cache_v1','xb_guest_mode'].forEach(k => localStorage.removeItem(k));
+                    cart = []; cartDiscountPct = 0;
                     sessionStorage.removeItem('xb_guest_preview');
                     isWebCloudAuthenticated = false;
                     isGuestPreviewSession = false;
@@ -50717,9 +50846,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     })
                 });
                 const data = await res.json();
-                if (data && data.result === false && data.error) {
+                if (!data || data.result !== true || !(data.user && data.user.user_id)) {
                     if (btn) { btn.disabled = false; btn.innerText = '✨ Create Cloud Account & Enter Store'; }
-                    return showToast('❌ ' + data.error);
+                    return showToast('❌ ' + ((data && data.error) || 'Registration failed. Please try again.'));
                 }
 
                 const finalUid = (data && data.user && data.user.user_id) ? String(data.user.user_id) : generatedUid;
