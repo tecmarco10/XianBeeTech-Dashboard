@@ -15968,36 +15968,27 @@
                 } catch (e) {}
                 const wasTelegramDisconnected = localStorage.getItem('xb_tg_disconnected') === 'true';
                 const inMiniApp = isTelegramMiniAppEnv();
-                // Handle cache hanya sah sebagai pasangan xb_tg_id.
-                // xb_uname generik bisa milik akun web/Google lain,
-                // jadi tidak boleh dipasangkan ke ID Telegram.
+                // Identitas AKTIF (native di atas, lalu ?uid=&uname=
+                // dari bot) selalu menang. Cache hanya dipakai bila
+                // identitas aktif benar-benar tidak terbaca, dan
+                // handle cache hanya sah sebagai pasangan ID-nya
+                // sendiri (xb_tg_id === xb_uid, provider telegram).
+                // Handle/username akun sebelumnya tidak boleh pernah
+                // dipasangkan ke user Telegram lain.
                 const cachedName = String(localStorage.getItem('xb_tg_last_handle') || '').replace(/^@/, '');
                 const cachedId = String(localStorage.getItem('xb_tg_id') || '').trim();
-                // Bot membuka Web App dengan ?uid=&uname= user Telegram
-                // yang SEDANG aktif dan redirect domain membuang hash
-                // tgWebAppData. Identitas bot ini lebih baru daripada
-                // cache, jadi harus menang dari cache lama.
-                const botUid = String(new URLSearchParams(window.location.search).get('uid') || '').trim();
+                const storedUid = String(localStorage.getItem('xb_uid') || '').trim();
+                const botParams = new URLSearchParams(window.location.search);
+                const botUid = String(botParams.get('uid') || '').trim();
                 if (/^\d+$/.test(botUid) && (inMiniApp || wasTelegramDisconnected)) {
-                    const botUname = String(new URLSearchParams(window.location.search).get('uname') || '').replace(/^@/, '');
+                    const botUname = String(botParams.get('uname') || '').replace(/^@/, '');
                     return { id: botUid, username: botUname || (cachedId === botUid ? cachedName : '') };
                 }
-                if (/^\d+$/.test(cachedId) && (inMiniApp || wasTelegramDisconnected)) {
+                const cachePairValid = /^\d+$/.test(cachedId) && cachedId === storedUid &&
+                    localStorage.getItem('xb_auth_provider') === 'telegram';
+                if (cachePairValid && (inMiniApp || wasTelegramDisconnected)) {
                     return { id: cachedId, username: cachedName };
                 }
-                // Sesi Telegram sebelumnya: flag disconnected hanya
-                // ditulis saat sign out dari Telegram, dan xb_uid
-                // numerik adalah ID Telegram akun itu.
-                const storedUid = String(localStorage.getItem('xb_uid') || '').trim();
-                if (wasTelegramDisconnected && /^\d+$/.test(storedUid)) {
-                    return { id: storedUid, username: cachedName };
-                }
-                try {
-                    const curId = String(typeof currentUserId !== 'undefined' ? currentUserId : '').trim();
-                    if (wasTelegramDisconnected && /^\d+$/.test(curId)) {
-                        return { id: curId, username: cachedName };
-                    }
-                } catch (e) {}
                 return null;
             }
             function xbEnterTelegramSessionInPlace() {
@@ -16007,8 +15998,16 @@
                 localStorage.removeItem('xb_guest_mode');
                 sessionStorage.removeItem('xb_guest_preview');
                 sessionStorage.removeItem('xb_tg_signed_out_session');
+                const xbPrevTgId = String(localStorage.getItem('xb_tg_id') || '');
+                const xbPrevUid = String(localStorage.getItem('xb_uid') || '');
                 localStorage.setItem('xb_tg_id', String(u.id));
                 if (u.username) localStorage.setItem('xb_tg_last_handle', '@' + String(u.username).replace(/^@+/, ''));
+                else if (xbPrevTgId !== String(u.id)) localStorage.removeItem('xb_tg_last_handle');
+                if (!u.username && xbPrevUid !== String(u.id)) {
+                    localStorage.removeItem('xb_uname');
+                    localStorage.removeItem('xb_username');
+                }
+                window.__xbTgStaySignedOut = false;
                 localStorage.setItem('xb_uid', String(u.id));
                 localStorage.setItem('xb_web_logged_in', 'true');
                 localStorage.setItem('xb_auth_provider', 'telegram');
@@ -16337,7 +16336,18 @@
                 if (!box) return;
                 const isTgDisc = localStorage.getItem('xb_tg_disconnected') === 'true';
                 if (isTgDisc) {
-                    if (handleEl) handleEl.innerText = getTelegramNativeHandle();
+                    // Label hanya dari identitas aktif (native/bot).
+                    // Tanpa itu tampil generik, jangan tampilkan
+                    // handle cache yang bisa milik akun sebelumnya.
+                    let xbActiveHandle = '@telegram';
+                    try {
+                        const tgU = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user;
+                        const botUname = String(new URLSearchParams(window.location.search).get('uname') || '').replace(/^@/, '');
+                        if (tgU && tgU.username) xbActiveHandle = '@' + String(tgU.username).replace(/^@+/, '');
+                        else if (botUname) xbActiveHandle = '@' + botUname;
+                        else if (tgU && tgU.id) xbActiveHandle = 'Telegram User (#' + tgU.id + ')';
+                    } catch (e) {}
+                    if (handleEl) handleEl.innerText = xbActiveHandle;
                     box.classList.add('show');
                 } else {
                     box.classList.remove('show');
@@ -16435,17 +16445,26 @@
                 localStorage.removeItem('xb_web_pwd_hash');
 
                 if (inTg) {
-                    // Telegram Mode: lock session & require explicit Reconnect Telegram
-                    localStorage.setItem('xb_tg_last_handle', getTelegramNativeHandle());
+                    // Telegram Mode: sign out hanya untuk tampilan
+                    // sesudah reload ini. Marker timestamp sekali
+                    // pakai (dikonsumsi saat reload sign-out);
+                    // tutup lalu buka lagi dari bot = auto-login.
                     const xbOutTgUser = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
-                    const xbOutTgId = (xbOutTgUser && xbOutTgUser.id) ? String(xbOutTgUser.id)
-                        : (/^\d+$/.test(String(typeof currentUserId !== 'undefined' ? currentUserId : '')) ? String(currentUserId) : '');
+                    const xbOutTgId = (xbOutTgUser && xbOutTgUser.id) ? String(xbOutTgUser.id) : '';
                     if (xbOutTgId) {
+                        const xbPrevOutTgId = String(localStorage.getItem('xb_tg_id') || '');
                         localStorage.setItem('xb_tg_id', xbOutTgId);
                         localStorage.setItem('xb_uid', xbOutTgId);
+                        localStorage.setItem('xb_auth_provider', 'telegram');
+                        if (xbOutTgUser.username) {
+                            localStorage.setItem('xb_tg_last_handle', '@' + String(xbOutTgUser.username).replace(/^@+/, ''));
+                            localStorage.setItem('xb_uname', String(xbOutTgUser.username).replace(/^@+/, ''));
+                        } else if (xbPrevOutTgId !== xbOutTgId) {
+                            localStorage.removeItem('xb_tg_last_handle');
+                        }
                     }
                     localStorage.setItem('xb_tg_disconnected', 'true');
-                    sessionStorage.setItem('xb_tg_signed_out_session', 'true');
+                    sessionStorage.setItem('xb_tg_signed_out_session', String(Date.now()));
 
                     // Langsung reload agar splash tampil dulu; login portal
                     // baru terbuka lewat portal splash, bukan mendahului splash.
@@ -16549,6 +16568,42 @@
                     if (isTgDisc) localStorage.removeItem('xb_tg_disconnected');
                 }
             }
+
+            // Telegram Android sering menghidupkan lagi dokumen yang
+            // sama saat Web App dibuka lagi dari bot (tanpa reload).
+            // Kalau user sempat sign out lalu Web App disembunyikan
+            // (ditutup/diminimize) dan tampil lagi, itu buka-ulang:
+            // auto-login pakai user Telegram aktif, jangan tahan di
+            // login/Reconnect.
+            (function xbTgResumeAutoLogin() {
+                let xbHiddenAt = 0;
+                const xbResumeEnter = () => {
+                    if (!xbHiddenAt) return;
+                    xbHiddenAt = 0;
+                    const gate = document.getElementById('enterpriseAuthGate');
+                    if (!gate || !gate.classList.contains('active')) return;
+                    if (localStorage.getItem('xb_tg_disconnected') !== 'true') return;
+                    if (localStorage.getItem('xb_web_logged_in') === 'true') return;
+                    const u = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
+                    if (!u || !u.id) return;
+                    if (!isTelegramMiniAppEnv() && !new URLSearchParams(window.location.search).get('uid')) return;
+                    window.__xbTgStaySignedOut = false;
+                    sessionStorage.removeItem('xb_tg_signed_out_session');
+                    xbEnterTelegramSessionInPlace();
+                };
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden') xbHiddenAt = Date.now();
+                    else xbResumeEnter();
+                });
+                window.addEventListener('pageshow', (e) => { if (e.persisted) { xbHiddenAt = xbHiddenAt || Date.now(); xbResumeEnter(); } });
+                try {
+                    const tgApp = window.Telegram && window.Telegram.WebApp;
+                    if (tgApp && typeof tgApp.onEvent === 'function') {
+                        tgApp.onEvent('deactivated', () => { xbHiddenAt = Date.now(); });
+                        tgApp.onEvent('activated', xbResumeEnter);
+                    }
+                } catch (e) {}
+            })();
 
             // Observe #enterpriseAuthGate visibility so 60fps canvas runs ONLY when Login Portal is visible
             (function initExProPortalLifecycle() {
@@ -20947,10 +21002,29 @@ function renderXbExBody(forceFull = false) {
             } catch (e) {}
             return null;
         })();
-        if (tgUser && tgUser.id) { try { localStorage.setItem('xb_tg_id', String(tgUser.id)); if (tgUser.username) localStorage.setItem('xb_tg_last_handle', '@' + String(tgUser.username).replace(/^@+/, '')); } catch (e) {} }
-        else if (/^\d+$/.test(String(urlParams.get('uid') || ''))) { try { localStorage.setItem('xb_tg_id', String(urlParams.get('uid'))); if (urlParams.get('uname')) localStorage.setItem('xb_tg_last_handle', '@' + String(urlParams.get('uname')).replace(/^@+/, '')); } catch (e) {} }
-        let currentUserId = (tgUser && tgUser.id) ? String(tgUser.id) : (urlParams.get('uid') || (localStorage.getItem('xb_uid') || 'Client-Web'));
-        let currentUsername = (tgUser ? (tgUser.username || tgUser.first_name) : null) || urlParams.get('uname') || (localStorage.getItem('xb_uname') || 'XianBeeClient');
+        const _xbActiveTgId = (tgUser && tgUser.id) ? String(tgUser.id)
+            : (/^\d+$/.test(String(urlParams.get('uid') || '')) ? String(urlParams.get('uid')) : '');
+        const _xbActiveTgName = (tgUser && tgUser.username) ? String(tgUser.username).replace(/^@+/, '')
+            : String(urlParams.get('uname') || '').replace(/^@+/, '');
+        if (_xbActiveTgId) {
+            try {
+                // User aktif beda dari cache: handle/username lama
+                // (akun sebelumnya) dibuang, tidak dipasangkan.
+                if (String(localStorage.getItem('xb_tg_id') || '') !== _xbActiveTgId && !_xbActiveTgName) {
+                    localStorage.removeItem('xb_tg_last_handle');
+                }
+                if (String(localStorage.getItem('xb_uid') || '') !== _xbActiveTgId && !_xbActiveTgName) {
+                    localStorage.removeItem('xb_uname');
+                    localStorage.removeItem('xb_username');
+                }
+                localStorage.setItem('xb_tg_id', _xbActiveTgId);
+                if (_xbActiveTgName) localStorage.setItem('xb_tg_last_handle', '@' + _xbActiveTgName);
+            } catch (e) {}
+        }
+        let currentUserId = _xbActiveTgId || (localStorage.getItem('xb_uid') || 'Client-Web');
+        let currentUsername = (tgUser ? (tgUser.username || tgUser.first_name) : null) || urlParams.get('uname') ||
+            ((!_xbActiveTgId || String(localStorage.getItem('xb_uid') || '') === _xbActiveTgId)
+                ? (localStorage.getItem('xb_uname') || 'XianBeeClient') : 'XianBeeClient');
         let currentFullName = (tgUser ? `${tgUser.first_name || ''} ${tgUser.last_name || ''}`.trim() : currentUsername) || 'Client';
         const _prevStoredUid = localStorage.getItem('xb_uid') || '';
         const _prevStoredUname = (localStorage.getItem('xb_uname') || '').toLowerCase();
@@ -49248,11 +49322,29 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 (typeof isTelegramMiniAppEnv === 'function' && isTelegramMiniAppEnv());
             // Dibuka dari Telegram/bot = otomatis login pakai user
             // Telegram yang sedang aktif, seperti sebelumnya, walau
-            // ada flag disconnected lama. Satu-satunya pengecualian:
-            // user baru saja sign out di sesi Web App yang sama
-            // (marker sessionStorage, hilang saat Web App ditutup),
-            // supaya sign out tidak langsung dibatalkan auto-login.
-            const xbTgSignedOutThisSession = sessionStorage.getItem('xb_tg_signed_out_session') === 'true';
+            // ada flag disconnected lama. Pengecualian hanya reload
+            // yang dipicu sign out itu sendiri: marker timestamp
+            // sekali pakai dikonsumsi di sini. sessionStorage di
+            // WebView Telegram bertahan melewati tutup/buka Web App,
+            // jadi marker lama/navigasi biasa tidak boleh menahan
+            // auto-login saat dibuka lagi dari bot.
+            let xbTgSignedOutThisSession = window.__xbTgStaySignedOut === true;
+            if (!xbTgSignedOutThisSession) {
+                const xbSignOutMark = sessionStorage.getItem('xb_tg_signed_out_session');
+                if (xbSignOutMark) {
+                    sessionStorage.removeItem('xb_tg_signed_out_session');
+                    let xbNavType = '';
+                    try {
+                        const xbNav = performance.getEntriesByType('navigation')[0];
+                        xbNavType = xbNav ? xbNav.type : (performance.navigation && performance.navigation.type === 1 ? 'reload' : '');
+                    } catch (e) {}
+                    const xbMarkAge = Date.now() - parseInt(xbSignOutMark, 10);
+                    if (xbNavType === 'reload' && xbMarkAge >= 0 && xbMarkAge < 120000) {
+                        window.__xbTgStaySignedOut = true;
+                        xbTgSignedOutThisSession = true;
+                    }
+                }
+            }
             const xbTgNativeNow = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
             const xbTgAutoLogin = !window.__xbTgAutoLoginDone && !xbTgSignedOutThisSession && Boolean(isFromTelegramSession ||
                 (xbTgNativeNow && xbTgNativeNow.id && typeof isTelegramMiniAppEnv === 'function' && isTelegramMiniAppEnv()));
@@ -49269,7 +49361,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 localStorage.setItem('xb_web_logged_in', 'true');
                 localStorage.setItem('xb_auth_provider', 'telegram');
                 localStorage.setItem('xb_tg_id', String(currentUserId));
-                if (currentUsername) localStorage.setItem('xb_tg_last_handle', '@' + String(currentUsername).replace(/^@+/, ''));
+                if (xbTgNativeNow && xbTgNativeNow.username) localStorage.setItem('xb_tg_last_handle', '@' + String(xbTgNativeNow.username).replace(/^@+/, ''));
                 isWebCloudAuthenticated = true;
                 isGuestPreviewSession = false;
             }
