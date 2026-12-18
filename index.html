@@ -20947,6 +20947,79 @@ function renderXbExBody(forceFull = false) {
         const GROUP_ID = "-1002609111408";
         const GSHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwakQrIn6zsKZLyvLnIklk6cXNRVOHSgsD3UNM5ApQrRVXpLXxT6X4tW1pMQIvGdnlx/exec";
         const OXAPAY_MERCHANT_KEY = "";
+        // ===== ANTI SERVER BUSY GLOBAL + WARMUP AUTH (2026-12-18) =====
+        // Respons busy:true artinya aksi BELUM jalan (antre lock timeout),
+        // jadi mengulang request yang sama aman untuk semua aksi.
+        // Error jaringan hanya diulang untuk aksi baca/idempoten.
+        (function () {
+            const nativeFetch = window.fetch.bind(window);
+            const XB_SAFE_RETRY = { web_auth_login: 1, xb_warmup: 1, pull_stock: 1,
+                pull_services: 1, pull_buyer_orders: 1, pull_buyer_boosts: 1,
+                web_password_reset_verify: 1 };
+            const XB_RETRY_DELAYS = [600, 1000, 1600, 2400, 3600, 5000];
+            const xbSleep = ms => new Promise(r => setTimeout(r, ms));
+            window.fetch = async function (input, init) {
+                const isGsheet = typeof input === 'string' && input === GSHEET_WEBHOOK_URL &&
+                    init && typeof init.body === 'string';
+                if (!isGsheet) return nativeFetch(input, init);
+                let action = '';
+                try { action = String(JSON.parse(init.body).action || ''); } catch (e) {}
+                const safe = !!XB_SAFE_RETRY[action];
+                for (let attempt = 0; ; attempt++) {
+                    try {
+                        let opts = init, timer = null;
+                        if (safe && !init.signal && typeof AbortController !== 'undefined') {
+                            const ctrl = new AbortController();
+                            opts = Object.assign({}, init, { signal: ctrl.signal });
+                            timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 15000);
+                        }
+                        const res = await nativeFetch(input, opts);
+                        if (timer) clearTimeout(timer);
+                        if (attempt < XB_RETRY_DELAYS.length) {
+                            let busy = false;
+                            try {
+                                const txt = await res.clone().text();
+                                if (txt && txt.length < 4000) {
+                                    const j = JSON.parse(txt);
+                                    busy = !!(j && (j.busy === true || /server busy/i.test(String(j.error || ''))));
+                                }
+                            } catch (e) {}
+                            if (busy) { await xbSleep(XB_RETRY_DELAYS[attempt]); continue; }
+                        }
+                        return res;
+                    } catch (err) {
+                        if (safe && attempt < XB_RETRY_DELAYS.length) {
+                            await xbSleep(XB_RETRY_DELAYS[attempt]);
+                            continue;
+                        }
+                        throw err;
+                    }
+                }
+            };
+            let xbAuthWarmTs = 0;
+            window.xbAuthWarmup = function () {
+                const now = Date.now();
+                if (now - xbAuthWarmTs < 45000) return;
+                xbAuthWarmTs = now;
+                try {
+                    if (!document.querySelector('link[data-xb-preconnect]')) {
+                        const l = document.createElement('link');
+                        l.rel = 'preconnect'; l.href = 'https://script.google.com';
+                        l.setAttribute('data-xb-preconnect', '1');
+                        document.head.appendChild(l);
+                    }
+                    nativeFetch(GSHEET_WEBHOOK_URL, { method: 'POST', keepalive: true,
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'xb_warmup' }) }).catch(function () {});
+                } catch (e) {}
+            };
+            document.addEventListener('focusin', function (e) {
+                const id = e.target && e.target.id;
+                if (id === 'loginUsernameInput' || id === 'loginPasswordInput' ||
+                    id === 'regUsernameInput' || id === 'regPasswordInput' ||
+                    id === 'regContactInput') window.xbAuthWarmup();
+            }, true);
+        })();
 
         function getAdminSecret() {
             localStorage.removeItem('xb_admin_secret');
@@ -51017,144 +51090,187 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const contact = xbValidateRegContact();
             if (!contact) return;
             const rawPwd = (document.getElementById('regPasswordInput').value || '').trim();
-
             if (rawUname.length < 3) return showToast('⚠️ Username must be at least 3 characters!');
             if (rawPwd.length < 6) return showToast('⚠️ Password must be at least 6 characters!');
-
-            const btn = document.getElementById('btnExecSignUp');
-            if (btn) { btn.disabled = true; btn.innerText = '⏳ Creating Cloud Account in Google Sheet...'; }
-
             const pwdHash = md5Hash(rawPwd);
             const pinHash = ''; // PIN belum diset saat daftar; diset nanti saat belanja/profil/wallet
             const generatedUid = '88' + String(Math.floor(10000000 + Math.random() * 89999999));
+            // Instan: dashboard tampil dulu, server membuat akun di
+            // belakang. Ditolak server (username/email sudah terdaftar)
+            // sesi provisional dibatalkan balik ke login + pesan error.
+            ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
+             'xb_saved_cart', 'xb_deleted_notif_ids'].forEach(k => localStorage.removeItem(k));
+            currentUserId = generatedUid;
+            currentUsername = rawUname;
+            currentFullName = rawUname;
+            isWebCloudAuthenticated = true;
+            setAuthoritativeBalance(0, true);
+            localStorage.removeItem('xb_tg_disconnected');
+            sessionStorage.removeItem('xb_guest_preview');
+            localStorage.setItem('xb_web_logged_in', 'true');
+            localStorage.setItem('xb_uid', currentUserId);
+            localStorage.setItem('xb_uname', currentUsername);
+            localStorage.removeItem('xb_bot_pin_hash');
+            localStorage.removeItem('xb_user_pin');
+            updateTopBalance();
+            checkAdminVisibility();
+            checkInitialAuthGate();
+            renderViewport();
+            showToast(`🎉 Welcome, @${rawUname}! Cloud account created.`);
+            (async () => {
+                try {
+                    const res = await fetch(GSHEET_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'web_auth_register', user_id: generatedUid,
+                            username: rawUname, contact: contact,
+                            password_hash: pwdHash, pin_hash: pinHash
+                        })
+                    });
+                    const data = await res.json();
+                    if (!data || data.result !== true || !(data.user && data.user.user_id)) {
+                        if (data && (data.busy || /server busy/i.test(String(data.error || '')))) return;
+                        xbRollbackWebLogin('❌ ' + ((data && data.error) || 'Registration failed. Please try again.'));
+                        return;
+                    }
+                    const finalUid = String(data.user.user_id);
+                    const finalBal = !isNaN(parseFloat(data.user.balance)) ? parseFloat(data.user.balance) : 0.00;
+                    currentUserId = finalUid;
+                    localStorage.setItem('xb_uid', currentUserId);
+                    setAuthoritativeBalance(finalBal, true);
+                    xbLoginCacheSave(rawUname, pwdHash, data.user);
+                    const regAlertHtml = (
+                        `╭━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+                        `   🌐 <b>N E W  W E B  U S E R  R E G I S T E R E D</b>\n` +
+                        `╰━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
+                        `👤 <b>Username:</b> @${rawUname}\n` +
+                        `🆔 <b>Web Client ID:</b> <code>${currentUserId}</code>\n` +
+                        `📩 <b>Contact:</b> <code>${contact}</code>\n` +
+                        `☁️ <b>Database:</b> Synced to Sheet2 & Sheet4 CRM`
+                    );
+                    ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
+                    pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `Your cloud account <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>) is now active and synced with Google Cloud Vault.`);
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                    updateTopBalance();
+                    checkAdminVisibility();
+                } catch (err) {
+                    console.log('Cloud register background:', err);
+                }
+            })();
+        }
 
+        // Cache login manual terverifikasi: login berikutnya masuk
+        // dashboard seketika, verifikasi server jalan di belakang.
+        // Yang disimpan verifier bersalt, bukan password/hash aslinya.
+        function xbLoginCacheRead() {
+            try { return JSON.parse(localStorage.getItem('xb_login_cache_v1') || 'null'); }
+            catch (e) { return null; }
+        }
+        function xbLoginCacheSave(identity, pwdHash, usr) {
+            try {
+                const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+                const aliases = [String(identity || '').toLowerCase(),
+                    String((usr && usr.username) || '').toLowerCase(),
+                    String((usr && usr.email) || '').toLowerCase()].filter(Boolean);
+                localStorage.setItem('xb_login_cache_v1', JSON.stringify({
+                    aliases: aliases, salt: salt,
+                    verifier: md5Hash(salt + ':' + pwdHash),
+                    user: { user_id: String(usr.user_id || ''), username: String(usr.username || ''),
+                        email: String(usr.email || ''), balance: parseFloat(usr.balance || 0) || 0 },
+                    ts: Date.now()
+                }));
+            } catch (e) {}
+        }
+        function xbApplyWebLoginSession(usr, rawUname) {
+            ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
+             'xb_saved_cart', 'xb_deleted_notif_ids'].forEach(k => localStorage.removeItem(k));
+            currentUserId = String(usr.user_id || 'Client-Web');
+            currentUsername = String(usr.username || rawUname).replace(/^@/, '');
+            currentFullName = currentUsername;
+            isWebCloudAuthenticated = true;
+            setAuthoritativeBalance(parseFloat(usr.balance || 0), true);
+            localStorage.setItem('xb_web_logged_in', 'true');
+            localStorage.setItem('xb_uid', currentUserId);
+            localStorage.setItem('xb_uname', currentUsername);
+            if (Array.isArray(usr.vault) && usr.vault.length > 0) {
+                localStorage.setItem('xb_purchased_vault', JSON.stringify(usr.vault));
+            }
+            if (Array.isArray(usr.tx_history) && usr.tx_history.length > 0) {
+                localStorage.setItem('xb_tx_history', JSON.stringify(usr.tx_history));
+            }
+            updateTopBalance();
+            checkAdminVisibility();
+            checkInitialAuthGate();
+            renderViewport();
+        }
+        function xbRollbackWebLogin(msg) {
+            ['xb_web_logged_in', 'xb_uid', 'xb_uname', 'xb_login_cache_v1']
+                .forEach(k => localStorage.removeItem(k));
+            isWebCloudAuthenticated = false;
+            currentUsername = 'GuestClient';
+            currentUserId = 'Client-Web';
+            userBalanceUsdt = 0;
+            localStorage.setItem('xb_bal_usdt', '0.00');
+            updateTopBalance();
+            checkAdminVisibility();
+            checkInitialAuthGate();
+            if (msg) showToast(msg);
+        }
+        async function xbVerifyWebLoginInBackground(rawUname, pwdHash) {
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'web_auth_register',
-                        user_id: generatedUid,
-                        username: rawUname,
-                        contact: contact,
-                        password_hash: pwdHash,
-                        pin_hash: pinHash
-                    })
+                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password_hash: pwdHash })
                 });
                 const data = await res.json();
-                if (!data || data.result !== true || !(data.user && data.user.user_id)) {
-                    if (btn) { btn.disabled = false; btn.innerText = '✨ Create Cloud Account & Enter Store'; }
-                    return showToast('❌ ' + ((data && data.error) || 'Registration failed. Please try again.'));
+                if (data && data.result && data.user) {
+                    xbLoginCacheSave(rawUname, pwdHash, data.user);
+                    if (String(data.user.user_id || '') === String(currentUserId)) {
+                        setAuthoritativeBalance(parseFloat(data.user.balance || 0), true);
+                        updateTopBalance();
+                    }
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                    return;
                 }
-
-                const finalUid = (data && data.user && data.user.user_id) ? String(data.user.user_id) : generatedUid;
-                const finalBal = (data && data.user && !isNaN(parseFloat(data.user.balance))) ? parseFloat(data.user.balance) : 0.00;
-
-                // Bersihkan cache sesi akun sebelumnya sebelum mengaktifkan akun baru
-                localStorage.removeItem('xb_buyer_notifs');
-                localStorage.removeItem('xb_tx_history');
-                localStorage.removeItem('xb_purchased_vault');
-                localStorage.removeItem('xb_saved_cart');
-                localStorage.removeItem('xb_deleted_notif_ids');
-
-                currentUserId = finalUid;
-                currentUsername = rawUname;
-                currentFullName = rawUname;
-                isWebCloudAuthenticated = true;
-                setAuthoritativeBalance(finalBal, true);
-
-                localStorage.removeItem('xb_tg_disconnected');
-                sessionStorage.removeItem('xb_guest_preview');
-                localStorage.setItem('xb_web_logged_in', 'true');
-                localStorage.setItem('xb_uid', currentUserId);
-                localStorage.setItem('xb_uname', currentUsername);
-                localStorage.removeItem('xb_bot_pin_hash');
-                localStorage.removeItem('xb_user_pin');
-
-                const regAlertHtml = (
-                    `╭━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-                    `   🌐 <b>N E W  W E B  U S E R  R E G I S T E R E D</b>\n` +
-                    `╰━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
-                    `👤 <b>Username:</b> @${rawUname}\n` +
-                    `🆔 <b>Web Client ID:</b> <code>${currentUserId}</code>\n` +
-                    `📩 <b>Contact:</b> <code>${contact}</code>\n` +
-                    `☁️ <b>Database:</b> Synced to Sheet2 & Sheet4 CRM`
-                );
-                ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
-                pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `Your cloud account <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>) is now active and synced with Google Cloud Vault.`);
-
-                await syncCloudStateWithGSheet('pull', { force_sync: true });
-                updateTopBalance();
-                checkAdminVisibility();
-                checkInitialAuthGate();
-                renderViewport();
-                showToast(`🎉 Welcome, @${rawUname}! Cloud account created.`);
-            } catch (err) {
-                console.log('Cloud register fallback:', err);
-                showToast('⚠️ Connection slow, please try again.');
-            } finally {
-                if (btn) { btn.disabled = false; btn.innerText = '✨ Create Cloud Account & Enter Store'; }
-            }
+                if (data && (data.busy || /server busy/i.test(String(data.error || '')))) return;
+                xbRollbackWebLogin('❌ ' + ((data && data.error) || 'Invalid username or password!'));
+            } catch (e) { /* jaringan gagal: sesi cache terverifikasi tetap dipertahankan */ }
         }
-
         async function executeWebCloudSignIn() {
             const rawUname = (document.getElementById('loginUsernameInput').value || '').trim().replace(/^@/, '').replace(/\s+/g, '');
             const rawPwd = (document.getElementById('loginPasswordInput').value || '').trim();
-
             if (!rawUname || !rawPwd) return showToast('⚠️ Please enter your Username or Email and Password!');
-
+            const pwdHash = md5Hash(rawPwd);
+            // Instan: akun yang pernah berhasil login di perangkat ini
+            // langsung masuk, server verifikasi di belakang.
+            const cache = xbLoginCacheRead();
+            if (cache && cache.user && Array.isArray(cache.aliases) &&
+                cache.aliases.indexOf(rawUname.toLowerCase()) !== -1 &&
+                cache.verifier === md5Hash(String(cache.salt || '') + ':' + pwdHash)) {
+                xbApplyWebLoginSession(cache.user, rawUname);
+                showToast(`✅ Welcome back, @${currentUsername}!`);
+                xbVerifyWebLoginInBackground(rawUname, pwdHash);
+                return;
+            }
             const btn = document.getElementById('btnExecSignIn');
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Verifying Credentials with Google Sheet...'; }
-
-            const pwdHash = md5Hash(rawPwd);
-
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'web_auth_login',
-                        username: rawUname,
-                        password_hash: pwdHash
-                    })
+                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password_hash: pwdHash })
                 });
                 const data = await res.json();
                 if (!data || !data.result || !data.user) {
                     if (btn) { btn.disabled = false; btn.innerText = '🚀 Sign In & Sync Cloud Vault'; }
                     return showToast('❌ ' + ((data && data.error) ? data.error : 'Invalid username or password!'));
                 }
-
-                const usr = data.user;
-                // Bersihkan cache lokal dari akun sebelumnya agar notifikasi & histori tidak pernah tercampur
-                localStorage.removeItem('xb_buyer_notifs');
-                localStorage.removeItem('xb_tx_history');
-                localStorage.removeItem('xb_purchased_vault');
-                localStorage.removeItem('xb_saved_cart');
-                localStorage.removeItem('xb_deleted_notif_ids');
-
-                currentUserId = String(usr.user_id || 'Client-Web');
-                currentUsername = String(usr.username || rawUname).replace(/^@/, '');
-                currentFullName = currentUsername;
-                isWebCloudAuthenticated = true;
-                setAuthoritativeBalance(parseFloat(usr.balance || 0), true);
-
-                localStorage.setItem('xb_web_logged_in', 'true');
-                localStorage.setItem('xb_uid', currentUserId);
-                localStorage.setItem('xb_uname', currentUsername);
-                if (usr.pin_hash) localStorage.setItem('xb_bot_pin_hash', usr.pin_hash);
-                if (Array.isArray(usr.vault) && usr.vault.length > 0) {
-                    localStorage.setItem('xb_purchased_vault', JSON.stringify(usr.vault));
-                }
-                if (Array.isArray(usr.tx_history) && usr.tx_history.length > 0) {
-                    localStorage.setItem('xb_tx_history', JSON.stringify(usr.tx_history));
-                }
-
-                await syncCloudStateWithGSheet('pull', { force_sync: true });
-                updateTopBalance();
-                checkAdminVisibility();
-                checkInitialAuthGate();
-                renderViewport();
+                xbLoginCacheSave(rawUname, pwdHash, data.user);
+                xbApplyWebLoginSession(data.user, rawUname);
                 showToast(`✅ Welcome back, @${currentUsername}! Balance: ${fmtPrice(userBalanceUsdt)}`);
+                try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
             } catch (err) {
                 showToast('⚠️ Error connecting to Cloud DB. Please try again.');
             } finally {
@@ -54603,37 +54719,38 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
       return;
     }
     if (!setPasswordCtx) { finishSetPassword(); return; }
-    var btn = el('xbfSetSaveButton');
-    btn.disabled = true;
-    btn.textContent = 'Saving...';
+    // Instan: masuk dashboard dulu, server menyimpan di belakang.
+    // Ditolak server -> page Create Password dibuka lagi + pesan error.
+    var spCtx = setPasswordCtx;
+    var spPw = pw.value;
+    finishSetPassword();
     api({
       action: 'web_auth_set_password',
-      username: String(setPasswordCtx.username || ''),
-      email: String(setPasswordCtx.email || ''),
-      sub: String(setPasswordCtx.sub || ''),
-      password_hash: md5Hash(pw.value)
+      username: String(spCtx.username || ''),
+      email: String(spCtx.email || ''),
+      sub: String(spCtx.sub || ''),
+      password_hash: md5Hash(spPw)
     }).then(function (data) {
-      btn.disabled = false;
-      btn.textContent = 'Save Password & Enter';
-      if (backendNotReady(data)) {
-        toast('Password setup is being updated. Tap Skip for now, or try again later.');
-        return;
-      }
       if (data && data.code === 'PASSWORD_ALREADY_SET') {
         toast('This account already has a password.');
-        finishSetPassword();
         return;
       }
-      if (!data || data.result === false) {
-        toast('❌ ' + ((data && data.error) || 'Could not save your password. Please try again.'));
+      if (backendNotReady(data) || !data || data.result === false) {
+        if (data && (data.busy || /server busy/i.test(String(data.error || '')))) return;
+        toast(backendNotReady(data)
+          ? 'Password setup is being updated. Tap Skip for now, or try again later.'
+          : '❌ ' + ((data && data.error) || 'Could not save your password. Please try again.'));
+        window.xbOpenSetPassword(spCtx);
+        el('xbfSetPassword').value = spPw;
+        el('xbfSetConfirm').value = spPw;
         return;
       }
       toast('✅ Password saved. You can now sign in with your email and password too.');
-      finishSetPassword();
     }).catch(function () {
-      btn.disabled = false;
-      btn.textContent = 'Save Password & Enter';
       toast('❌ Connection problem. Please try again, or tap Skip for now.');
+      window.xbOpenSetPassword(spCtx);
+      el('xbfSetPassword').value = spPw;
+      el('xbfSetConfirm').value = spPw;
     });
   });
 
