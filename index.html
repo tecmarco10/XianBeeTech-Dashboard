@@ -22535,15 +22535,26 @@ function renderXbExBody(forceFull = false) {
                 const unameKey = String(acc.username || '').toLowerCase().trim().replace(/^@/, '');
                 acc._computed_usdt = computeAccountPrice(acc, cat);
                 acc._cat_key = cat;
-                if (!grouped[cat]) grouped[cat] = [];
-                if (!seenUsernamesByCat[cat]) seenUsernamesByCat[cat] = new Set();
-                // Satu akun hanya boleh tampil sekali per kategori, dan sekali
-                // di daftar flat (sumber kategori High Followers/search/tag),
-                // walaupun barisnya muncul berkali-kali di Google Sheet.
-                if (!unameKey || !seenUsernamesByCat[cat].has(unameKey)) {
-                    if (unameKey) seenUsernamesByCat[cat].add(unameKey);
-                    grouped[cat].push(acc);
+                // Satu akun tampil di kotak TAHUNNYA dan di kategori spesialnya
+                // sekaligus (mis. EliteDev 2012 masuk kotak 2012 + EliteDev,
+                // 6Badge 2026 masuk kotak 2026 + 6Badge). all_categories dari
+                // backend sudah memuat tahun + kategori spesial; fallback ke
+                // kategori utama + tahun. Sekali per grup, sekali di flat.
+                const groupKeys = new Set();
+                if (Array.isArray(acc.all_categories)) {
+                    acc.all_categories.forEach(k => { const kk = String(k || '').trim(); if (kk) groupKeys.add(kk); });
                 }
+                groupKeys.add(cat);
+                const yrKey = String(acc.year || '').trim();
+                if (/^\d{4}$/.test(yrKey)) groupKeys.add(yrKey);
+                groupKeys.forEach(gk => {
+                    if (!grouped[gk]) grouped[gk] = [];
+                    if (!seenUsernamesByCat[gk]) seenUsernamesByCat[gk] = new Set();
+                    if (!unameKey || !seenUsernamesByCat[gk].has(unameKey)) {
+                        if (unameKey) seenUsernamesByCat[gk].add(unameKey);
+                        grouped[gk].push(acc);
+                    }
+                });
                 if (!unameKey || !seenFlatUsernames.has(unameKey)) {
                     if (unameKey) seenFlatUsernames.add(unameKey);
                     flat.push(acc);
