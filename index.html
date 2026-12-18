@@ -8,8 +8,8 @@
 /* ===== Splash XianBee kotak full 1 layar (drawing dari atas + portal) =====
    BERURUTAN, tidak barengan (permintaan Abie): kotak bingkai full
    layar digambar sampai selesai dulu (0,05-1,61 dtk), baru logo X
-   digambar (1,68-3,15), lalu lingkaran + cincin penuh seperti
-   semula (3,20-4,25, gelombang riak menyusul), lalu huruf
+   digambar (1,68-3,15), lalu lingkaran + cincin + kilau persis sebelum kotak seperti
+   semula (3,20-4,35, cincin kedua/riak/kilau menyusul), lalu huruf
    XianBee-Tech JATUH satu persatu seperti semula + bar + tagline
    (4,35-6,09), terakhir lingkaran jadi portal berputar membesar
    membuka login (6,25-7,85).
@@ -86,7 +86,7 @@
     stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0;
     transform: rotate(-90deg); transform-origin: 280px 240px;
     will-change: transform, opacity;
-    animation: xbDrawIn 1.05s cubic-bezier(.45,.05,.25,1) 3.20s both,
+    animation: xbDrawIn 1.15s cubic-bezier(.45,.05,.25,1) 3.20s both,
                xbPortalRing 1.6s cubic-bezier(.65,0,.35,1) 6.25s forwards,
                xbPortalRingFade 1.6s cubic-bezier(.65,0,.35,1) 6.25s forwards;
   }
@@ -104,15 +104,15 @@
     fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0;
     stroke-dasharray: 150 54; transform-origin: 280px 240px;
     will-change: transform, opacity;
-    animation: xbRing2In .9s ease-out 3.80s both, xbRing2Spin 25.81s linear 3.80s infinite,
+    animation: xbRing2In .97s ease-out 4.35s both, xbRing2Spin 25.81s linear 4.35s infinite,
                xbPortalRing2 1.6s cubic-bezier(.65,0,.35,1) 6.25s forwards,
                xbPortalRing2Fade 1.6s cubic-bezier(.65,0,.35,1) 6.25s forwards;
   }
   /* Mulai dari sudut putaran pelannya saat portal mulai
-     (3,80 -> 6,25 dtk = -34,2 derajat) agar tidak lompat */
+     (4,35 -> 6,25 dtk = -26,5 derajat) agar tidak lompat */
   @keyframes xbPortalRing2 {
-    from { transform: rotate(-34.2deg) scale(1); }
-    to   { transform: rotate(-574.2deg) scale(4.2); }
+    from { transform: rotate(-26.5deg) scale(1); }
+    to   { transform: rotate(-566.5deg) scale(4.2); }
   }
   @keyframes xbPortalRing2Fade {
     0%   { opacity: .9; }
@@ -125,14 +125,23 @@
   #xbSplash .ripple {
     fill: none; stroke-width: 5; stroke-linecap: round; opacity: 0;
     transform-origin: 280px 240px;
-    animation: xbRippleOut 1.13s cubic-bezier(.2,.6,.3,1) 4.30s forwards;
+    animation: xbRippleOut 1.13s cubic-bezier(.2,.6,.3,1) 4.35s forwards; /* forwards saja: sebelum waktunya ripple benar-benar sembunyi */
   }
-  #xbSplash .ripple2 { stroke-width: 3; animation-delay: 4.48s; }
+  #xbSplash .ripple2 { stroke-width: 3; animation-delay: 4.53s; }
   @keyframes xbRippleOut {
     0%   { opacity: .55; transform: scale(.94); }
     100% { opacity: 0; transform: scale(1.18); }
   }
   @keyframes xbRing2Spin { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+  /* kilau cahaya menyapu logo X sekali setelah lingkaran selesai,
+     dikembalikan persis seperti sebelum ada kotak */
+  #xbSplash .shine-move { opacity: 0; animation: xbShineSweep .81s cubic-bezier(.4,.1,.3,1) 4.35s both; }
+  @keyframes xbShineSweep {
+    0%   { opacity: 0; transform: translateX(-260px); }
+    18%  { opacity: 1; }
+    82%  { opacity: 1; }
+    100% { opacity: 0; transform: translateX(620px); }
+  }
   /* Nama: huruf XianBee-Tech jatuh satu persatu seperti semula,
      mendarat memantul halus rapi di tempatnya masing-masing */
   #xbSplash .brand { margin-top: 34px; text-align: center; position: relative; }
@@ -194,7 +203,7 @@
     to   { opacity: 1; transform: translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) {
-    #xbSplash, #xbSplash .frame, #xbSplash .frame-inner, #xbSplash .frame-dot, #xbSplash .frame-svg, #xbSplash .draw, #xbSplash .ring, #xbSplash .ring2, #xbSplash .ripple, #xbSplash .logo-art, #xbSplash .brand, #xbSplash .brand .name i, #xbSplash .tagline, #xbSplash .bar, #xbSplash .bar i, #xbSplash .logo-wrap svg { animation-duration: .01s !important; animation-delay: 0s !important; }
+    #xbSplash, #xbSplash .frame, #xbSplash .frame-inner, #xbSplash .frame-dot, #xbSplash .frame-svg, #xbSplash .draw, #xbSplash .ring, #xbSplash .ring2, #xbSplash .shine-move, #xbSplash .ripple, #xbSplash .logo-art, #xbSplash .brand, #xbSplash .brand .name i, #xbSplash .tagline, #xbSplash .bar, #xbSplash .bar i, #xbSplash .logo-wrap svg { animation-duration: .01s !important; animation-delay: 0s !important; }
   }
 </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -421,6 +430,16 @@
             <stop offset=".82" stop-color="#e879f9"/>
             <stop offset="1" stop-color="#ec4899"/>
           </linearGradient>
+          <linearGradient id="xbGShine" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+            <stop offset=".5" stop-color="#fff" stop-opacity=".65"/>
+            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+          <mask id="xbLogoMask" maskUnits="userSpaceOnUse" x="-400" y="-400" width="1400" height="1300">
+            <rect x="-400" y="-400" width="1400" height="1300" fill="#000"/>
+            <path fill="none" stroke="#fff" stroke-width="37" stroke-linecap="round" stroke-linejoin="round" d="M 106.7 115.2 Q 73.3 73.5 132.7 73.5 L 185.7 73.5 Q 219.6 73.5 238.7 97.3 L 453.3 364.8 Q 486.7 406.5 427.3 406.5 L 374.3 406.5 Q 340.4 406.5 321.3 382.7 Z"/>
+            <path fill="none" stroke="#fff" stroke-width="37" stroke-linecap="round" stroke-linejoin="round" d="M 313.7 106.8 L 321.3 97.3 Q 340.4 73.5 374.3 73.5 L 427.3 73.5 Q 486.7 73.5 453.3 115.2 L 238.7 382.7 Q 219.6 406.5 185.7 406.5 L 132.7 406.5 Q 73.3 406.5 106.7 364.8 L 244.3 193.4"/>
+          </mask>
         </defs>
         <!-- Gelombang cahaya riak air menyebar dari logo -->
         <circle class="ripple" cx="280" cy="240" r="308" stroke="url(#xbGRing)"/>
@@ -436,6 +455,11 @@
         <path class="draw loop2" pathLength="100" stroke="url(#xbG2)" d="M 313.7 106.8 L 321.3 97.3 Q 340.4 73.5 374.3 73.5 L 427.3 73.5 Q 486.7 73.5 453.3 115.2 L 238.7 382.7 Q 219.6 406.5 185.7 406.5 L 132.7 406.5 Q 73.3 406.5 106.7 364.8 L 244.3 193.4"/>
         <path class="draw gap patch-gap" pathLength="100" d="M 295.5 350.2 L 264.5 311.6"/>
         <path class="draw patch" pathLength="100" stroke="url(#xbG1)" d="M 302.0 358.4 L 258.0 303.4"/>
+        <!-- Kilau menyapu logo X (terpotong bentuk logo) -->
+        <g mask="url(#xbLogoMask)">
+          <g class="shine-move">
+            <rect x="-40" y="-120" width="150" height="720" fill="url(#xbGShine)" transform="skewX(-18)"/>
+          </g>
         </g>
         </g>
       </svg>
