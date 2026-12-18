@@ -16566,6 +16566,7 @@
                 const rawUid = (typeof currentUserId !== 'undefined' && currentUserId)
                     ? String(currentUserId)
                     : String(localStorage.getItem('xb_uid') || '-');
+                const escSess = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
                 const card = document.createElement('div');
                 card.id = 'xbProfileSessionCard';
@@ -16595,8 +16596,8 @@
                             <span class="xb-sess-pill">● CONNECTED</span>
                         </div>
                         <div class="xb-sess-meta">
-                            <span style="color:var(--text-primary);font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${tgHandle}</span>
-                            <span style="color:#38bdf8;font-weight:800;flex-shrink:0;">ID #${rawUid}</span>
+                            <span style="color:var(--text-primary);font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escSess(tgHandle)}</span>
+                            <span style="color:#38bdf8;font-weight:800;flex-shrink:0;">ID #${escSess(rawUid)}</span>
                         </div>
                         <div class="xb-sess-actions">
                             <button type="button" class="xb-sess-logout-btn" onclick="executeUniversalLogout()">
@@ -16615,8 +16616,8 @@
                             <span class="xb-sess-pill">● WEB ACTIVE</span>
                         </div>
                         <div class="xb-sess-meta">
-                            <span style="color:var(--text-primary);font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@${rawUname}</span>
-                            <span style="color:#34d399;font-weight:800;flex-shrink:0;">ID #${rawUid}</span>
+                            <span style="color:var(--text-primary);font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@${escSess(rawUname)}</span>
+                            <span style="color:#34d399;font-weight:800;flex-shrink:0;">ID #${escSess(rawUid)}</span>
                         </div>
                         <div class="xb-sess-actions dual">
                             <a href="https://t.me/XianBeeTechStore_Bot" target="_blank" rel="noopener" class="xb-sess-alt-btn">
@@ -16933,7 +16934,8 @@
             function escXbEx(str) {
                 return String(str == null ? '' : str)
                     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                    .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
             }
 
             function getXbExWalletBal() {
@@ -18863,7 +18865,7 @@ function renderXbExBody(forceFull = false) {
                                 arr.forEach(t => {
                                     const s = String(t.symbol || '');
                                     if (s.endsWith('USDT')) {
-                                        const base = s.slice(0, -4);
+                                        const base = s.slice(0, -4) === 'S' ? 'FTM' : s.slice(0, -4);
                                         const px = Number(t.lastPrice);
                                         if (px > 0) out[base] = { usd: px, chg: Number(t.priceChangePercent || 0), ready: true };
                                     }
@@ -18955,6 +18957,7 @@ function renderXbExBody(forceFull = false) {
                 if (root) {
                     root.classList.remove('open');
                     root.innerHTML = '';
+                    root.style.zIndex = '';
                 }
             }
 
@@ -19168,10 +19171,11 @@ function renderXbExBody(forceFull = false) {
                 let pinOk = true;
                 if (savedPin && /^\d{6}$/.test(savedPin)) {
                     pinOk = (pin === savedPin);
+                    if (pinOk) { localStorage.setItem('xb_bot_pin_hash', xbExMd5Hex(pin)); localStorage.removeItem('xb_user_pin'); }
                 } else if (savedHash && savedHash.length === 32) {
                     pinOk = (xbExMd5Hex(pin).toLowerCase() === savedHash.toLowerCase());
                 } else {
-                    localStorage.setItem('xb_user_pin', pin);
+                    localStorage.setItem('xb_bot_pin_hash', xbExMd5Hex(pin));
                 }
 
                 if (!pinOk) {
@@ -19765,7 +19769,10 @@ function renderXbExBody(forceFull = false) {
             }
 
             async function xbExAdminRejectIdr(invId) {
+                window._exIdrRejectBusy = window._exIdrRejectBusy || {};
+                if (window._exIdrRejectBusy[invId]) return;
                 if (!confirm('Tolak order Convert IDR ' + invId + ' dan kembalikan saldo USDT pembeli?')) return;
+                window._exIdrRejectBusy[invId] = true;
                 try {
                     const r = await fetch(GSHEET_WEBHOOK_URL, {
                         method: 'POST',
@@ -19787,6 +19794,8 @@ function renderXbExBody(forceFull = false) {
                     }
                 } catch (e) {
                     if (typeof showToast === 'function') showToast('⚠️ Gagal koneksi ke server.');
+                } finally {
+                    delete window._exIdrRejectBusy[invId];
                 }
             }
 
@@ -20859,16 +20868,17 @@ function renderXbExBody(forceFull = false) {
         const OXAPAY_MERCHANT_KEY = "";
 
         function getAdminSecret() {
-            return (sessionStorage.getItem('xb_admin_secret') || localStorage.getItem('xb_admin_secret') || '').trim();
+            localStorage.removeItem('xb_admin_secret');
+            return (sessionStorage.getItem('xb_admin_secret') || '').trim();
         }
         function ensureAdminSecret(forcePrompt = false) {
             let s = getAdminSecret();
             if ((!s || forcePrompt) && ADMIN_IDS.includes(String(currentUserId))) {
-                const inp = prompt('🔐 Masukkan Executive Admin Secret Key:', s || '');
+                const inp = prompt('🔐 Masukkan Executive Admin Secret Key:', '');
                 if (inp && inp.trim()) {
                     s = inp.trim();
                     sessionStorage.setItem('xb_admin_secret', s);
-                    localStorage.setItem('xb_admin_secret', s);
+                    localStorage.removeItem('xb_admin_secret');
                     showToast('✅ Admin Secret Key tersimpan.');
                 }
             }
@@ -23433,7 +23443,8 @@ function renderXbExBody(forceFull = false) {
         function escVipHtml(str) {
             return String(str == null ? '' : str)
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
 
         function getVipBrandMeta(modeKey, kategori, brand, groupKey) {
@@ -27510,7 +27521,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             if (!opt) return;
             const ot = getLegionTierByLabel(opt.tier);
             openDirectOrderModal({
-                id: 'legion_custom',
+                id: 'legion_custom_' + String(opt.score).replace(/[^0-9]/g,''),
                 platform: 'github',
                 yearKey: 'Legion',
                 requireTarget: true,
