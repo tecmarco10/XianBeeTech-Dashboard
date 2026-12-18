@@ -14919,7 +14919,7 @@
                         <div class="auth-form-panel" id="authPanelSignIn" style="gap:8px;">
                             <div>
                                 <div class="xp-field-lbl"><span>USERNAME</span><span style="color:#38bdf8;">REQUIRED</span></div>
-                                <input type="text" class="xp-inp" id="loginUsernameInput" placeholder="Username" autocomplete="username" onkeydown="if(event.key==='Enter') xbLandingSignIn();">
+                                <input type="text" class="xp-inp" id="loginUsernameInput" placeholder="Username or Email" autocomplete="username" onkeydown="if(event.key==='Enter') xbLandingSignIn();">
                             </div>
                             <div>
                                 <div class="xp-field-lbl"><span>PASSWORD</span><span style="color:var(--text-muted);">ENCRYPTED</span></div>
@@ -48546,17 +48546,38 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (gUser.balance !== undefined && gUser.balance !== null) {
                 try { setAuthoritativeBalance(Number(gUser.balance) || 0, true); } catch (e) {}
             }
-            updateTopBalance();
-            checkAdminVisibility();
-            checkInitialAuthGate();
-            renderViewport();
-            xbLandingSuccess();
-            showToast(gData.is_new
-                ? `✅ Account created, @${currentUsername}! Welcome to XianBee-Tech.`
-                : `✅ Welcome, @${currentUsername}! Signed in with Google.`);
-            // Tarik saldo/vault cloud seperti login biasa, di latar
-            // belakang agar masuk dashboard tidak menunggu jaringan.
-            try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+            const xbFinishGoogleEnter = () => {
+                updateTopBalance();
+                checkAdminVisibility();
+                checkInitialAuthGate();
+                renderViewport();
+                xbLandingSuccess();
+                showToast(gData.is_new
+                    ? `✅ Account created, @${currentUsername}! Welcome to XianBee-Tech.`
+                    : `✅ Welcome, @${currentUsername}! Signed in with Google.`);
+                // Tarik saldo/vault cloud seperti login biasa, di latar
+                // belakang agar masuk dashboard tidak menunggu jaringan.
+                try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+            };
+            // SET PASSWORD SETELAH CREATE ACCOUNT WITH GOOGLE
+            // 2026-12-18: akun Google lahir tanpa password. Tampilkan
+            // page Create Password (Password + Confirm, gaya clean)
+            // sebelum masuk dashboard, simpan hash ke spreadsheet,
+            // agar langsung bisa login manual email + password ke
+            // akun yang sama. Akun Google lama yang belum punya
+            // password juga diminta sekali saat Continue with Google.
+            const xbNeedsPassword = (gData.needs_password === true) ||
+                (gData.needs_password === undefined && gUser.has_password !== true && gData.is_new === true);
+            if (xbNeedsPassword && typeof window.xbOpenSetPassword === 'function') {
+                window.xbOpenSetPassword({
+                    username: currentUsername,
+                    email: email,
+                    sub: String(profile.sub || ''),
+                    onDone: xbFinishGoogleEnter
+                });
+                return;
+            }
+            xbFinishGoogleEnter();
         }
 
         function xbGoogleCredentialCallback(response) {
@@ -49520,7 +49541,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const rawUname = (document.getElementById('loginUsernameInput').value || '').trim().replace(/^@/, '').replace(/\s+/g, '');
             const rawPwd = (document.getElementById('loginPasswordInput').value || '').trim();
 
-            if (!rawUname || !rawPwd) return showToast('⚠️ Please enter both your Username and Password!');
+            if (!rawUname || !rawPwd) return showToast('⚠️ Please enter your Username or Email and Password!');
 
             const btn = document.getElementById('btnExecSignIn');
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Verifying Credentials with Google Sheet...'; }
@@ -51595,6 +51616,31 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
       <div class="xbf-bottom">Link expired? <button class="xbf-link" type="button" id="xbfRequestNew">Request a new link</button></div>
     </section>
 
+    <section class="xbf-stage" id="xbfStageSetPassword" aria-label="Create password">
+      <div class="xbf-intro">
+        <h1>Create Password</h1>
+        <p>One last step, <b id="xbfSetFor">@you</b>. Create a password so you can also sign in with <b id="xbfSetEmail">your email</b>.</p>
+      </div>
+      <form id="xbfSetForm" novalidate style="margin-top:34px">
+        <div class="xbf-field" id="xbfSetPasswordField">
+          <input id="xbfSetPassword" type="password" placeholder="Password" autocomplete="new-password" aria-label="Password">
+          <button class="xbf-eye" type="button" data-xbf-eye="xbfSetPassword" aria-label="Show password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div class="xbf-field" id="xbfSetConfirmField">
+          <input id="xbfSetConfirm" type="password" placeholder="Confirm Password" autocomplete="new-password" aria-label="Confirm Password">
+          <button class="xbf-eye" type="button" data-xbf-eye="xbfSetConfirm" aria-label="Show confirm password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <p class="xbf-hint">At least 8 characters. Continue with Google stays available too.</p>
+        <button class="xbf-primary" id="xbfSetSaveButton" type="submit">Save Password &amp; Enter</button>
+        <button class="xbf-ghost" id="xbfSetSkipButton" type="button">Skip for now</button>
+      </form>
+      <div class="xbf-bottom">Saved to the spreadsheet automatically.</div>
+    </section>
+
     <section class="xbf-stage xbf-center" id="xbfStageDone" aria-label="Password updated">
       <div class="xbf-big-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
@@ -51829,6 +51875,78 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     });
   });
 
+  var setPasswordCtx = null;
+  function finishSetPassword() {
+    var ctx = setPasswordCtx;
+    setPasswordCtx = null;
+    el('xbfSetPassword').value = '';
+    el('xbfSetConfirm').value = '';
+    closeForgot();
+    if (ctx && typeof ctx.onDone === 'function') ctx.onDone();
+  }
+  window.xbOpenSetPassword = function (ctx) {
+    setPasswordCtx = ctx || {};
+    el('xbfSetFor').textContent = '@' + String(setPasswordCtx.username || 'you');
+    el('xbfSetEmail').textContent = String(setPasswordCtx.email || 'your email');
+    showStage('xbfStageSetPassword');
+    el('xbForgotOverlay').classList.add('xbf-open');
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { el('xbfSetPassword').focus(); }, 350);
+  };
+  el('xbfSetPassword').addEventListener('input', function () { el('xbfSetPasswordField').classList.remove('xbf-error'); });
+  el('xbfSetConfirm').addEventListener('input', function () { el('xbfSetConfirmField').classList.remove('xbf-error'); });
+  el('xbfSetSkipButton').addEventListener('click', function () {
+    toast('You can create a password later via Forgot Password.');
+    finishSetPassword();
+  });
+  el('xbfSetForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var pw = el('xbfSetPassword');
+    var cf = el('xbfSetConfirm');
+    var short = pw.value.length < 8;
+    var mismatch = cf.value !== pw.value || !cf.value;
+    mark(el('xbfSetPasswordField'), short);
+    mark(el('xbfSetConfirmField'), mismatch && !short);
+    if (short || mismatch) {
+      toast(short ? 'Password must be at least 8 characters.' : 'Passwords do not match.');
+      (short ? pw : cf).focus();
+      return;
+    }
+    if (!setPasswordCtx) { finishSetPassword(); return; }
+    var btn = el('xbfSetSaveButton');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    api({
+      action: 'web_auth_set_password',
+      username: String(setPasswordCtx.username || ''),
+      email: String(setPasswordCtx.email || ''),
+      sub: String(setPasswordCtx.sub || ''),
+      password_hash: md5Hash(pw.value)
+    }).then(function (data) {
+      btn.disabled = false;
+      btn.textContent = 'Save Password & Enter';
+      if (backendNotReady(data)) {
+        toast('Password setup is being updated. Tap Skip for now, or try again later.');
+        return;
+      }
+      if (data && data.code === 'PASSWORD_ALREADY_SET') {
+        toast('This account already has a password.');
+        finishSetPassword();
+        return;
+      }
+      if (!data || data.result === false) {
+        toast('❌ ' + ((data && data.error) || 'Could not save your password. Please try again.'));
+        return;
+      }
+      toast('✅ Password saved. You can now sign in with your email and password too.');
+      finishSetPassword();
+    }).catch(function () {
+      btn.disabled = false;
+      btn.textContent = 'Save Password & Enter';
+      toast('❌ Connection problem. Please try again, or tap Skip for now.');
+    });
+  });
+
   function closeForgot() {
     el('xbForgotOverlay').classList.remove('xbf-open');
     document.body.style.overflow = '';
@@ -51856,7 +51974,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     window.open('https://t.me/XianBeeTechStore', '_blank');
   });
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && el('xbForgotOverlay').classList.contains('xbf-open')) closeForgot();
+    if (event.key === 'Escape' && el('xbForgotOverlay').classList.contains('xbf-open')) {
+      if (setPasswordCtx) finishSetPassword(); else closeForgot();
+    }
   });
 
   // Link reset dari email/Telegram: /?reset_token=...
