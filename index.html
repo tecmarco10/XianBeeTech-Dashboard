@@ -41,23 +41,71 @@
   #xbSplash .brand { animation: xbPortalFade .7s cubic-bezier(.65,0,.35,1) 5.41s forwards; }
   #xbSplash .frame-svg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none;
     animation: xbPortalFade .7s cubic-bezier(.65,0,.35,1) 5.41s forwards; }
-  /* Kotak bingkai full 1 layar: 1 garis dari pojok kanan bawah ke atas mengelilingi layar */
-  #xbSplash .frame {
-    fill: none; stroke-width: 2.5; stroke-linecap: round;
-    stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0;
-    animation: xbFrameDraw 1.20s cubic-bezier(.45,.05,.3,1) .05s both;
-  }
-  #xbSplash .frame-inner {
-    fill: none; stroke-width: 1; stroke-linecap: round; opacity: 0;
-    stroke-dasharray: 100; stroke-dashoffset: 100;
-    animation: xbFrameDraw 1.20s cubic-bezier(.45,.05,.3,1) .16s both;
-  }
-  @keyframes xbFrameDraw {
-    from { stroke-dashoffset: 100; opacity: 0; }
-    3%   { opacity: 1; }
-    to   { stroke-dashoffset: 0; opacity: 1; }
-  }
-  #xbSplash .frame-dot { opacity: 0; animation: xbDotIn 1.0s ease-out .05s both; }
+  /* Kotak bingkai full 1 layar: 1 garis dari pojok kanan bawah naik ke atas
+     mengelilingi layar, lalu balik ke titik awal. Presisi: garis tengah
+     bingkai luar inset 11px di SEMUA sisi, radius pojok 26px di semua pojok
+     (bingkai dalam inset 17px, radius 21px) — benar-benar kotak, tidak ada
+     pojok kepotong/diagonal dan tidak melar mengikuti rasio layar.
+     Smooth: garis digerakkan HANYA dengan transform/opacity (compositor GPU),
+     bukan stroke-dashoffset full-screen yang repaint tiap frame di main
+     thread dan lag saat halaman masih loading. Kecepatan konstan (linear,
+     durasi tiap sisi sebanding panjangnya) jadi licin, tidak berat/nyangkut
+     di pojok. Urutan: setengah pojok kanan bawah -> sisi kanan naik ->
+     pojok kanan atas -> sisi atas ke kiri -> pojok kiri atas -> sisi kiri
+     turun -> pojok kiri bawah -> sisi bawah ke kanan -> setengah pojok
+     kanan bawah. Bingkai dalam mengikuti 0,11 dtk di belakangnya. */
+  #xbSplash .frame-svg { contain: layout paint; }
+  #xbSplash .xb-fseg { position: absolute; will-change: transform; backface-visibility: hidden; }
+  #xbSplash .xb-fseg-y { animation: xbFrameSegY linear both; }
+  #xbSplash .xb-fseg-x { animation: xbFrameSegX linear both; }
+  @keyframes xbFrameSegY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes xbFrameSegX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  /* sisi luar (tebal 2,5px) */
+  #xbSplash .xb-fr { right: 9.75px; top: 35px; bottom: 35px; width: 2.5px; transform-origin: 50% 100%;
+    background: linear-gradient(180deg, #818cf8, #e879f9 72%, #ec4899); }
+  #xbSplash .xb-ft { top: 9.75px; left: 35px; right: 35px; height: 2.5px; transform-origin: 100% 50%;
+    background: linear-gradient(90deg, #2fe0c0, #38bdf8 48%, #818cf8); }
+  #xbSplash .xb-fl { left: 9.75px; top: 35px; bottom: 35px; width: 2.5px; transform-origin: 50% 0;
+    background: linear-gradient(180deg, #2fe0c0, #38bdf8 42%, #818cf8 78%, #a855f7); }
+  #xbSplash .xb-fb { bottom: 9.75px; left: 35px; right: 35px; height: 2.5px; transform-origin: 0 50%;
+    background: linear-gradient(90deg, #a855f7, #e879f9 55%, #ec4899); }
+  /* sisi dalam (tebal 1px) */
+  #xbSplash .xb-fir { right: 16px; top: 37px; bottom: 37px; width: 1px; transform-origin: 50% 100%; opacity: .9;
+    background: linear-gradient(180deg, #818cf8, #e879f9 72%, #ec4899); }
+  #xbSplash .xb-fit { top: 16.5px; left: 37px; right: 37px; height: 1px; transform-origin: 100% 50%; opacity: .9;
+    background: linear-gradient(90deg, #2fe0c0, #38bdf8 48%, #818cf8); }
+  #xbSplash .xb-fil { left: 16.5px; top: 37px; bottom: 37px; width: 1px; transform-origin: 50% 0; opacity: .9;
+    background: linear-gradient(180deg, #2fe0c0, #38bdf8 42%, #818cf8 78%, #a855f7); }
+  #xbSplash .xb-fib { bottom: 16.5px; left: 37px; right: 37px; height: 1px; transform-origin: 0 50%; opacity: .9;
+    background: linear-gradient(90deg, #a855f7, #e879f9 55%, #ec4899); }
+  /* pojok: busur cincin radius persis, muncul mengikuti ujung garis */
+  #xbSplash .xb-fcorner { position: absolute; opacity: 0; will-change: opacity;
+    animation: xbFrameCorner linear both; }
+  @keyframes xbFrameCorner { from { opacity: 0; } to { opacity: 1; } }
+  #xbSplash .xb-fc-o { width: 54px; height: 54px; }
+  #xbSplash .xb-fc-i { width: 44px; height: 44px; opacity: 0; }
+  #xbSplash .xb-fc-tr { top: 10px; right: 10px; clip-path: inset(0 0 50% 50%);
+    background: radial-gradient(circle at 50% 50%, transparent 24.75px, #818cf8 25px, #818cf8 27.25px, transparent 27.5px); }
+  #xbSplash .xb-fc-tl { top: 10px; left: 10px; clip-path: inset(0 50% 50% 0);
+    background: radial-gradient(circle at 50% 50%, transparent 24.75px, #2fe0c0 25px, #2fe0c0 27.25px, transparent 27.5px); }
+  #xbSplash .xb-fc-bl { bottom: 10px; left: 10px; clip-path: inset(50% 50% 0 0);
+    background: radial-gradient(circle at 50% 50%, transparent 24.75px, #a855f7 25px, #a855f7 27.25px, transparent 27.5px); }
+  #xbSplash .xb-fc-br1 { bottom: 10px; right: 10px; clip-path: polygon(50% 50%, 100% 50%, 100% 100%);
+    background: radial-gradient(circle at 50% 50%, transparent 24.75px, #ec4899 25px, #ec4899 27.25px, transparent 27.5px); }
+  #xbSplash .xb-fc-br2 { bottom: 10px; right: 10px; clip-path: polygon(50% 50%, 100% 100%, 50% 100%);
+    background: radial-gradient(circle at 50% 50%, transparent 24.75px, #ec4899 25px, #ec4899 27.25px, transparent 27.5px); }
+  #xbSplash .xb-fci-tr { top: 16px; right: 16px; clip-path: inset(0 0 50% 50%);
+    background: radial-gradient(circle at 50% 50%, transparent 20.5px, #818cf8 20.75px, #818cf8 21.5px, transparent 21.75px); }
+  #xbSplash .xb-fci-tl { top: 16px; left: 16px; clip-path: inset(0 50% 50% 0);
+    background: radial-gradient(circle at 50% 50%, transparent 20.5px, #2fe0c0 20.75px, #2fe0c0 21.5px, transparent 21.75px); }
+  #xbSplash .xb-fci-bl { bottom: 16px; left: 16px; clip-path: inset(50% 50% 0 0);
+    background: radial-gradient(circle at 50% 50%, transparent 20.5px, #a855f7 20.75px, #a855f7 21.5px, transparent 21.75px); }
+  #xbSplash .xb-fci-br1 { bottom: 16px; right: 16px; clip-path: polygon(50% 50%, 100% 50%, 100% 100%);
+    background: radial-gradient(circle at 50% 50%, transparent 20.5px, #ec4899 20.75px, #ec4899 21.5px, transparent 21.75px); }
+  #xbSplash .xb-fci-br2 { bottom: 16px; right: 16px; clip-path: polygon(50% 50%, 100% 100%, 50% 100%);
+    background: radial-gradient(circle at 50% 50%, transparent 20.5px, #ec4899 20.75px, #ec4899 21.5px, transparent 21.75px); }
+  #xbSplash .frame-dot { position: absolute; right: 15px; bottom: 15px; width: 7px; height: 7px;
+    border-radius: 50%; background: #ec4899; opacity: 0; animation: xbDotIn 1.0s ease-out .05s both; }
   @keyframes xbDotIn {
     0% { opacity: 0; } 18% { opacity: .9; } 100% { opacity: .35; }
   }
@@ -204,7 +252,7 @@
     to   { opacity: 1; transform: translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) {
-    #xbSplash, #xbSplash .frame, #xbSplash .frame-inner, #xbSplash .frame-dot, #xbSplash .frame-svg, #xbSplash .draw, #xbSplash .ring, #xbSplash .ring2, #xbSplash .shine-move, #xbSplash .ripple, #xbSplash .logo-art, #xbSplash .brand, #xbSplash .brand .name i, #xbSplash .tagline, #xbSplash .bar, #xbSplash .bar i, #xbSplash .logo-wrap svg { animation-duration: .01s !important; animation-delay: 0s !important; }
+    #xbSplash, #xbSplash .xb-fseg, #xbSplash .xb-fcorner, #xbSplash .frame-dot, #xbSplash .frame-svg, #xbSplash .draw, #xbSplash .ring, #xbSplash .ring2, #xbSplash .shine-move, #xbSplash .ripple, #xbSplash .logo-art, #xbSplash .brand, #xbSplash .brand .name i, #xbSplash .tagline, #xbSplash .bar, #xbSplash .bar i, #xbSplash .logo-wrap svg { animation-duration: .01s !important; animation-delay: 0s !important; }
   }
 </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -392,20 +440,27 @@
 <g id="xbLogoArt"><path fill="none" stroke="url(#xbLogoG1)" stroke-width="37" stroke-linecap="round" stroke-linejoin="round" d="M 106.7 115.2 Q 73.3 73.5 132.7 73.5 L 185.7 73.5 Q 219.6 73.5 238.7 97.3 L 453.3 364.8 Q 486.7 406.5 427.3 406.5 L 374.3 406.5 Q 340.4 406.5 321.3 382.7 Z"/><path fill="none" stroke="#071426" stroke-width="44" stroke-linecap="round" d="M 193.2 257.1 L 220.5 222.9"/><path fill="none" stroke="#071426" stroke-width="44" stroke-linecap="round" d="M 366.8 222.9 L 339.5 257.1"/><path fill="none" stroke="url(#xbLogoG2)" stroke-width="37" stroke-linecap="round" stroke-linejoin="round" d="M 313.7 106.8 L 321.3 97.3 Q 340.4 73.5 374.3 73.5 L 427.3 73.5 Q 486.7 73.5 453.3 115.2 L 238.7 382.7 Q 219.6 406.5 185.7 406.5 L 132.7 406.5 Q 73.3 406.5 106.7 364.8 L 244.3 193.4"/><path fill="none" stroke="#071426" stroke-width="44" stroke-linecap="round" d="M 295.5 350.2 L 264.5 311.6"/><path fill="none" stroke="url(#xbLogoG1)" stroke-width="37" stroke-linecap="round" d="M 302.0 358.4 L 258.0 303.4"/></g>
 </defs></svg>
 <div class="splash" id="xbSplash" aria-hidden="true">
-    <svg class="frame-svg" viewBox="0 0 390 844" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="xbGFrame" x1="0" y1="0" x2="390" y2="844" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#2fe0c0"/>
-          <stop offset=".3" stop-color="#38bdf8"/>
-          <stop offset=".58" stop-color="#818cf8"/>
-          <stop offset=".82" stop-color="#e879f9"/>
-          <stop offset="1" stop-color="#ec4899"/>
-        </linearGradient>
-      </defs>
-      <path class="frame" pathLength="100" d="M 372.38 826.38 A 26 26 0 0 0 380 808 L 380 36 A 26 26 0 0 0 372.38 17.62 L 354 10 L 36 10 A 26 26 0 0 0 17.62 17.62 L 10 36 L 10 808 A 26 26 0 0 0 17.62 826.38 L 36 834 L 354 834 A 26 26 0 0 0 372.38 826.38 Z" stroke="url(#xbGFrame)"/>
-      <path class="frame-inner" pathLength="100" d="M 366.85 820.85 A 21 21 0 0 0 373 806 L 373 38 A 21 21 0 0 0 366.85 23.15 L 352 17 L 38 17 A 21 21 0 0 0 23.15 23.15 L 17 38 L 17 806 A 21 21 0 0 0 23.15 820.85 L 38 827 L 352 827 A 21 21 0 0 0 366.85 820.85 Z" stroke="url(#xbGFrame)"/>
-      <circle class="frame-dot" cx="372.38" cy="826.38" r="3.5" fill="#ec4899"/>
-    </svg>
+    <div class="frame-svg" aria-hidden="true">
+      <div class="xb-fcorner xb-fc-o xb-fc-br1" style="animation-delay:0.050s;animation-duration:0.010s"></div>
+      <div class="xb-fseg xb-fseg-y xb-fr" style="animation-delay:0.060s;animation-duration:0.396s"></div>
+      <div class="xb-fcorner xb-fc-o xb-fc-tr" style="animation-delay:0.456s;animation-duration:0.021s"></div>
+      <div class="xb-fseg xb-fseg-x xb-ft" style="animation-delay:0.477s;animation-duration:0.162s"></div>
+      <div class="xb-fcorner xb-fc-o xb-fc-tl" style="animation-delay:0.639s;animation-duration:0.021s"></div>
+      <div class="xb-fseg xb-fseg-y xb-fl" style="animation-delay:0.660s;animation-duration:0.396s"></div>
+      <div class="xb-fcorner xb-fc-o xb-fc-bl" style="animation-delay:1.056s;animation-duration:0.021s"></div>
+      <div class="xb-fseg xb-fseg-x xb-fb" style="animation-delay:1.077s;animation-duration:0.162s"></div>
+      <div class="xb-fcorner xb-fc-o xb-fc-br2" style="animation-delay:1.239s;animation-duration:0.010s"></div>
+      <div class="xb-fcorner xb-fc-i xb-fci-br1" style="animation-delay:0.160s;animation-duration:0.010s"></div>
+      <div class="xb-fseg xb-fseg-y xb-fir" style="animation-delay:0.170s;animation-duration:0.396s"></div>
+      <div class="xb-fcorner xb-fc-i xb-fci-tr" style="animation-delay:0.566s;animation-duration:0.021s"></div>
+      <div class="xb-fseg xb-fseg-x xb-fit" style="animation-delay:0.587s;animation-duration:0.162s"></div>
+      <div class="xb-fcorner xb-fc-i xb-fci-tl" style="animation-delay:0.749s;animation-duration:0.021s"></div>
+      <div class="xb-fseg xb-fseg-y xb-fil" style="animation-delay:0.770s;animation-duration:0.396s"></div>
+      <div class="xb-fcorner xb-fc-i xb-fci-bl" style="animation-delay:1.166s;animation-duration:0.021s"></div>
+      <div class="xb-fseg xb-fseg-x xb-fib" style="animation-delay:1.187s;animation-duration:0.162s"></div>
+      <div class="xb-fcorner xb-fc-i xb-fci-br2" style="animation-delay:1.349s;animation-duration:0.010s"></div>
+      <div class="frame-dot"></div>
+    </div>
     <div class="logo-wrap">
       <svg viewBox="0 0 560 480" role="img" aria-label="XianBee logo">
         <defs>
