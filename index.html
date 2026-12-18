@@ -15968,18 +15968,22 @@
                 } catch (e) {}
                 const wasTelegramDisconnected = localStorage.getItem('xb_tg_disconnected') === 'true';
                 const inMiniApp = isTelegramMiniAppEnv();
-                const cachedName = String(localStorage.getItem('xb_uname') || localStorage.getItem('xb_tg_last_handle') || '').replace(/^@/, '');
+                // Handle cache hanya sah sebagai pasangan xb_tg_id.
+                // xb_uname generik bisa milik akun web/Google lain,
+                // jadi tidak boleh dipasangkan ke ID Telegram.
+                const cachedName = String(localStorage.getItem('xb_tg_last_handle') || '').replace(/^@/, '');
                 const cachedId = String(localStorage.getItem('xb_tg_id') || '').trim();
-                if (/^\d+$/.test(cachedId) && (inMiniApp || wasTelegramDisconnected)) {
-                    return { id: cachedId, username: cachedName };
-                }
-                // Bot bisa membuka Web App dengan ?uid=&uname= dan
-                // redirect domain membuang hash tgWebAppData, jadi
-                // initData kosong walau benar-benar dari bot.
+                // Bot membuka Web App dengan ?uid=&uname= user Telegram
+                // yang SEDANG aktif dan redirect domain membuang hash
+                // tgWebAppData. Identitas bot ini lebih baru daripada
+                // cache, jadi harus menang dari cache lama.
                 const botUid = String(new URLSearchParams(window.location.search).get('uid') || '').trim();
                 if (/^\d+$/.test(botUid) && (inMiniApp || wasTelegramDisconnected)) {
                     const botUname = String(new URLSearchParams(window.location.search).get('uname') || '').replace(/^@/, '');
-                    return { id: botUid, username: botUname || cachedName };
+                    return { id: botUid, username: botUname || (cachedId === botUid ? cachedName : '') };
+                }
+                if (/^\d+$/.test(cachedId) && (inMiniApp || wasTelegramDisconnected)) {
+                    return { id: cachedId, username: cachedName };
                 }
                 // Sesi Telegram sebelumnya: flag disconnected hanya
                 // ditulis saat sign out dari Telegram, dan xb_uid
@@ -16002,7 +16006,9 @@
                 localStorage.removeItem('xb_tg_disconnected');
                 localStorage.removeItem('xb_guest_mode');
                 sessionStorage.removeItem('xb_guest_preview');
+                sessionStorage.removeItem('xb_tg_signed_out_session');
                 localStorage.setItem('xb_tg_id', String(u.id));
+                if (u.username) localStorage.setItem('xb_tg_last_handle', '@' + String(u.username).replace(/^@+/, ''));
                 localStorage.setItem('xb_uid', String(u.id));
                 localStorage.setItem('xb_web_logged_in', 'true');
                 localStorage.setItem('xb_auth_provider', 'telegram');
@@ -16030,13 +16036,14 @@
 
             function getTelegramNativeHandle() {
                 try {
-                    const u = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user;
-                    if (u) {
+                    const u = xbTelegramNativeUser();
+                    if (u && u.id) {
                         if (u.username) return '@' + String(u.username).replace(/^@+/, '');
-                        return String(u.first_name || 'Telegram User') + ' (#' + u.id + ')';
+                        if (u.first_name) return String(u.first_name) + ' (#' + u.id + ')';
+                        return 'Telegram User (#' + u.id + ')';
                     }
                 } catch (e) {}
-                return localStorage.getItem('xb_tg_last_handle') || '@telegram';
+                return '@telegram';
             }
 
             // 1. REAL-TIME PASSWORD STRENGTH METER (CREATE ACCOUNT)
@@ -16438,6 +16445,7 @@
                         localStorage.setItem('xb_uid', xbOutTgId);
                     }
                     localStorage.setItem('xb_tg_disconnected', 'true');
+                    sessionStorage.setItem('xb_tg_signed_out_session', 'true');
 
                     // Langsung reload agar splash tampil dulu; login portal
                     // baru terbuka lewat portal splash, bukan mendahului splash.
@@ -20931,13 +20939,18 @@ function renderXbExBody(forceFull = false) {
                     const rawUser = new URLSearchParams(tg.initData).get('user');
                     if (rawUser) return JSON.parse(rawUser);
                 }
+                const hashData = new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData');
+                if (hashData) {
+                    const rawHashUser = new URLSearchParams(hashData).get('user');
+                    if (rawHashUser) return JSON.parse(rawHashUser);
+                }
             } catch (e) {}
             return null;
         })();
-        if (tgUser && tgUser.id) { try { localStorage.setItem('xb_tg_id', String(tgUser.id)); } catch (e) {} }
-        else if (/^\d+$/.test(String(urlParams.get('uid') || ''))) { try { localStorage.setItem('xb_tg_id', String(urlParams.get('uid'))); } catch (e) {} }
-        let currentUserId = urlParams.get('uid') || (tgUser ? String(tgUser.id) : (localStorage.getItem('xb_uid') || 'Client-Web'));
-        let currentUsername = urlParams.get('uname') || (tgUser ? (tgUser.username || tgUser.first_name) : (localStorage.getItem('xb_uname') || 'XianBeeClient'));
+        if (tgUser && tgUser.id) { try { localStorage.setItem('xb_tg_id', String(tgUser.id)); if (tgUser.username) localStorage.setItem('xb_tg_last_handle', '@' + String(tgUser.username).replace(/^@+/, '')); } catch (e) {} }
+        else if (/^\d+$/.test(String(urlParams.get('uid') || ''))) { try { localStorage.setItem('xb_tg_id', String(urlParams.get('uid'))); if (urlParams.get('uname')) localStorage.setItem('xb_tg_last_handle', '@' + String(urlParams.get('uname')).replace(/^@+/, '')); } catch (e) {} }
+        let currentUserId = (tgUser && tgUser.id) ? String(tgUser.id) : (urlParams.get('uid') || (localStorage.getItem('xb_uid') || 'Client-Web'));
+        let currentUsername = (tgUser ? (tgUser.username || tgUser.first_name) : null) || urlParams.get('uname') || (localStorage.getItem('xb_uname') || 'XianBeeClient');
         let currentFullName = (tgUser ? `${tgUser.first_name || ''} ${tgUser.last_name || ''}`.trim() : currentUsername) || 'Client';
         const _prevStoredUid = localStorage.getItem('xb_uid') || '';
         const _prevStoredUname = (localStorage.getItem('xb_uname') || '').toLowerCase();
@@ -49233,7 +49246,34 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const isTgDisc = localStorage.getItem('xb_tg_disconnected') === 'true';
             const xbCachedTgSession = Boolean(localStorage.getItem('xb_tg_id')) &&
                 (typeof isTelegramMiniAppEnv === 'function' && isTelegramMiniAppEnv());
-            const canEnter = (!isTgDisc && (isFromTelegramSession || xbCachedTgSession)) || isWebCloudAuthenticated || isGuestPreviewSession;
+            // Dibuka dari Telegram/bot = otomatis login pakai user
+            // Telegram yang sedang aktif, seperti sebelumnya, walau
+            // ada flag disconnected lama. Satu-satunya pengecualian:
+            // user baru saja sign out di sesi Web App yang sama
+            // (marker sessionStorage, hilang saat Web App ditutup),
+            // supaya sign out tidak langsung dibatalkan auto-login.
+            const xbTgSignedOutThisSession = sessionStorage.getItem('xb_tg_signed_out_session') === 'true';
+            const xbTgNativeNow = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
+            const xbTgAutoLogin = !window.__xbTgAutoLoginDone && !xbTgSignedOutThisSession && Boolean(isFromTelegramSession ||
+                (xbTgNativeNow && xbTgNativeNow.id && typeof isTelegramMiniAppEnv === 'function' && isTelegramMiniAppEnv()));
+            if (xbTgAutoLogin) {
+                window.__xbTgAutoLoginDone = true;
+                if (xbTgNativeNow && xbTgNativeNow.id) {
+                    currentUserId = String(xbTgNativeNow.id);
+                    if (xbTgNativeNow.username) currentUsername = String(xbTgNativeNow.username).replace(/^@+/, '');
+                    localStorage.setItem('xb_uid', currentUserId);
+                    if (currentUsername) localStorage.setItem('xb_uname', currentUsername);
+                }
+                localStorage.removeItem('xb_tg_disconnected');
+                localStorage.removeItem('xb_guest_mode');
+                localStorage.setItem('xb_web_logged_in', 'true');
+                localStorage.setItem('xb_auth_provider', 'telegram');
+                localStorage.setItem('xb_tg_id', String(currentUserId));
+                if (currentUsername) localStorage.setItem('xb_tg_last_handle', '@' + String(currentUsername).replace(/^@+/, ''));
+                isWebCloudAuthenticated = true;
+                isGuestPreviewSession = false;
+            }
+            const canEnter = xbTgAutoLogin || (!isTgDisc && (isFromTelegramSession || xbCachedTgSession)) || isWebCloudAuthenticated || isGuestPreviewSession;
             if (canEnter) {
                 if (gate) gate.classList.remove('active');
             } else {
