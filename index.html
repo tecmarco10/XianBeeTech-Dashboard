@@ -15694,16 +15694,10 @@
                     localStorage.setItem('xb_tg_last_handle', getTelegramNativeHandle());
                     localStorage.setItem('xb_tg_disconnected', 'true');
 
-                    const gate = document.getElementById('enterpriseAuthGate');
-                    if (gate) gate.classList.add('active');
-                    closeFullSpecialtyPage();
-                    syncExProReconnectBanner();
-                    syncExProPortalMarketData();
-                    startExProCanvasLoop();
-
-                    if (typeof showToast === 'function') {
-                        showToast('✈️ Telegram disconnected. Tap Reconnect Telegram to enter again.');
-                    }
+                    // Langsung reload agar splash tampil dulu; login portal
+                    // baru terbuka lewat portal splash, bukan mendahului splash.
+                    // reload() mempertahankan parameter Mini App Telegram.
+                    window.location.reload();
                 } else {
                     // Web Browser Mode: wipe cached account session completely & reload to Login Portal
                     const wipeKeys = [
@@ -15715,10 +15709,9 @@
                     ];
                     wipeKeys.forEach(k => localStorage.removeItem(k));
 
-                    const gate = document.getElementById('enterpriseAuthGate');
-                    if (gate) gate.classList.add('active');
-                    if (typeof showToast === 'function') showToast('🔒 Signed out safely. Redirecting...');
-                    setTimeout(() => { window.location.href = window.location.pathname; }, 220);
+                    // Jangan aktifkan login portal sebelum reload: splash
+                    // harus tampil langsung, lalu portal membuka login.
+                    window.location.href = window.location.pathname;
                 }
             }
 
