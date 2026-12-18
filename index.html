@@ -16022,6 +16022,9 @@
                 if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
                 if (typeof switchTab === 'function') switchTab('home');
                 if (typeof renderViewport === 'function') renderViewport();
+                if (typeof window.xbTelegramVerifyInBackground === 'function') {
+                    try { window.xbTelegramVerifyInBackground(); } catch (e) {}
+                }
                 if (typeof syncCloudStateWithGSheet === 'function') {
                     try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
                 }
@@ -16435,6 +16438,7 @@
 
                 // Clear active local web/guest flags
                 localStorage.removeItem('xb_web_logged_in');
+                localStorage.removeItem('xb_session_token');
                 localStorage.removeItem('xb_guest_mode');
                 sessionStorage.removeItem('xb_guest_preview');
                 localStorage.removeItem('xb_web_user_email');
@@ -16469,7 +16473,7 @@
                 } else {
                     // Web Browser Mode: wipe cached account session completely & reload to Login Portal
                     const wipeKeys = [
-                        'xb_tg_disconnected', 'xb_uid', 'xb_uname', 'xb_fullname',
+                        'xb_tg_disconnected', 'xb_session_token', 'xb_uid', 'xb_uname', 'xb_fullname',
                         'xb_avatar', 'xb_auth_provider', 'xb_bot_pin_hash', 'xb_user_pin', 'xb_saved_pin',
                         'xb_bal_usdt', 'xb_bal_updated_ts', 'xb_balance_usdt',
                         'xb_tx_history', 'xb_purchased_vault', 'xb_saved_cart',
@@ -20964,13 +20968,76 @@ function renderXbExBody(forceFull = false) {
                 web_password_reset_verify: 1 };
             const XB_RETRY_DELAYS = [600, 1000, 1600, 2400, 3600, 5000];
             const xbSleep = ms => new Promise(r => setTimeout(r, ms));
+            // TOKEN SESI 2026-12-18: token dari server (login manual/
+            // OTP/Google/Telegram terverifikasi) disimpan lokal,
+            // dilampirkan otomatis ke request backend, dan ditangkap
+            // dari respons login mana pun. Login tetap instan.
+            const XB_NO_SESSION_ATTACH = { xb_warmup: 1, web_auth_login: 1,
+                google_login: 1, web_auth_google: 1, web_auth_register: 1,
+                web_auth_register_otp_request: 1, web_auth_register_otp_verify: 1,
+                web_password_reset_request: 1, web_password_reset_verify: 1,
+                web_password_reset_confirm: 1, xb_telegram_auth: 1 };
+            let xbSessionToastShown = false;
+            function xbCaptureSession(txt) {
+                try {
+                    if (!txt || txt.indexOf('"session_token"') === -1) return;
+                    const j = JSON.parse(txt);
+                    if (j && j.session_token) localStorage.setItem('xb_session_token', String(j.session_token));
+                } catch (e) {}
+            }
+            window.xbTelegramInitDataRaw = function () {
+                try {
+                    const tgApp = window.Telegram && window.Telegram.WebApp;
+                    if (tgApp && typeof tgApp.initData === 'string' && tgApp.initData) return tgApp.initData;
+                    return new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData') || '';
+                } catch (e) { return ''; }
+            };
+            let xbTgVerifyPromise = null;
+            window.xbTelegramVerifyInBackground = function () {
+                if (xbTgVerifyPromise) return xbTgVerifyPromise;
+                const initData = window.xbTelegramInitDataRaw();
+                if (!initData) return Promise.resolve(null);
+                xbTgVerifyPromise = nativeFetch(GSHEET_WEBHOOK_URL, { method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'xb_telegram_auth', init_data: initData }) })
+                    .then(r => r.text()).then(txt => { xbCaptureSession(txt);
+                        try { return JSON.parse(txt); } catch (e) { return null; } })
+                    .catch(() => null)
+                    .then(res => { xbTgVerifyPromise = null; return res; });
+                return xbTgVerifyPromise;
+            };
+            window.xbTelegramWidgetVerify = function (user) {
+                return nativeFetch(GSHEET_WEBHOOK_URL, { method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'xb_telegram_auth', tg_user: user }) })
+                    .then(r => r.text()).then(txt => { xbCaptureSession(txt);
+                        try { return JSON.parse(txt); } catch (e) { return null; } })
+                    .catch(() => null);
+            };
             window.fetch = async function (input, init) {
                 const isGsheet = typeof input === 'string' && input === GSHEET_WEBHOOK_URL &&
                     init && typeof init.body === 'string';
                 if (!isGsheet) return nativeFetch(input, init);
                 let action = '';
-                try { action = String(JSON.parse(init.body).action || ''); } catch (e) {}
+                let payloadObj = null;
+                try { payloadObj = JSON.parse(init.body); action = String(payloadObj.action || ''); } catch (e) {}
                 const safe = !!XB_SAFE_RETRY[action];
+                let storedToken = localStorage.getItem('xb_session_token') || '';
+                const XB_PROTECTED = { web_cloud_sync_state: 1, web_sync_vault: 1,
+                    secure_store_checkout: 1, web_oxapay_deposit: 1, xb_exchange_order: 1,
+                    log_boost_order: 1, live_support_chat: 1, xb_notify_hub: 1 };
+                if (!storedToken && XB_PROTECTED[action] && window.xbTelegramInitDataRaw()) {
+                    try {
+                        await Promise.race([window.xbTelegramVerifyInBackground(),
+                            xbSleep(4000)]);
+                    } catch (e) {}
+                    storedToken = localStorage.getItem('xb_session_token') || '';
+                }
+                if (payloadObj && storedToken && !payloadObj.session_token && !XB_NO_SESSION_ATTACH[action]) {
+                    payloadObj.session_token = storedToken;
+                    init = Object.assign({}, init, { body: JSON.stringify(payloadObj) });
+                }
+                let xbSessionRetried = false;
                 for (let attempt = 0; ; attempt++) {
                     try {
                         let opts = init, timer = null;
@@ -20981,17 +21048,43 @@ function renderXbExBody(forceFull = false) {
                         }
                         const res = await nativeFetch(input, opts);
                         if (timer) clearTimeout(timer);
+                        let respTxt = '';
+                        try { respTxt = await res.clone().text(); } catch (e) {}
+                        xbCaptureSession(respTxt);
                         if (attempt < XB_RETRY_DELAYS.length) {
                             let busy = false;
                             try {
-                                const txt = await res.clone().text();
-                                if (txt && txt.length < 4000) {
-                                    const j = JSON.parse(txt);
+                                if (respTxt && respTxt.length < 4000) {
+                                    const j = JSON.parse(respTxt);
                                     busy = !!(j && (j.busy === true || /server busy/i.test(String(j.error || ''))));
                                 }
                             } catch (e) {}
                             if (busy) { await xbSleep(XB_RETRY_DELAYS[attempt]); continue; }
                         }
+                        // Sesi lama belum punya token: di Telegram ambil
+                        // token lewat initData lalu ulang sekali; di web
+                        // beri tahu sekali agar sign in ulang.
+                        try {
+                            if (respTxt && respTxt.length < 4000 && !xbSessionRetried) {
+                                const sj = JSON.parse(respTxt);
+                                if (sj && (sj.code === 'SESSION_REQUIRED' || sj.code === 'SESSION_INVALID')) {
+                                    xbSessionRetried = true;
+                                    if (sj.code === 'SESSION_INVALID') localStorage.removeItem('xb_session_token');
+                                    const vRes = await window.xbTelegramVerifyInBackground();
+                                    if (vRes && vRes.result && localStorage.getItem('xb_session_token')) {
+                                        const retryPayload = Object.assign({}, payloadObj || {},
+                                            { session_token: localStorage.getItem('xb_session_token') });
+                                        return window.fetch(input, Object.assign({}, init,
+                                            { body: JSON.stringify(retryPayload) }));
+                                    }
+                                    if (!xbSessionToastShown && localStorage.getItem('xb_web_logged_in') === 'true' &&
+                                        typeof showToast === 'function') {
+                                        xbSessionToastShown = true;
+                                        showToast('🔐 Please sign out and sign in once to refresh your secure session.');
+                                    }
+                                }
+                            }
+                        } catch (e) {}
                         return res;
                     } catch (err) {
                         if (safe && attempt < XB_RETRY_DELAYS.length) {
@@ -21025,6 +21118,15 @@ function renderXbExBody(forceFull = false) {
                     id === 'regUsernameInput' || id === 'regPasswordInput' ||
                     id === 'regContactInput') window.xbAuthWarmup();
             }, true);
+            // Auto-login Telegram saat boot: verifikasi initData di
+            // belakang agar token sesi siap sebelum cloud sync jalan.
+            // Dashboard tetap tampil seketika seperti sebelumnya.
+            try {
+                if (window.xbTelegramInitDataRaw() &&
+                    localStorage.getItem('xb_tg_disconnected') !== 'true') {
+                    window.xbTelegramVerifyInBackground();
+                }
+            } catch (e) {}
         })();
 
         function getAdminSecret() {
@@ -49554,7 +49656,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } catch (e) { return null; }
         }
 
-        async function xbGoogleEstablishSession(profile) {
+        async function xbGoogleEstablishSession(profile, proof) {
             const email = String((profile && profile.email) || '').trim().toLowerCase();
             if (!email) {
                 xbGoogleBusy = false;
@@ -49638,7 +49740,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         email: email,
                         name: fullName,
                         picture: picture,
-                        sub: String(profile.sub || '')
+                        sub: String(profile.sub || ''),
+                        google_id_token: String((proof && proof.id_token) || ''),
+                        google_access_token: String((proof && proof.access_token) || '')
                     })
                 });
                 gData = await gRes.json();
@@ -49711,7 +49815,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 xbGoogleBusy = false;
                 return showToast('❌ Google sign-in failed. Please try again.');
             }
-            xbGoogleEstablishSession(payload);
+            xbGoogleEstablishSession(payload, { id_token: response.credential });
         }
 
         function xbGoogleEnsureTokenClient() {
@@ -49731,7 +49835,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         });
                         const profile = await r.json();
                         if (!r.ok || !profile || !profile.email) throw new Error('userinfo');
-                        xbGoogleEstablishSession(profile);
+                        xbGoogleEstablishSession(profile, { access_token: resp.access_token });
                     } catch (e) {
                         xbGoogleBusy = false;
                         showToast('❌ Google sign-in failed. Please try again.');
@@ -49909,6 +50013,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             renderViewport();
             xbLandingSuccess();
             showToast(`✅ Welcome, @${currentUsername}! Signed in with Telegram.`);
+            // Verifikasi hash widget di server di belakang (instan
+            // tetap). Backend lama yang belum kenal action ini tidak
+            // membatalkan sesi; hash yang benar-benar tidak sah iya.
+            if (user.hash && typeof window.xbTelegramWidgetVerify === 'function') {
+                window.xbTelegramWidgetVerify(user).then(vRes => {
+                    if (vRes && vRes.code === 'TG_AUTH_INVALID') {
+                        localStorage.removeItem('xb_web_logged_in');
+                        localStorage.removeItem('xb_session_token');
+                        const gate = document.getElementById('enterpriseAuthGate');
+                        if (gate) gate.classList.add('active');
+                        showToast('❌ Telegram sign-in could not be verified. Please try again.');
+                    }
+                }).catch(() => {});
+            }
             // Tarik saldo/vault cloud seperti login biasa, di latar belakang.
             try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
         }
@@ -51112,7 +51230,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             if (isWebCloudAuthenticated) {
                 const doTopSignOut = () => {
-                    ['xb_web_logged_in','xb_uid','xb_uname','xb_web_user','xb_email','xb_avatar',
+                    ['xb_web_logged_in','xb_session_token','xb_uid','xb_uname','xb_web_user','xb_email','xb_avatar',
                      'xb_bot_pin_hash','xb_user_pin','xb_saved_pin','xb_purchased_vault','xb_tx_history',
                      'xb_saved_cart','xb_buyer_notifs','xb_deleted_notif_ids','xb_helpdesk_logs',
                      'xb_rail_chat_cache_v1','xb_guest_mode'].forEach(k => localStorage.removeItem(k));
