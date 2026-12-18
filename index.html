@@ -11211,9 +11211,431 @@
                     display: none !important;
                 }
             }
-        </style>
+        /* ===== Splash XianBee (logo X digambar + lingkaran + huruf jatuh + portal) ===== */
+  #xbSplash {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff;
+    position: fixed; inset: 0; z-index: 99999;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #0a1a33 0%, #04101f 55%, #02040a 100%);
+    animation: xbSplashOut 1.6s cubic-bezier(.65,0,.35,1) 4.00s both;
+  }
+  /* Akhir splash: lingkaran jadi portal berputar membesar membuka halaman login.
+     Portal satu segmen utuh tanpa keyframe tengah: kecepatan putaran dan
+     membesarnya berubah mulus dari awal sampai akhir, tidak ada patah/lompat.
+     Fade splash sinkron: latar tetap penuh di paruh awal portal, lalu
+     memudar lembut (ease-in-out) membuka halaman login di paruh akhir. */
+  @keyframes xbSplashOut {
+    0%   { opacity: 1; }
+    45%  { opacity: 1; }
+    100% { opacity: 0; visibility: hidden; }
+  }
+  @keyframes xbPortalFade { to { opacity: 0; } }
+  #xbSplash .logo-art { animation: xbPortalFade .7s cubic-bezier(.65,0,.35,1) 4.00s forwards; }
+  #xbSplash .brand { animation: xbPortalFade .7s cubic-bezier(.65,0,.35,1) 4.00s forwards; }
+  #xbSplash .logo-wrap { width: min(238px, 62vw); }
+  #xbSplash .logo-wrap svg { width: 100%; height: auto; display: block; overflow: visible;
+    shape-rendering: geometricPrecision; }
+  #xbSplash .draw {
+    fill: none; stroke-width: 37; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 100; stroke-dashoffset: 100;
+  }
+  /* Celah anyaman digambar bersamaan garis persilangan lewat, searah
+     perjalanan garis itu: celah kanan saat loop2 menyeberang di kanan
+     (~1,46-1,48 dtk), celah kiri saat loop2 menyeberang di kiri
+     (~1,73-1,78 dtk). Jadi loop1 tidak pernah tampil utuh lalu terpotong,
+     dan celah tidak bocor sebagai garis gelap di background kosong. */
+  #xbSplash .gap { stroke: #08182f; stroke-width: 44; opacity: 0; }
+  #xbSplash .gap-r { animation: xbDrawIn .06s ease-out 1.44s both; }
+  #xbSplash .gap-l { animation: xbDrawIn .09s ease-out 1.71s both; }
+  @keyframes xbGapIn { to { opacity: 1; } }
+  #xbSplash .loop1      { animation: xbDrawIn .95s cubic-bezier(.55,.06,.35,1) 0.78s both; }
+  #xbSplash .loop2      { animation: xbDrawIn .95s cubic-bezier(.55,.06,.35,1) 1.10s both; }
+  /* lingkaran gradasi mengelilingi logo X, digambar setelah logo selesai */
+  #xbSplash .ring {
+    fill: none; stroke-width: 8; stroke-linecap: round;
+    stroke-dasharray: 100; stroke-dashoffset: 100;
+    transform: rotate(-90deg); transform-origin: 280px 240px;
+    will-change: transform, opacity;
+    animation: xbDrawIn 1.37s cubic-bezier(.55,.06,.35,1) 2.02s both,
+               xbPortalRing 1.6s cubic-bezier(.65,0,.35,1) 4.00s forwards,
+               xbPortalRingFade 1.6s cubic-bezier(.65,0,.35,1) 4.00s forwards;
+  }
+  /* Satu segmen 0->100 saja: easing lembut mengawali dan mengakhiri gerakan
+     tanpa perubahan kecepatan mendadak. Scale 4,2 sudah membuka portal
+     melewati seluruh layar, tidak perlu 7 yang membebani render. */
+  @keyframes xbPortalRing {
+    from { transform: rotate(-90deg) scale(1); }
+    to   { transform: rotate(450deg) scale(4.2); }
+  }
+  @keyframes xbPortalRingFade {
+    0%   { opacity: 1; }
+    65%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  #xbSplash .ring-dot { opacity: 0; animation: xbGapIn .48s ease-out 3.31s both, xbPortalFade .6s cubic-bezier(.65,0,.35,1) 4.00s forwards; }
+  /* cincin kedua tipis, berputar pelan berlawanan arah lingkaran utama */
+  #xbSplash .ring2 {
+    fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0;
+    stroke-dasharray: 150 54;
+    transform-origin: 280px 240px;
+    will-change: transform, opacity;
+    animation: xbRing2In .97s ease-out 3.39s both, xbRing2Spin 25.81s linear 3.39s infinite,
+               xbPortalRing2 1.6s cubic-bezier(.65,0,.35,1) 4.00s forwards,
+               xbPortalRing2Fade 1.6s cubic-bezier(.65,0,.35,1) 4.00s forwards;
+  }
+  /* Mulai persis dari sudut putaran pelannya saat portal mulai
+     (3,39 -> 4,00 dtk = -8,5 derajat) agar tidak lompat, lalu satu segmen
+     mulus berlawanan arah dengan lingkaran utama, easing yang sama. */
+  @keyframes xbPortalRing2 {
+    from { transform: rotate(-8.5deg) scale(1); }
+    to   { transform: rotate(-548.5deg) scale(4.2); }
+  }
+  @keyframes xbPortalRing2Fade {
+    0%   { opacity: .9; }
+    65%  { opacity: .9; }
+    100% { opacity: 0; }
+  }
+  @keyframes xbRing2In { to { opacity: .9; } }
+  @keyframes xbRing2Spin { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+  /* kilau cahaya menyapu logo X sekali setelah lingkaran selesai (3,5 dtk) */
+  #xbSplash .shine-move { opacity: 0; animation: xbShineSweep .81s cubic-bezier(.4,.1,.3,1) 3.39s both; }
+  @keyframes xbShineSweep {
+    0%   { opacity: 0; transform: translateX(-260px); }
+    18%  { opacity: 1; }
+    82%  { opacity: 1; }
+    100% { opacity: 0; transform: translateX(620px); }
+  }
+  /* gelombang cahaya riak air menyebar dari logo setelah lingkaran selesai (3,5 dtk) */
+  #xbSplash .ripple {
+    fill: none; stroke-width: 5; stroke-linecap: round; opacity: 0;
+    transform-origin: 280px 240px;
+    animation: xbRippleOut 1.13s cubic-bezier(.2,.6,.3,1) 3.39s forwards; /* forwards saja: sebelum waktunya ripple benar-benar sembunyi */
+  }
+  #xbSplash .ripple2 { stroke-width: 3; animation-delay: 3.60s; }
+  @keyframes xbRippleOut {
+    0%   { opacity: .55; transform: scale(.94); }
+    100% { opacity: 0; transform: scale(1.18); }
+  }
+  /* Patch + celahnya digambar searah dan bersamaan ujung loop1 melewati
+     persilangan bawah (~1,30-1,34 dtk), jadi segmen itu muncul pertama
+     kali sebagai kelanjutan garis loop1 di atas loop2, bukan menggambar
+     ulang segmen yang sudah ada. Loop2 lalu menggambar di bawahnya. */
+  #xbSplash .patch      { stroke-linecap: butt; animation: xbDrawIn .07s ease-out 1.28s both; }
+  #xbSplash .patch-gap  { stroke-linecap: butt; animation: xbDrawIn .07s ease-out 1.265s both; }
+  /* opacity 0 di awal: tidak ada titik linecap/logo yang bocor saat background kosong */
+  @keyframes xbDrawIn {
+    from { stroke-dashoffset: 100; opacity: 0; }
+    2%   { opacity: 1; }
+    to   { stroke-dashoffset: 0; opacity: 1; }
+  }
+  /* margin atas memberi jarak aman busur bawah lingkaran ke teks */
+  #xbSplash .brand { margin-top: 34px; text-align: center; position: relative; }
+  /* teks kecil di bawah bar loading (urutan: logo, nama, bar, tagline) */
+  #xbSplash .tagline {
+    margin-top: 12px; text-align: center;
+    font-size: 12.5px; font-weight: 700; letter-spacing: .22em; white-space: nowrap;
+    color: rgba(203,225,255,.82); opacity: 0;
+    animation: xbTaglineIn .97s ease-out 3.12s both, xbPortalFade .7s cubic-bezier(.65,0,.35,1) 4.00s forwards;
+  }
+  @keyframes xbTaglineIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  #xbSplash .brand .name { font-size: min(48px, 12vw); font-weight: 900; letter-spacing: .01em; white-space: nowrap; }
+  #xbSplash .brand .name i {
+    display: inline-block; font-style: normal; opacity: 0;
+    animation: xbLetterDrop .7s linear both;
+    transform-origin: 50% 100%;
+  }
+  #xbSplash .brand .name i:nth-child(1)  { animation-delay: 1.89s; color: #22d3ee; }
+  #xbSplash .brand .name i:nth-child(2)  { animation-delay: 1.99s; color: #2ac8f3; }
+  #xbSplash .brand .name i:nth-child(3)  { animation-delay: 2.09s; color: #31c1f6; }
+  #xbSplash .brand .name i:nth-child(4)  { animation-delay: 2.19s; color: #35bffa; }
+  #xbSplash .brand .name i:nth-child(5)  { animation-delay: 2.29s; color: #38bdf8; }
+  #xbSplash .brand .name i:nth-child(6)  { animation-delay: 2.39s; color: #60a5fa; }
+  #xbSplash .brand .name i:nth-child(7)  { animation-delay: 2.49s; color: #818cf8; }
+  #xbSplash .brand .name i:nth-child(8)  { animation-delay: 2.59s; color: #a78bfa; }
+  #xbSplash .brand .name i:nth-child(9)  { animation-delay: 2.69s; color: #c084fc; }
+  #xbSplash .brand .name i:nth-child(10) { animation-delay: 2.79s; color: #e879f9; }
+  #xbSplash .brand .name i:nth-child(11) { animation-delay: 2.89s; color: #f0abfc; }
+  #xbSplash .brand .name i:nth-child(12) { animation-delay: 2.99s; color: #f9a8d4; }
+  /* Huruf jatuh dari atas satu-satu, mendarat memantul halus di tempatnya */
+  @keyframes xbLetterDrop {
+    0%   { opacity: 0; transform: translateY(-96px) scaleY(1.04);
+           animation-timing-function: cubic-bezier(.55,.06,.85,.45); }
+    16%  { opacity: 1; }
+    55%  { opacity: 1; transform: translateY(0) scaleY(.92);
+           animation-timing-function: cubic-bezier(.2,.7,.3,1); }
+    70%  { transform: translateY(-14px) scaleY(1.02);
+           animation-timing-function: cubic-bezier(.55,.06,.85,.45); }
+    85%  { transform: translateY(0) scaleY(.97);
+           animation-timing-function: cubic-bezier(.2,.7,.3,1); }
+    93%  { transform: translateY(-5px) scaleY(1.01);
+           animation-timing-function: cubic-bezier(.55,.06,.85,.45); }
+    100% { opacity: 1; transform: translateY(0) scaleY(1); }
+  }
+  @keyframes xbRiseIn {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  /* lebar bar diset JS = lebar teks XianBee-Tech, tepi kiri-kanan sejajar */
+  #xbSplash .bar {
+    margin-top: -4px; width: 180px; height: 4px; border-radius: 999px;
+    background: rgba(255,255,255,.13); overflow: hidden;
+    animation: xbRiseIn .81s ease-out 1.34s both, xbPortalFade .7s cubic-bezier(.65,0,.35,1) 4.00s forwards;
+  }
+  #xbSplash .bar i {
+    display: block; height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg,#22d3ee,#a855f7,#ec4899);
+    animation: xbBarFill 2.82s cubic-bezier(.4,.1,.3,1) 0.94s both;
+  }
+  @keyframes xbBarFill { to { width: 100%; } }
+  @media (prefers-reduced-motion: reduce) {
+    #xbSplash, #xbSplash .draw, #xbSplash .ring, #xbSplash .ring-dot, #xbSplash .ring2, #xbSplash .shine-move, #xbSplash .ripple, #xbSplash .logo-art, #xbSplash .brand, #xbSplash .brand .name i, #xbSplash .tagline, #xbSplash .bar, #xbSplash .bar i, #xbSplash .logo-wrap svg { animation-duration: .01s !important; animation-delay: 0s !important; }
+  }
+</style>
+</head>
+</style>
     </head>
 <body>
+<div class="splash" id="xbSplash" aria-hidden="true">
+    <div class="logo-wrap">
+      <svg viewBox="0 0 560 480" role="img" aria-label="XianBee logo">
+        <defs>
+          <linearGradient id="xbG1" x1="73.3" y1="73.5" x2="486.7" y2="406.5" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#7e1490"/>
+            <stop offset=".32" stop-color="#a92bb0"/>
+            <stop offset=".58" stop-color="#d95fd0"/>
+            <stop offset=".85" stop-color="#f0a3e2"/>
+            <stop offset="1" stop-color="#f4b6e8"/>
+          </linearGradient>
+          <linearGradient id="xbG2" x1="486.7" y1="73.5" x2="73.3" y2="406.5" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#2fe0c0"/>
+            <stop offset=".24" stop-color="#63e6cf"/>
+            <stop offset=".46" stop-color="#b9c6ee"/>
+            <stop offset=".64" stop-color="#e3b3e6"/>
+            <stop offset=".84" stop-color="#efa3e2"/>
+            <stop offset="1" stop-color="#e88fd8"/>
+          </linearGradient>
+          <linearGradient id="xbGRing" x1="-28" y1="-68" x2="588" y2="548" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#2fe0c0"/>
+            <stop offset=".3" stop-color="#38bdf8"/>
+            <stop offset=".58" stop-color="#818cf8"/>
+            <stop offset=".82" stop-color="#e879f9"/>
+            <stop offset="1" stop-color="#ec4899"/>
+          </linearGradient>
+          <linearGradient id="xbGShine" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+            <stop offset=".5" stop-color="#fff" stop-opacity=".65"/>
+            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+          <mask id="xbLogoMask" maskUnits="userSpaceOnUse" x="-400" y="-400" width="1400" height="1300">
+            <rect x="-400" y="-400" width="1400" height="1300" fill="#000"/>
+            <path fill="none" stroke="#fff" stroke-width="37" stroke-linecap="round" stroke-linejoin="round" d="M 106.7 115.2 Q 73.3 73.5 132.7 73.5 L 185.7 73.5 Q 219.6 73.5 238.7 97.3 L 453.3 364.8 Q 486.7 406.5 427.3 406.5 L 374.3 406.5 Q 340.4 406.5 321.3 382.7 Z"/>
+            <path fill="none" stroke="#fff" stroke-width="37" stroke-linecap="round" stroke-linejoin="round" d="M 313.7 106.8 L 321.3 97.3 Q 340.4 73.5 374.3 73.5 L 427.3 73.5 Q 486.7 73.5 453.3 115.2 L 238.7 382.7 Q 219.6 406.5 185.7 406.5 L 132.7 406.5 Q 73.3 406.5 106.7 364.8 L 244.3 193.4"/>
+          </mask>
+        </defs>
+        <!-- Gelombang cahaya riak air menyebar dari logo -->
+        <circle class="ripple" cx="280" cy="240" r="308" stroke="url(#xbGRing)"/>
+        <circle class="ripple ripple2" cx="280" cy="240" r="308" stroke="url(#xbGRing)"/>
+        <!-- Lingkaran gradasi mengelilingi logo X -->
+        <circle class="ring2" cx="280" cy="240" r="334" stroke="url(#xbGRing)"/>
+        <circle class="ring" pathLength="100" cx="280" cy="240" r="308" stroke="url(#xbGRing)"/>
+        <circle class="ring-dot" cx="280" cy="-68" r="11" fill="#2fe0c0"/>
+        <g class="logo-art">
+        <!-- Loop A (NW-SE) closed; Loop B (NE-SW) exact mirror, open gap top -->
+        <path class="draw loop1" pathLength="100" stroke="url(#xbG1)" d="M 106.7 115.2 Q 73.3 73.5 132.7 73.5 L 185.7 73.5 Q 219.6 73.5 238.7 97.3 L 453.3 364.8 Q 486.7 406.5 427.3 406.5 L 374.3 406.5 Q 340.4 406.5 321.3 382.7 Z"/>
+        <path class="draw gap gap-l" pathLength="100" d="M 193.2 257.1 L 220.5 222.9"/>
+        <path class="draw gap gap-r" pathLength="100" d="M 366.8 222.9 L 339.5 257.1"/>
+        <path class="draw loop2" pathLength="100" stroke="url(#xbG2)" d="M 313.7 106.8 L 321.3 97.3 Q 340.4 73.5 374.3 73.5 L 427.3 73.5 Q 486.7 73.5 453.3 115.2 L 238.7 382.7 Q 219.6 406.5 185.7 406.5 L 132.7 406.5 Q 73.3 406.5 106.7 364.8 L 244.3 193.4"/>
+        <path class="draw gap patch-gap" pathLength="100" d="M 295.5 350.2 L 264.5 311.6"/>
+        <path class="draw patch" pathLength="100" stroke="url(#xbG1)" d="M 302.0 358.4 L 258.0 303.4"/>
+        <!-- Kilau menyapu logo X (terpotong bentuk logo) -->
+        <g mask="url(#xbLogoMask)">
+          <g class="shine-move">
+            <rect x="-40" y="-120" width="150" height="720" fill="url(#xbGShine)" transform="skewX(-18)"/>
+          </g>
+        </g>
+        </g>
+      </svg>
+    </div>
+
+    <div class="brand">
+      <div class="name" aria-label="XianBee-Tech"><i>X</i><i>i</i><i>a</i><i>n</i><i>B</i><i>e</i><i>e</i><i>-</i><i>T</i><i>e</i><i>c</i><i>h</i></div>
+    </div>
+    <div class="bar"><i></i></div>
+    <div class="tagline">GitHub Enterprise Specialist</div>
+  </div>
+<script>
+
+  /* ===== Sound splash (Web Audio API, tanpa file eksternal) =====
+     Background kosong 0,70 dtk, lalu petikan harpa lembut premium
+     menyertai garis logo X menggambar (lebih cepat, selesai ~2,03 dtk),
+     kilau kristal saat logo selesai, denting premium saat teks muncul. Semua sound dikeraskan full volume wajar maksimal,
+     dijaga limiter agar tidak pecah.
+     Browser memblokir autoplay sound, jadi bunyi jalan saat tombol
+     "Putar lagi" diklik (animasi diulang tanpa reload agar sinkron). */
+  var xbSplashAudioCtx = null;
+  function xbSplashEnsureAudio() {
+    if (!xbSplashAudioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      xbSplashAudioCtx = new AC();
+    }
+    if (xbSplashAudioCtx.state === 'suspended') xbSplashAudioCtx.resume();
+    return xbSplashAudioCtx;
+  }
+  function xbPlaySplashSound() {
+    var ctx = xbSplashEnsureAudio();
+    if (!ctx) return;
+    var t0 = ctx.currentTime + 0.73; /* 0,70 dtk background kosong dulu, baru logo digambar */
+
+    /* Master full volume + limiter penahan puncak agar keras tapi tidak
+       pecah + ruang gema premium (convolver impulse buatan) */
+    var master = ctx.createGain(); master.gain.value = 0.95;
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -8; comp.knee.value = 4; comp.ratio.value = 16;
+    comp.attack.value = 0.003; comp.release.value = 0.24;
+    master.connect(comp); comp.connect(ctx.destination);
+    var verb = ctx.createConvolver();
+    var vlen = Math.floor(ctx.sampleRate * 2.9);
+    var vbuf = ctx.createBuffer(2, vlen, ctx.sampleRate);
+    for (var ch = 0; ch < 2; ch++) {
+      var vd = vbuf.getChannelData(ch);
+      for (var i = 0; i < vlen; i++) vd[i] = (Math.random()*2-1) * Math.pow(1 - i/vlen, 2.6);
+    }
+    verb.buffer = vbuf;
+    var verbGain = ctx.createGain(); verbGain.gain.value = 0.5;
+    verb.connect(verbGain); verbGain.connect(master);
+    function send(node, wet) {
+      node.connect(master);
+      if (wet) { var g = ctx.createGain(); g.gain.value = wet; node.connect(g); g.connect(verb); }
+    }
+    function tone(type, f0, f1, start, dur, peak, wet) {
+      var o = ctx.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(f0, start);
+      if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, start + dur * 0.85);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(peak, start + Math.min(0.56, dur * 0.35));
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      o.connect(g); send(g, wet);
+      o.start(start); o.stop(start + dur + 0.05);
+    }
+
+    /* 1) Sound logo X digambar: petikan harpa lembut premium, nada
+          pentatonik naik mengikuti garis menggambar. Tanpa dengung berat,
+          tanpa noise kasar — sine murni + harmonik tipis, attack halus,
+          decay panjang bergema, enak didengar. */
+    function pluck(freq, start, peak) {
+      var o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(peak, start + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 1.6);
+      o.connect(g); send(g, 1.3);
+      o.start(start); o.stop(start + 1.7);
+      var o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2;
+      var g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.0001, start);
+      g2.gain.exponentialRampToValueAtTime(peak * 0.22, start + 0.02);
+      g2.gain.exponentialRampToValueAtTime(0.0001, start + 0.7);
+      o2.connect(g2); send(g2, 1.3);
+      o2.start(start); o2.stop(start + 0.8);
+    }
+    /* Nada lembut berurutan selama logo digambar (~0-1,25 dtk),
+       volume wajar tidak menusuk walau master keras. */
+    [[329.6,0.00,0.050],[415.3,0.24,0.046],[493.9,0.48,0.046],
+     [659.3,0.72,0.050],[830.6,0.96,0.042],[987.8,1.18,0.038]].forEach(function(v){
+      pluck(v[0], t0 + v[1], v[2]);
+    });
+    /* Alas hangat sangat lembut di bawah petikan (bukan dengung):
+       dua nada sine pelan membengkak lalu memudar. */
+    tone('sine', 164.8, 164.8, t0, 1.9, 0.028, 1.0);
+    tone('sine', 246.9, 246.9, t0 + 0.15, 1.8, 0.020, 1.0);
+
+    /* 2) Kilau kristal saat logo X selesai terbentuk (~1,30 dtk):
+          arpeggio pentatonik jernih + shimmer oktav */
+    var tk = t0 + 1.30;
+    [1318.5, 1568, 2093, 2637].forEach(function(f, idx){
+      tone('sine', f, f, tk + idx * 0.089, 1.77, 0.09 - idx * 0.012, 1.2);
+      tone('sine', f * 2, f * 2, tk + idx * 0.089, 1.13, 0.034, 1.2);
+    });
+    [3951, 5274].forEach(function(f, idx){
+      tone('sine', f, f, tk + 0.36 + idx * 0.12, 0.9, 0.018, 1.4);
+    });
+    tone('sine', 329.6, 329.6, tk, 2.26, 0.09, 0.8); /* fondasi E4 hangat */
+
+    /* 3) Denting premium saat teks XianBee-Tech muncul (~2,34 dtk):
+          akor mayor lembut berlapis, decay panjang bergema */
+    var tt = t0 + 2.34;
+    [[659.3,0.10],[987.8,0.076],[1318.5,0.06],[1975.5,0.034]].forEach(function(v, idx){
+      tone('triangle', v[0], v[0], tt + idx * 0.073, 2.42, v[1], 1.4);
+      tone('sine', v[0] * 2, v[0] * 2, tt + idx * 0.073, 1.61, v[1] * 0.35, 1.4);
+    });
+
+    /* 4) Denting lembut tiap huruf XianBee-Tech mendarat: huruf jatuh
+          berurutan mulai 1,89 dtk jeda 0,10 dtk, mendarat pertama di
+          55% dari 0,7 dtk = +0,385 dtk. Nada naik pentatonik + thud halus. */
+    function landTone(freq, start) {
+      var o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(0.09, start + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+      o.connect(g); send(g, 1.0);
+      o.start(start); o.stop(start + 0.5);
+      var o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2;
+      var g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.0001, start);
+      g2.gain.exponentialRampToValueAtTime(0.03, start + 0.006);
+      g2.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+      o2.connect(g2); send(g2, 1.0);
+      o2.start(start); o2.stop(start + 0.35);
+      var th = ctx.createOscillator(); th.type = 'sine';
+      th.frequency.setValueAtTime(150, start);
+      th.frequency.exponentialRampToValueAtTime(72, start + 0.11);
+      var tg = ctx.createGain();
+      tg.gain.setValueAtTime(0.0001, start);
+      tg.gain.exponentialRampToValueAtTime(0.10, start + 0.008);
+      tg.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+      th.connect(tg); send(tg, 0.3);
+      th.start(start); th.stop(start + 0.18);
+    }
+    [659.3, 740, 830.6, 987.8, 1108.7, 1318.5, 1480, 1661.2, 1975.5, 2217.5, 2637, 2960].forEach(function(f, idx){
+      landTone(f, t0 + 1.575 + idx * 0.10);
+    });
+
+  }
+    /* Splash hanya sekali per buka halaman: setelah portal selesai, overlay dibuang
+     agar tidak mengganggu login Google/Telegram/fungsi lain. */
+  (function () {
+    function xbSyncBarWidth() {
+      var name = document.querySelector('#xbSplash .brand .name');
+      var bar = document.querySelector('#xbSplash .bar');
+      if (name && bar) bar.style.width = name.offsetWidth + 'px';
+    }
+    xbSyncBarWidth();
+    window.addEventListener('resize', xbSyncBarWidth);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(xbSyncBarWidth);
+    var played = false;
+    function tryPlay() {
+      if (played) return;
+      var ctx = xbSplashEnsureAudio();
+      if (ctx && ctx.state === 'running') { played = true; xbPlaySplashSound(); }
+    }
+    tryPlay();
+    /* Autoplay diblokir browser: sound jalan setelah interaksi pertama */
+    ['pointerdown','keydown','touchstart'].forEach(function (ev) {
+      window.addEventListener(ev, tryPlay, { once: true, passive: true });
+    });
+    setTimeout(function () {
+      var el = document.getElementById('xbSplash');
+      if (el) el.remove();
+    }, 5800);
+  })();
+</script>
+
 
     <div class="toast-msg" id="toastBanner">✅ Action completed</div>
 
