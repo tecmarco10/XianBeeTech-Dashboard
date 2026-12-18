@@ -23821,7 +23821,7 @@ function renderXbExBody(forceFull = false) {
                     }
                     if (forceRefresh) showToast(`✅ Synced ${json.services.length} live packages!`);
                 } else {
-                    st.err = (json && json.error) ? json.error : 'Failed to load live catalog from VIP-Reseller.';
+                    st.err = xbHumanVipError(json && json.error);
                 }
             } catch (e) {
                 st.err = 'Connection slow while fetching live catalog. Tap ↻ Sync to retry.';
@@ -23974,14 +23974,16 @@ function renderXbExBody(forceFull = false) {
                             force_refresh: force
                         })
                     });
-                    const json = await res.json();
+                    const _vipTxt = await res.text();
+                    let json = null;
+                    try { json = JSON.parse(_vipTxt); } catch (eParse) { json = null; }
                     if (json && json.result && Array.isArray(json.services)) {
                         st.cache[cacheKey] = json.services;
                         st._tsMap[cacheKey] = Date.now();
                         st._errMap[cacheKey] = '';
                         persistVipCacheToStorage();
                     } else if (!silent) {
-                        st._errMap[cacheKey] = (json && json.error) ? json.error : 'Gagal memuat katalog.';
+                        st._errMap[cacheKey] = xbHumanVipError(json && json.error);
                     }
                 } catch (e) {
                     if (!silent) st._errMap[cacheKey] = 'Koneksi gagal saat memuat katalog.';
@@ -24129,7 +24131,7 @@ function renderXbExBody(forceFull = false) {
             } else if (brandErr || rawList.length === 0) {
                 listBodyHtml = `
                     <div style="text-align:center;padding:28px 12px;margin:auto;">
-                        <div style="font-size:0.74rem;font-weight:800;color:#f87171;margin-bottom:10px;">${escVipHtml(brandErr || 'Belum ada paket aktif untuk ' + meta.name + '.')}</div>
+                        <div style="font-size:0.74rem;font-weight:800;color:#f87171;margin-bottom:10px;">${escVipHtml(brandErr ? xbHumanVipError(brandErr) : 'Belum ada paket aktif untuk ' + meta.name + '.')}</div>
                         <button type="button" class="btn-ui primary" style="padding:8px 16px;font-size:0.70rem;" onclick="xbFetchVipBrand('${st.kategori}', '${st.brand}', { force: true, silent: false })">↻ Reload Catalog</button>
                     </div>
                 `;
@@ -25451,6 +25453,63 @@ function renderXbExBody(forceFull = false) {
             });
         }
 
+        function xbIsHpWidth() { return (window.innerWidth || 1280) <= 959; }
+
+        // HP: nama pendek di kiri, tahun/status di kanan. PC tetap judul lama.
+        function xbShortDigitalVaultTitle(plat, vault) {
+            if (!xbIsHpWidth()) return vault.title;
+            const byKey = {
+                x_crypto: 'Crypto Ready', x_blue: 'Blue Ready', x_ads: 'Ads / KOL',
+                dc_early: 'Early Supporter', dc_dev: 'Active Dev', dc_billing: 'Clean Billing', dc_nitro: 'Nitro Boosted',
+                rd_karma_1k: 'High Karma', rd_karma_10k: 'Authority Karma', rd_crypto: 'Crypto Ready', rd_cqs: 'High CQS',
+                ig_flw_10k: 'Creator', ig_biz: 'Business / Ads', ig_og: 'OG Email',
+                fb_mkt: 'Marketplace', fb_ads: 'Verified Ads', fb_bm: 'BM Ready', fb_reinstated: 'Reinstated',
+                tt_flw_1k: 'Live Unlocked', tt_flw_10k: 'Creator', tt_affiliate: 'Shop Affiliate', tt_us_region: 'Global / US',
+                tg_bot_aged: 'Aged Bot', tg_premium: 'Premium', tg_spamfree: 'Spam-Free', tg_id_region: 'Regional'
+            };
+            if (byKey[vault.key]) return byKey[vault.key];
+            if (plat.key === 'cex' || plat.key === 'email') {
+                const meta = resolveDigitalSubBrandMeta(plat.key, `${vault.key || ''} ${vault.brand || ''} ${vault.prov || ''}`);
+                if (meta) return meta.lbl;
+            }
+            let t = String(vault.title || '')
+                .replace(/\s*\((?:No KYC|KYC Verified)\)\s*$/i, '')
+                .replace(/\s+(?:Aged|Fresh)$/i, '')
+                .replace(/\s+Account$/i, '')
+                .replace(/\s+Vault$/i, '');
+            const platNames = [plat.shortName, 'X (Twitter)', 'Discord', 'Reddit', 'Instagram', 'Facebook', 'TikTok', 'Telegram', 'Email', 'CEX']
+                .filter(Boolean).sort((a, b) => b.length - a.length);
+            for (const nm of platNames) {
+                const esc = nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                t = t.replace(new RegExp('\\s+' + esc + '$', 'i'), '');
+                t = t.replace(new RegExp('^' + esc + '\\s+', 'i'), '');
+            }
+            t = t.replace(/\s+/g, ' ').trim();
+            return t || plat.shortName;
+        }
+
+        function xbShortCatalogTitle(item) {
+            if (!xbIsHpWidth()) return item.title;
+            const byId = {
+                jasa_followers: 'GitHub Followers', jasa_stars: 'GitHub Stars', jasa_forks: 'GitHub Forks', jasa_watch: 'GitHub Watchers',
+                canva: 'Canva Pro', capcut: 'CapCut Pro', ChatGPT: 'ChatGPT Plus', Gemini: 'Gemini Advanced',
+                app_alight: 'Alight Motion Pro', vip_stream: 'VIP Streaming',
+                gas_eth: 'Instant Retail Gas', ppob_games: 'Top-Up Games', ppob_ewallet: 'E-Wallet & PLN',
+                legion_custom: 'Legion Custom Order'
+            };
+            if (byId[item.id]) return byId[item.id];
+            return String(item.title || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+Service$/i, '').trim() || item.title;
+        }
+
+        // Error teknis mentah (SyntaxError/DOCTYPE dari upstream) tidak boleh tampil ke user.
+        function xbHumanVipError(msg) {
+            const m = String(msg || '').trim();
+            if (!m || /SyntaxError|DOCTYPE|Unexpected token|is not valid JSON|Relay error|Failed to fetch|NetworkError/i.test(m)) {
+                return 'Katalog sedang gangguan di server penyedia. Tap Reload Catalog untuk coba lagi.';
+            }
+            return m;
+        }
+
         function createDigitalVaultCard(plat, vault, isFullWidth = false) {
             const list = liveDigitalStock[vault.key] || [];
             const hasStock = list.length > 0;
@@ -25479,7 +25538,7 @@ function renderXbExBody(forceFull = false) {
                         <span class="xb-ex-chip ${vault.cls}">★ ${vault.tier}</span>
                     </div>
                     <div style="position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:5px;">
-                        <span style="font-size:0.70rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;">${vault.title}</span>
+                        <span style="font-size:0.70rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;">${xbShortDigitalVaultTitle(plat, vault)}</span>
                         <span class="xb-ex-year-tag sm">${vault.tag}</span>
                     </div>
                 </div>
@@ -25582,7 +25641,8 @@ function renderXbExBody(forceFull = false) {
             const cardAcc = (sbMeta && sbMeta.color) || plat.accent;
             const cardBorder = sbMeta ? `${sbMeta.color}80` : plat.border;
             const cardSvg = (sbMeta && sbMeta.svg) || XB_MP_SVGS[plat.key];
-            const cardChipLbl = (sbMeta && sbMeta.lbl ? sbMeta.lbl : plat.shortName).toUpperCase();
+            const cardChipLbl = (sbMeta && sbMeta.lbl ? sbMeta.lbl
+                : (xbIsHpWidth() ? ({ x: 'X', email: 'Email', cex: 'CEX' }[plat.key] || plat.shortName) : plat.shortName)).toUpperCase();
             card.style.cssText = `padding:8px;gap:6px;--mp-acc:${cardAcc};--mp-border:${cardBorder};--mp-glow:${plat.glow};--mp-bg1:${plat.bg1};--mp-bg2:${plat.bg2};--mp-light:${plat.light};`;
             card.innerHTML = `
                 <div class="xb-ex-art mp-art-themed" style="height:70px;">
@@ -26296,7 +26356,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                     ${platKey === 'cex'
                                         ? `<span class="xb-ex-year-tag sm xb-cex-pair-tag" style="overflow:hidden;text-overflow:ellipsis;">${(window.innerWidth || 1280) <= 959 ? subBrandLbl.toUpperCase() : subBrandLbl.toUpperCase() + ' - NO KYC'}</span>
                                            <span class="xb-ex-year-tag sm xb-cex-pair-tag">${yc.yr}</span>`
-                                        : `<span style="font-size:0.70rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;">${subBrandLbl} Account</span>
+                                        : `<span style="font-size:0.70rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;">${xbIsHpWidth() ? subBrandLbl : subBrandLbl + ' Account'}</span>
                                            <span class="xb-ex-year-tag">${yc.yr}</span>`}
                                 </div>
                             </div>
@@ -26307,7 +26367,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                                 </div>
                                 <div style="text-align:right;min-width:0;">
                                     <div style="font-family:'JetBrains Mono',monospace;font-size:0.46rem;color:var(--text-muted);font-weight:700;">ACCESS</div>
-                                    <div style="font-size:0.54rem;font-weight:700;color:${subBrandAcc};white-space:nowrap;">${platKey === 'cex' ? `${subBrandLbl.toUpperCase()} - NO KYC` : plat.credHint}</div>
+                                    <div style="font-size:0.54rem;font-weight:700;color:${subBrandAcc};white-space:nowrap;">${platKey === 'cex' ? (xbIsHpWidth() ? 'NO KYC' : `${subBrandLbl.toUpperCase()} - NO KYC`) : plat.credHint}</div>
                                 </div>
                             </div>
                             <button type="button" class="btn-ui ${hasStk ? 'primary' : 'secondary'}" style="width:100%;padding:7px 6px;font-size:0.64rem;border-radius:9px;white-space:nowrap;" onclick="${openAct}">
@@ -27565,7 +27625,9 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const fallbackUsdt = Number(yObj.usdt || yObj.basePrice || 15);
             const minPrice = hasStock ? Math.min(...list.map(a => a._computed_usdt || fallbackUsdt)) : fallbackUsdt;
             const isLegionCard = (yObj.yr === 'Legion640' || yObj.yr === 'Legion800');
-            const cleanTitle = isYearCard ? ((window.innerWidth || 1280) <= 959 ? 'GitHub' : 'GitHub Account') : (isLegionCard ? yObj.title : yObj.title.replace(/^GitHub\s+/i, ''));
+            const hpGhShort = { Arctic: 'Arctic Vault', '6Badge': '6 Badges', Followers: 'High Followers', StudentPack: 'Student Pack', Contrib: 'High Contribution', EliteDev: 'Elite Dev' };
+            const cleanTitle = isYearCard ? ((window.innerWidth || 1280) <= 959 ? 'GitHub' : 'GitHub Account')
+                : (isLegionCard ? yObj.title : ((window.innerWidth || 1280) <= 959 && hpGhShort[yObj.yr] ? hpGhShort[yObj.yr] : yObj.title.replace(/^GitHub\s+/i, '')));
             const tier = resolveGithubCatalogTier(yObj.yr, list);
             const specBadgeMap = { EliteDev: 'ELITE', Followers: '50+ Followers', Arctic: '2020', Contrib: '200K+', '6Badge': '6★', StudentPack: 'PRO', Legion640: '640', Legion800: '800' };
             const rightTag = isYearCard ? yObj.yr : (specBadgeMap[yObj.yr] || yObj.icon || 'PRO');
@@ -27698,7 +27760,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 <div style="display:flex;align-items:center;gap:9px;min-width:0;width:100%;">
                     <div class="item-icon" style="width:36px;height:36px;font-size:1rem;border-radius:10px;border-color:var(--ex-hairline);flex-shrink:0;">${item.icon}</div>
                     <div style="min-width:0;flex:1;overflow:hidden;">
-                        <h3 class="item-title" style="font-size:0.8rem;margin:0 0 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.title}</h3>
+                        <h3 class="item-title" style="font-size:0.8rem;margin:0 0 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${xbShortCatalogTitle(item)}</h3>
                         <p class="item-desc" style="font-size:0.63rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.desc}</p>
                     </div>
                 </div>
