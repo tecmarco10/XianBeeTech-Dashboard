@@ -48435,6 +48435,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let xbGoogleInitialized = false;
         let xbGoogleBusy = false;
         let xbGoogleFallbackTried = false;
+        let xbGoogleTokenClient = null;
         let xbGoogleIntent = 'signin'; // signin | signup, dari tab aktif
         function xbGoogleCurrentIntent() {
             const gate = document.getElementById('enterpriseAuthGate');
@@ -48583,73 +48584,71 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbGoogleEstablishSession(payload);
         }
 
-        function xbGoogleTokenFallback() {
-            // Popup pilih akun OAuth2 bila One Tap tidak tampil.
-            if (xbGoogleFallbackTried) { xbGoogleBusy = false; return; }
-            xbGoogleFallbackTried = true;
-            try {
-                const client = google.accounts.oauth2.initTokenClient({
-                    client_id: XB_GOOGLE_CLIENT_ID,
-                    scope: 'openid email profile',
-                    callback: async (resp) => {
-                        if (!resp || !resp.access_token) {
-                            xbGoogleBusy = false;
-                            return showToast('❌ Google sign-in cancelled or failed. Please try again.');
-                        }
-                        try {
-                            const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                                headers: { 'Authorization': 'Bearer ' + resp.access_token }
-                            });
-                            const profile = await r.json();
-                            if (!r.ok || !profile || !profile.email) throw new Error('userinfo');
-                            xbGoogleEstablishSession(profile);
-                        } catch (e) {
-                            xbGoogleBusy = false;
-                            showToast('❌ Google sign-in failed. Please try again.');
-                        }
-                    },
-                    error_callback: () => {
+        function xbGoogleEnsureTokenClient() {
+            if (xbGoogleTokenClient) return xbGoogleTokenClient;
+            if (!(window.google && google.accounts && google.accounts.oauth2)) return null;
+            xbGoogleTokenClient = google.accounts.oauth2.initTokenClient({
+                client_id: XB_GOOGLE_CLIENT_ID,
+                scope: 'openid email profile',
+                callback: async (resp) => {
+                    if (!resp || !resp.access_token) {
                         xbGoogleBusy = false;
+                        return showToast('❌ Google sign-in cancelled or failed. Please try again.');
+                    }
+                    try {
+                        const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                            headers: { 'Authorization': 'Bearer ' + resp.access_token }
+                        });
+                        const profile = await r.json();
+                        if (!r.ok || !profile || !profile.email) throw new Error('userinfo');
+                        xbGoogleEstablishSession(profile);
+                    } catch (e) {
+                        xbGoogleBusy = false;
+                        showToast('❌ Google sign-in failed. Please try again.');
+                    }
+                },
+                error_callback: (err) => {
+                    xbGoogleBusy = false;
+                    if (err && err.type === 'popup_failed_to_open') {
+                        showToast('Google popup was blocked. Allow popups for this site, then tap Google again.');
+                    } else {
                         showToast('Google sign-in cancelled. Tap the Google button to try again.');
                     }
-                });
-                client.requestAccessToken({ prompt: 'select_account' });
-            } catch (e) {
+                }
+            });
+            return xbGoogleTokenClient;
+        }
+
+        function xbGoogleTokenFallback() {
+            const client = xbGoogleEnsureTokenClient();
+            if (!client) {
                 xbGoogleBusy = false;
-                showToast('❌ Google sign-in is unavailable right now. Please try again later.');
+                return showToast('❌ Google sign-in is unavailable right now. Please try again later.');
             }
+            client.requestAccessToken({ prompt: 'select_account' });
         }
 
         function xbGoogleStart() {
-            try {
-                if (!xbGoogleInitialized) {
-                    google.accounts.id.initialize({
-                        client_id: XB_GOOGLE_CLIENT_ID,
-                        callback: xbGoogleCredentialCallback,
-                        ux_mode: 'popup',
-                        auto_select: false,
-                        cancel_on_tap_outside: true
-                    });
-                    xbGoogleInitialized = true;
-                }
-                google.accounts.id.prompt((notification) => {
-                    if (!notification) return;
-                    if (notification.isNotDisplayed && notification.isNotDisplayed()) {
-                        xbGoogleTokenFallback();
-                    } else if (notification.isSkippedMoment && notification.isSkippedMoment()) {
-                        xbGoogleTokenFallback();
-                    } else if (notification.isDismissedMoment && notification.isDismissedMoment()) {
-                        const reason = notification.getDismissedReason && notification.getDismissedReason();
-                        if (reason !== 'credential_returned') {
-                            xbGoogleBusy = false;
-                            showToast('Google sign-in cancelled. Tap the Google button to try again.');
-                        }
-                    }
-                });
-            } catch (e) {
-                xbGoogleTokenFallback();
-            }
+            // 2026-12-18 FIX KLIK 2X: tombol Google adalah klik eksplisit,
+            // jadi langsung buka popup pilih akun OAuth2 sinkron di dalam
+            // gesture klik. Cara lama memanggil One Tap prompt() dulu;
+            // bila One Tap tidak tampil/dilewati, fallback popup jalan
+            // dari callback async di luar gesture sehingga diblokir
+            // browser dan user harus klik kedua kali. Alur akun
+            // (signin/signup, backend, set password) tidak berubah.
+            xbGoogleTokenFallback();
         }
+
+        // Preload: inisialisasi token client begitu library GIS termuat
+        // (selama splash), agar klik pertama langsung membuka popup.
+        (function xbGooglePreload() {
+            let tries = 0;
+            const timer = setInterval(() => {
+                tries += 1;
+                if (xbGoogleEnsureTokenClient()) { clearInterval(timer); return; }
+                if (tries >= 75) clearInterval(timer);
+            }, 200);
+        })();
 
         function xbLandingGoogle() {
             if (xbGoogleBusy) return;
