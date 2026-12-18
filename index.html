@@ -41,7 +41,7 @@
   #xbSplash .brand { animation: xbPortalFade .7s cubic-bezier(.65,0,.35,1) 5.41s forwards; }
   #xbSplash .frame-svg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none;
     animation: xbPortalFade .7s cubic-bezier(.65,0,.35,1) 5.41s forwards; }
-  /* Kotak bingkai full 1 layar digambar dari tepi atas mengelilingi layar */
+  /* Kotak bingkai full 1 layar: 1 garis dari pojok kanan bawah ke atas mengelilingi layar */
   #xbSplash .frame {
     fill: none; stroke-width: 2.5; stroke-linecap: round;
     stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0;
@@ -402,15 +402,9 @@
           <stop offset="1" stop-color="#ec4899"/>
         </linearGradient>
       </defs>
-      <path class="frame" pathLength="100" d="M 17.62 17.62 A 26 26 0 0 1 36 10 L 354 10 A 26 26 0 0 1 372.38 17.62" stroke="url(#xbGFrame)"/>
-      <path class="frame" pathLength="100" d="M 372.38 17.62 A 26 26 0 0 1 380 36 L 380 818 A 26 26 0 0 1 372.38 826.38" stroke="url(#xbGFrame)"/>
-      <path class="frame" pathLength="100" d="M 372.38 826.38 A 26 26 0 0 1 354 834 L 36 834 A 26 26 0 0 1 17.62 826.38" stroke="url(#xbGFrame)"/>
-      <path class="frame" pathLength="100" d="M 17.62 826.38 A 26 26 0 0 1 10 818 L 10 36 A 26 26 0 0 1 17.62 17.62" stroke="url(#xbGFrame)"/>
-      <path class="frame-inner" pathLength="100" d="M 23.15 23.15 A 21 21 0 0 1 38 17 L 352 17 A 21 21 0 0 1 366.85 23.15" stroke="url(#xbGFrame)"/>
-      <path class="frame-inner" pathLength="100" d="M 366.85 23.15 A 21 21 0 0 1 373 38 L 373 806 A 21 21 0 0 1 366.85 820.85" stroke="url(#xbGFrame)"/>
-      <path class="frame-inner" pathLength="100" d="M 366.85 820.85 A 21 21 0 0 1 352 827 L 38 827 A 21 21 0 0 1 23.15 820.85" stroke="url(#xbGFrame)"/>
-      <path class="frame-inner" pathLength="100" d="M 23.15 820.85 A 21 21 0 0 1 17 806 L 17 38 A 21 21 0 0 1 23.15 23.15" stroke="url(#xbGFrame)"/>
-      <circle class="frame-dot" cx="36" cy="10" r="3.5" fill="#2fe0c0"/>
+      <path class="frame" pathLength="100" d="M 372.38 826.38 A 26 26 0 0 0 380 808 L 380 36 A 26 26 0 0 0 372.38 17.62 L 354 10 L 36 10 A 26 26 0 0 0 17.62 17.62 L 10 36 L 10 808 A 26 26 0 0 0 17.62 826.38 L 36 834 L 354 834 A 26 26 0 0 0 372.38 826.38 Z" stroke="url(#xbGFrame)"/>
+      <path class="frame-inner" pathLength="100" d="M 366.85 820.85 A 21 21 0 0 0 373 806 L 373 38 A 21 21 0 0 0 366.85 23.15 L 352 17 L 38 17 A 21 21 0 0 0 23.15 23.15 L 17 38 L 17 806 A 21 21 0 0 0 23.15 820.85 L 38 827 L 352 827 A 21 21 0 0 0 366.85 820.85 Z" stroke="url(#xbGFrame)"/>
+      <circle class="frame-dot" cx="372.38" cy="826.38" r="3.5" fill="#ec4899"/>
     </svg>
     <div class="logo-wrap">
       <svg viewBox="0 0 560 480" role="img" aria-label="XianBee logo">
@@ -49882,6 +49876,25 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let xbOtpVerified = null;
         let xbOtpResendLeft = 0, xbOtpValidLeft = 0, xbOtpTickTimer = null;
         let xbOtpSendBusy = false, xbOtpVerifyBusy = false;
+        let xbOtpSendSeq = 0, xbOtpWarmTs = 0;
+        // Pemanasan koneksi+server Apps Script selagi user mengetik form,
+        // supaya klik kirim kode tidak kena cold start. Sekali per 45 dtk.
+        function xbOtpWarmup() {
+            const now = Date.now();
+            if (now - xbOtpWarmTs < 45000) return;
+            xbOtpWarmTs = now;
+            try {
+                if (!document.querySelector('link[data-xb-preconnect]')) {
+                    const l = document.createElement('link');
+                    l.rel = 'preconnect'; l.href = 'https://script.google.com';
+                    l.setAttribute('data-xb-preconnect', '1');
+                    document.head.appendChild(l);
+                }
+                fetch(GSHEET_WEBHOOK_URL, { method: 'POST', keepalive: true,
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'xb_warmup' }) }).catch(function () {});
+            } catch (e) {}
+        }
         function xbOtpLang() { return window.currentLang === 'ID' ? 'ID' : 'EN'; }
         function xbOtpT() { return XB_OTP_T[xbOtpLang()]; }
         function xbOtpClean() {
@@ -50027,10 +50040,22 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const pwd = (document.getElementById('regPasswordInput').value || '');
             const btn = document.getElementById('btnExecSignUp');
             xbOtpSendBusy = true;
-            if (!isResend && btn) {
-                btn.disabled = true;
-                btn.classList.remove('xb-keren-shine'); void btn.offsetWidth; btn.classList.add('xb-keren-shine');
-                btn.innerHTML = '<span class="xb-otp-spinner" aria-hidden="true"></span><span class="xb-landing-cta-label">' + t.sending + '</span>';
+            const sendSeq = ++xbOtpSendSeq;
+            if (!isResend) {
+                // INSTAN: langsung ganti ke page OTP, jangan tunggu server.
+                // Kalau server menolak (email/username terdaftar dll), balik
+                // ke form + toast di bawah.
+                xbOtpShowStep('otp');
+                xbOtpClear();
+                const em0 = document.getElementById('xbOtpEmail');
+                if (em0) em0.textContent = xbOtpData.email;
+                xbOtpStartTimers();
+                const st0 = document.getElementById('xbOtpStatus');
+                if (st0) { st0.textContent = t.sending; st0.className = 'xb-otp-status'; }
+                requestAnimationFrame(function () { const i = xbOtpInputs(); if (i[0]) i[0].focus(); });
+            } else {
+                const stR = document.getElementById('xbOtpStatus');
+                if (stR) { stR.textContent = t.sending; stR.className = 'xb-otp-status'; }
             }
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
@@ -50048,25 +50073,26 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     })
                 });
                 const data = await res.json();
+                if (sendSeq !== xbOtpSendSeq) return; // user sudah ganti email/batal
                 if (!data || data.result !== true) {
+                    if (!isResend) xbOtpShowStep('form');
                     showToast(xbOtpErrText(data));
                     return;
                 }
-                if (!isResend) xbOtpShowStep('otp');
-                xbOtpClear();
-                const em = document.getElementById('xbOtpEmail');
-                if (em) em.textContent = xbOtpData.email;
-                xbOtpStartTimers();
-                showToast(isResend ? xbOtpT().codeResent : xbOtpT().codeSent);
-                setTimeout(function () { const i = xbOtpInputs(); if (i[0]) i[0].focus(); }, 500);
+                const stOk = document.getElementById('xbOtpStatus');
+                if (stOk && stOk.textContent === xbOtpT().sending) stOk.textContent = '';
+                if (isResend) {
+                    xbOtpClear();
+                    xbOtpStartTimers();
+                    showToast(xbOtpT().codeResent);
+                    const i = xbOtpInputs(); if (i[0]) i[0].focus();
+                }
             } catch (err) {
+                if (sendSeq !== xbOtpSendSeq) return;
+                if (!isResend) xbOtpShowStep('form');
                 showToast(xbOtpT().updating);
             } finally {
                 xbOtpSendBusy = false;
-                if (!isResend && btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = '<span class="xb-landing-cta-label">' + xbOtpT().send + '</span>';
-                }
             }
         }
         function xbOtpUpdateResendLabel() {
@@ -50116,10 +50142,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 setTimeout(function () {
                     inputs[i].classList.remove('pop'); void inputs[i].offsetWidth;
                     inputs[i].classList.add('pop');
-                }, i * 70);
+                }, i * 35);
             });
             if (inputs[5]) inputs[5].focus();
-            setTimeout(xbOtpVerify, 650);
+            setTimeout(xbOtpVerify, 120);
         }
         function xbOtpWrongStatus(msg) {
             const boxes = document.getElementById('xbOtpBoxes');
@@ -50132,6 +50158,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
         async function xbOtpVerify() {
             if (xbOtpVerifyBusy || xbOtpStep !== 'otp' || !xbOtpData) return;
+            if (xbOtpSendBusy) { setTimeout(xbOtpVerify, 200); return; }
             const value = xbOtpValue();
             if (value.length < 6) {
                 const boxes = document.getElementById('xbOtpBoxes');
@@ -50171,7 +50198,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         setTimeout(function () {
                             xbOtpClear();
                             const i = xbOtpInputs(); if (i[0]) i[0].focus();
-                        }, 650);
+                        }, 350);
                     }
                     if (code === 'OTP_TOO_MANY_ATTEMPTS' || code === 'OTP_EXPIRED') {
                         xbOtpValidLeft = 0; xbOtpUpdateValidLabel();
@@ -50188,12 +50215,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     setTimeout(function () {
                         input.classList.remove('seq'); void input.offsetWidth;
                         input.classList.add('seq');
-                    }, i * 85);
+                    }, i * 40);
                 });
                 const st = document.getElementById('xbOtpStatus');
                 if (st) { st.textContent = '✓ ' + xbOtpT().codeCorrect; st.className = 'xb-otp-status ok'; }
                 clearInterval(xbOtpTickTimer);
-                setTimeout(function () { xbOtpShowStep('done'); }, 1150);
+                setTimeout(function () { xbOtpShowStep('done'); }, 520);
             } catch (err) {
                 xbOtpWrongStatus(xbOtpT().updating);
             } finally {
@@ -50205,6 +50232,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
         }
         function xbOtpChangeEmail() {
+            xbOtpSendSeq++;
             clearInterval(xbOtpTickTimer);
             xbOtpShowStep('form');
             const eEl = document.getElementById('regContactInput');
@@ -50247,20 +50275,27 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `📩 <b>Contact:</b> <code>${contact}</code>\n` +
                 `☁️ <b>Database:</b> Synced to Sheet2 & Sheet4 CRM`
             );
-            ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
-            pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `Your cloud account <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>) is now active and synced with Google Cloud Vault.`);
             xbOtpStep = 'form';
             ['xbOtpPanel', 'xbOtpDonePanel'].forEach(function (id) {
                 const el = document.getElementById(id);
                 if (el) { el.hidden = true; el.classList.add('hidden'); el.style.display = 'none'; el.setAttribute('aria-hidden', 'true'); }
             });
-            await syncCloudStateWithGSheet('pull', { force_sync: true });
+            // INSTAN: dashboard tampil dulu, sync cloud + notif admin jalan
+            // di belakang tanpa menahan user di page OTP.
             updateTopBalance();
             checkAdminVisibility();
             checkInitialAuthGate();
             renderViewport();
             showToast(`🎉 Welcome, @${rawUname}! Cloud account created.`);
             xbLandingSuccess();
+            setTimeout(function () {
+                ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
+                pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `Your cloud account <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>) is now active and synced with Google Cloud Vault.`);
+                syncCloudStateWithGSheet('pull', { force_sync: true }).then(function () {
+                    updateTopBalance();
+                    renderViewport();
+                }).catch(function () {});
+            }, 0);
         }
         // Wiring kotak OTP + resend + bahasa (sekali saat load)
         (function xbOtpWire() {
@@ -50276,7 +50311,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     if (input.value) {
                         input.classList.remove('pop'); void input.offsetWidth; input.classList.add('pop');
                         if (index < 5 && inputs[index + 1]) inputs[index + 1].focus();
-                        if (xbOtpValue().length === 6) setTimeout(xbOtpVerify, 350);
+                        if (xbOtpValue().length === 6) setTimeout(xbOtpVerify, 60);
                     }
                 });
                 input.addEventListener('keydown', function (event) {
@@ -50309,7 +50344,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             });
             ['regUsernameInput', 'regContactInput', 'regPasswordInput', 'regConfirmInput'].forEach(function (id) {
                 const el = document.getElementById(id);
-                if (el) el.addEventListener('input', function () { xbOtpMark(el, false); });
+                if (el) {
+                    el.addEventListener('input', function () { xbOtpMark(el, false); });
+                    el.addEventListener('focus', xbOtpWarmup);
+                }
             });
             document.querySelectorAll('.xb-lang-btn').forEach(function (b) {
                 b.addEventListener('click', function () { setTimeout(xbOtpApplyLang, 0); });
