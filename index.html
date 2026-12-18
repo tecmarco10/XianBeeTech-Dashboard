@@ -14635,6 +14635,7 @@
             #enterpriseAuthGate.xb-clean-login .xb-landing-circle svg { width:22px; height:22px; display:block; }
             #enterpriseAuthGate.xb-clean-login .xb-landing-circle:nth-child(1)::after { content:"Continue with Telegram"; }
             #enterpriseAuthGate.xb-clean-login .xb-landing-circle:nth-child(2)::after { content:"Continue with Google"; }
+            #enterpriseAuthGate.xb-clean-login.xb-clean-create .xb-landing-circle:nth-child(2)::after { content:"Create Account with Google"; }
             #enterpriseAuthGate.xb-clean-login .xb-landing-switch {
                 margin-top:0; padding-top:0; text-align:center;
                 color:#8498ae; font-size:14px; font-weight:650; flex-shrink:0;
@@ -14973,7 +14974,7 @@
                         <div class="xb-landing-divider"><span></span>Or continue with<span></span></div>
                         <div class="xb-landing-socials">
                             <button type="button" class="xb-landing-circle" title="Telegram Sign In" aria-label="Telegram Sign In" onclick="xbHandleTelegramGateBtn()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#229ED9"/><path d="M17.9 6.6 5.7 11.3c-.8.3-.8 1.5.1 1.8l3.1 1 1.2 3.7c.2.7 1.1.9 1.7.4l1.7-1.6 3.2 2.4c.7.5 1.7.1 1.9-.7l2-10.4c.2-1-.8-1.7-1.7-1.3ZM10.2 13.5l7-4.4c.2-.1.4.2.2.3l-5.9 5.3-.3 2.5-1-3.7Z" fill="#fff"/></svg></button>
-                            <button type="button" class="xb-landing-circle" title="Sign in with Google" aria-label="Sign in with Google" onclick="xbLandingGoogle()"><svg width="21" height="21" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44Z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9Z"/></svg></button>
+                            <button type="button" class="xb-landing-circle" id="xbGoogleBtn" title="Continue with Google" aria-label="Continue with Google" onclick="xbLandingGoogle()"><svg width="21" height="21" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44Z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9Z"/></svg></button>
                         </div>
                     </div>
 
@@ -48441,6 +48442,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let xbGoogleInitialized = false;
         let xbGoogleBusy = false;
         let xbGoogleFallbackTried = false;
+        let xbGoogleIntent = 'signin'; // signin | signup, dari tab aktif
+        function xbGoogleCurrentIntent() {
+            const gate = document.getElementById('enterpriseAuthGate');
+            const pUp = document.getElementById('authPanelSignUp');
+            const signup = !!((gate && gate.classList.contains('xb-clean-create')) ||
+                (pUp && !pUp.classList.contains('hidden') && pUp.style.display !== 'none'));
+            return signup ? 'signup' : 'signin';
+        }
 
         function xbGoogleDecodeCredential(credential) {
             try {
@@ -48462,13 +48471,50 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             const fullName = String(profile.name || '').trim() || email.split('@')[0];
             const picture = String(profile.picture || '').trim();
-            const username = (email.split('@')[0].replace(/[^a-zA-Z0-9_.-]/g, '') || 'googleuser').slice(0, 32);
-            // UID stabil per akun Google (dari sub, fallback email),
-            // format 88 + 8 digit seperti UID web lain.
-            const seed = String(profile.sub || email);
-            let hash = 0;
-            for (let i = 0; i < seed.length; i++) hash = ((hash * 31) + seed.charCodeAt(i)) >>> 0;
-            const googleUid = '88' + String(10000000 + (hash % 90000000));
+            // ALUR GOOGLE DIBEDAKAN 2026-12-18: sesi lokal TIDAK dibuat
+            // sebelum backend memastikan akunnya. Sign In + Google yang
+            // belum terdaftar -> notif Create Account with Google, bukan
+            // otomatis buat akun. Create Account + Google -> backend
+            // membuat akun dan menyimpannya ke spreadsheet. Email yang
+            // sudah terdaftar manual/Google -> peringatan dari backend.
+            let gData = null;
+            try {
+                showToast(xbGoogleIntent === 'signup' ? 'Creating your account with Google...' : 'Checking your Google account...');
+                const gRes = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'google_login',
+                        mode: xbGoogleIntent,
+                        email: email,
+                        name: fullName,
+                        picture: picture,
+                        sub: String(profile.sub || '')
+                    })
+                });
+                gData = await gRes.json();
+            } catch (e) {
+                xbGoogleBusy = false;
+                return showToast('❌ Google account could not be verified. Check your connection and try again.');
+            }
+            if (!gData || !gData.result || !gData.user) {
+                xbGoogleBusy = false;
+                const gErr = (gData && gData.error) || 'Google sign-in failed. Please try again.';
+                showToast('⚠️ ' + gErr);
+                if (gData && gData.code === 'GOOGLE_NOT_REGISTERED') {
+                    // Arahkan ke Create Account agar klik Google berikutnya
+                    // memang membuat akun (tersimpan spreadsheet).
+                    try { xbLandingShowSignup(); } catch (e) {}
+                }
+                return;
+            }
+            const gUser = gData.user;
+            const username = String(gUser.username || email.split('@')[0]).replace(/^@/, '').slice(0, 32);
+            const googleUid = String(gUser.user_id || '');
+            if (!googleUid) {
+                xbGoogleBusy = false;
+                return showToast('❌ Google sign-in failed: no account returned. Please try again.');
+            }
             const sameUser = localStorage.getItem('xb_uid') === googleUid;
 
             if (!sameUser) {
@@ -48497,12 +48543,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             else localStorage.removeItem('xb_avatar');
 
             xbGoogleBusy = false;
+            if (gUser.balance !== undefined && gUser.balance !== null) {
+                try { setAuthoritativeBalance(Number(gUser.balance) || 0, true); } catch (e) {}
+            }
             updateTopBalance();
             checkAdminVisibility();
             checkInitialAuthGate();
             renderViewport();
             xbLandingSuccess();
-            showToast(`✅ Welcome, @${currentUsername}! Signed in with Google.`);
+            showToast(gData.is_new
+                ? `✅ Account created, @${currentUsername}! Welcome to XianBee-Tech.`
+                : `✅ Welcome, @${currentUsername}! Signed in with Google.`);
             // Tarik saldo/vault cloud seperti login biasa, di latar
             // belakang agar masuk dashboard tidak menunggu jaringan.
             try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
@@ -48588,6 +48639,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function xbLandingGoogle() {
             if (xbGoogleBusy) return;
+            xbGoogleIntent = xbGoogleCurrentIntent();
+            if (xbGoogleIntent === 'signup') {
+                const terms = document.getElementById('xbTermsCheck');
+                if (terms && !terms.checked) return showToast('Please agree to the Terms & Privacy Policy first.');
+            }
             xbGoogleBusy = true;
             xbGoogleFallbackTried = false;
             try { xbPortalSound(); } catch (e) {}
@@ -49247,6 +49303,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (ct) ct.textContent = isSignIn ? 'Welcome Back' : 'Create Account';
             const cs = document.getElementById('xbCleanSubtitle');
             if (cs) cs.textContent = isSignIn ? 'Log in to continue' : 'Create your XianBee-Tech account';
+            const gb = document.getElementById('xbGoogleBtn');
+            if (gb) {
+                const gLbl = isSignIn ? 'Continue with Google' : 'Create Account with Google';
+                gb.title = gLbl; gb.setAttribute('aria-label', gLbl);
+            }
         }
         function switchAuthPortalTab(mode) {
             const pIn = document.getElementById('authPanelSignIn');
