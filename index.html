@@ -15128,6 +15128,18 @@
             }
             /* Muncul berurutan: geser halus saja, tanpa fade/blitz */
             @keyframes xbCleanRise { from { transform:translateY(10px); } to { transform:translateY(0); } }
+            #enterpriseAuthGate.xb-clean-login .xp-tg-reconnect,
+            #enterpriseAuthGate.xb-clean-login .xb-landing-socials {
+                position:relative; z-index:2; pointer-events:auto;
+            }
+            #enterpriseAuthGate.xb-clean-login .xp-tg-reconnect button,
+            #enterpriseAuthGate.xb-clean-login .xb-landing-circle {
+                pointer-events:auto; touch-action:manipulation; cursor:pointer;
+            }
+            #enterpriseAuthGate.xb-clean-login:not(.xb-clean-in) .xp-tg-reconnect.show { opacity:0; }
+            #enterpriseAuthGate.xb-clean-login.xb-clean-in:not(.xb-clean-done) .xp-tg-reconnect.show {
+                animation:xbCleanRise .7s .20s cubic-bezier(.2,.8,.2,1) both;
+            }
             #enterpriseAuthGate.xb-clean-login:not(.xb-clean-in) .auth-form-panel { opacity:0; }
             #enterpriseAuthGate.xb-clean-login.xb-clean-in:not(.xb-clean-done) .auth-form-panel {
                 animation:xbCleanRise .75s .26s cubic-bezier(.2,.8,.2,1) both;
@@ -15191,6 +15203,7 @@
                 #enterpriseAuthGate.xb-clean-login .xb-keren-logo-shine,
                 #enterpriseAuthGate.xb-clean-login .xb-keren-particles i,
                 #enterpriseAuthGate.xb-clean-login .xb-keren-stock-dot,
+                #enterpriseAuthGate.xb-clean-login .xp-tg-reconnect.show,
                 #enterpriseAuthGate.xb-clean-login .auth-form-panel { animation:none !important; }
             }
 
@@ -15877,10 +15890,12 @@
             function isTelegramMiniAppEnv() {
                 try {
                     const tg = window.Telegram && window.Telegram.WebApp;
-                    if (!tg) return false;
-                    if (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) return true;
-                    return Boolean((typeof tg.initData === 'string' && tg.initData.length > 0) ||
-                        (tg.platform && tg.platform !== 'unknown'));
+                    if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) return true;
+                    if (tg && ((typeof tg.initData === 'string' && tg.initData.length > 0) ||
+                        (tg.platform && tg.platform !== 'unknown'))) return true;
+                    const hashParams = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+                    const hashPlatform = hashParams.get('tgWebAppPlatform') || '';
+                    return Boolean(hashParams.get('tgWebAppData') || (hashPlatform && hashPlatform !== 'unknown'));
                 } catch (e) {
                     return false;
                 }
@@ -15893,10 +15908,17 @@
                         const rawUser = new URLSearchParams(tg.initData).get('user');
                         if (rawUser) { const u = JSON.parse(rawUser); if (u && u.id) return u; }
                     }
+                    const hashData = new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData');
+                    if (hashData) {
+                        const rawHashUser = new URLSearchParams(hashData).get('user');
+                        if (rawHashUser) { const hu = JSON.parse(rawHashUser); if (hu && hu.id) return hu; }
+                    }
                 } catch (e) {}
                 const cachedId = localStorage.getItem('xb_tg_id') || '';
-                if (cachedId && isTelegramMiniAppEnv()) {
-                    return { id: cachedId, username: String(localStorage.getItem('xb_uname') || '').replace(/^@/, '') };
+                const wasTelegramDisconnected = localStorage.getItem('xb_tg_disconnected') === 'true';
+                if (cachedId && (isTelegramMiniAppEnv() || wasTelegramDisconnected)) {
+                    const cachedName = String(localStorage.getItem('xb_uname') || localStorage.getItem('xb_tg_last_handle') || '').replace(/^@/, '');
+                    return { id: cachedId, username: cachedName };
                 }
                 return null;
             }
@@ -16365,7 +16387,7 @@
                 //    tempat, tanpa reload dan tanpa keluar web app.
                 //    Reload bisa menghilangkan parameter Mini App di
                 //    WebView sehingga login berikutnya gagal.
-                if (tgU && tgU.id && isTelegramMiniAppEnv()) {
+                if (tgU && tgU.id && (isTelegramMiniAppEnv() || localStorage.getItem('xb_tg_disconnected') === 'true')) {
                     xbEnterTelegramSessionInPlace();
                     return;
                 }
@@ -16405,9 +16427,11 @@
             }
 
             function reconnectTelegramSession() {
-                if (isTelegramMiniAppEnv()) {
-                    // Masuk lagi langsung tanpa reload / keluar web app.
-                    if (xbEnterTelegramSessionInPlace()) return;
+                // Masuk lagi langsung tanpa reload / keluar web app.
+                // Cache sesi disconnected tetap dipakai walau SDK
+                // Telegram kehilangan initData/platform setelah reload.
+                if (xbEnterTelegramSessionInPlace()) return;
+                if (isTelegramMiniAppEnv() || localStorage.getItem('xb_tg_disconnected') === 'true') {
                     if (typeof showToast === 'function') {
                         showToast('Telegram session is reconnecting. Please tap Continue with Telegram again.');
                     }
