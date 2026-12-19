@@ -20623,7 +20623,7 @@ function renderXbExBody(forceFull = false) {
                                 <span id="themeIcon">☀️</span>
                             </button>
 
-                            <button class="xb-ex-icon-btn adm" type="button" id="topAdminBtn" onclick="switchTab('admin')" title="Admin Command Center" style="display:none;height:28px;padding:0 7px;">
+                            <button class="xb-ex-icon-btn adm" type="button" id="topAdminBtn" onclick="xbHeaderSettingsClick()" title="Settings" style="display:none;height:28px;padding:0 7px;">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                             </button>
 
@@ -21246,11 +21246,17 @@ function renderXbExBody(forceFull = false) {
             const topAdm = document.getElementById('topAdminBtn');
             const sideAdm = document.getElementById('sidebarAdminBtn');
             const notifTabs = document.getElementById('notifModeTabs');
-            if (topAdm) topAdm.style.display = isAdmin ? 'inline-flex' : 'none';
+            if (topAdm) { topAdm.style.display = isAdmin ? 'inline-flex' : 'none'; topAdm.title = isAdmin ? 'Admin Command Center' : 'Settings'; }
             if (sideAdm) sideAdm.style.display = isAdmin ? 'flex' : 'none';
             if (notifTabs) notifTabs.style.display = isAdmin ? 'grid' : 'none';
         }
         checkAdminVisibility();
+
+        // Tombol settings header: admin -> Admin Command Center, pembeli/guest -> Profile (settings pembeli)
+        function xbHeaderSettingsClick() {
+            const isAdmin = (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) && ADMIN_IDS.includes(String(currentUserId));
+            switchTab(isAdmin ? 'admin' : 'profile');
+        }
 
         // =========================================================
         // 🔔 2. SILENT TELEGRAM PUSH + IN-WEB NOTIFICATION ENGINE
@@ -55238,78 +55244,103 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     })();
 </script>
 
-<style id="xbHeaderBesarHp">
+<style id="xbHeaderEleganBHp">
     @media (max-width: 959px) {
-        /* Header HP: kotak lebih besar, lebar search = lebar blok brand,
-           tepi kiri-kanan baris atas dan bawah lurus sejajar, tanpa space kosong besar */
-        .xb-ex-topbar-shell { --xb-hdr-brand-w: 154px; }
-        .xb-ex-row1 { padding: 8px 8px !important; gap: 6px !important; }
-        .xb-ex-row2 { padding: 8px 8px !important; gap: 6px !important; }
-        body .xb-ex-row1 > div.xb-hdr-brand-wrap { flex-grow: 0 !important; flex-shrink: 0 !important; flex-basis: var(--xb-hdr-brand-w) !important; width: var(--xb-hdr-brand-w) !important; min-width: var(--xb-hdr-brand-w) !important; max-width: var(--xb-hdr-brand-w) !important; gap: 7px !important; }
-        .xb-hdr-logo-box { width: 38px !important; height: 38px !important; padding: 3px !important; border-radius: 11px !important; }
-        .xb-hdr-brand-col { flex: 1 1 auto !important; min-width: 0 !important; }
-        .xb-hdr-brand-col .xb-brand-grad { font-size: 0.86rem !important; }
-        .xb-hdr-sub-hp { font-size: 6.2px !important; }
-        .xb-hdr-actions { flex: 1 1 auto !important; gap: 4px !important; min-width: 0 !important; overflow: hidden !important; }
-        .xb-hdr-actions > * { min-width: 0 !important; }
-        .xb-hdr-actions .xb-ex-icon-btn,
-        .xb-hdr-actions .xb-lang-hp,
-        .xb-ex-row2 .xb-ex-search-input,
-        .xb-ex-row2 .xb-ex-icon-btn,
-        .xb-ex-row2 .xb-hdr-chat-btn {
-            height: 40px !important;
-            box-sizing: border-box !important;
-            border-radius: 11px !important;
-        }
-        body .xb-ex-row2 > div.xb-ex-search-wrap {
-            height: 40px !important;
+        /* Header HP Elegan B Panel Satu Berlian (contoh disetujui Abie):
+           satu panel utuh, baris atas tanpa kotak terpisah + pemisah titik berlian cyan,
+           search cekung halus, total dua baris 60px (30+30), warna asli tidak diubah,
+           search sama panjang blok brand, ID/EN pojok kanan atas, settings tampil untuk semua */
+        .xb-ex-topbar-shell { --xb-hdr-brand-w: 154px; border-radius: 16px !important; padding: 8px !important; }
+        .xb-ex-row1 { padding: 0 !important; gap: 6px !important; height: 30px !important; border-bottom: none !important; }
+        .xb-ex-row2 { padding: 0 !important; margin-top: 5px !important; gap: 4px !important; height: 30px !important; background: transparent !important; }
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap {
             flex-grow: 0 !important; flex-shrink: 0 !important; flex-basis: var(--xb-hdr-brand-w) !important;
             width: var(--xb-hdr-brand-w) !important; min-width: var(--xb-hdr-brand-w) !important; max-width: var(--xb-hdr-brand-w) !important;
-            min-width: 0 !important;
+            height: 30px !important; gap: 7px !important;
         }
-        .xb-ex-row2 .xb-ex-search-input { font-size: 0.72rem !important; width: 100% !important; padding: 0 8px 0 30px !important; }
-        .xb-hdr-actions .xb-ex-icon-btn.bal { flex: 1.3 1 0 !important; min-width: 0 !important; padding: 0 7px !important; gap: 4px !important; justify-content: center !important; }
-        .xb-hdr-actions button[onclick*="toggleCurrency"] { flex: 0.9 1 0 !important; min-width: 0 !important; padding: 0 6px !important; justify-content: center !important; }
-        .xb-hdr-actions button[onclick*="toggleTheme"],
-        .xb-hdr-actions #topAdminBtn { flex: 0 0 40px !important; width: 40px !important; padding: 0 !important; justify-content: center !important; }
-        .xb-hdr-actions .xb-lang-hp { flex: 1 1 0 !important; min-width: 0 !important; padding: 3px !important; gap: 3px !important; }
+        .xb-hdr-logo-box { width: 30px !important; height: 30px !important; padding: 2px !important; border: none !important; background: transparent !important; border-radius: 0 !important; overflow: visible !important; }
+        .xb-hdr-brand-col { flex: 1 1 auto !important; min-width: 0 !important; }
+        .xb-hdr-brand-col .xb-brand-grad { font-size: 0.82rem !important; }
+        .xb-hdr-sub-hp { font-size: 6.2px !important; }
+        /* Baris atas: tanpa kotak, pemisah titik berlian kecil cyan */
+        .xb-hdr-actions { flex: 1 1 auto !important; gap: 0 !important; height: 30px !important; min-width: 0 !important; overflow: visible !important; }
+        .xb-hdr-actions > * { position: relative !important; min-width: 0 !important; }
+        .xb-hdr-actions > * + *::before {
+            content: "\25C6"; position: absolute; left: -3px; top: 50%; transform: translateY(-50%);
+            font-size: 5px; color: #67e8f9; opacity: 0.85; pointer-events: none; z-index: 1;
+        }
+        .xb-hdr-actions .xb-ex-icon-btn,
+        .xb-hdr-actions .xb-lang-hp {
+            height: 30px !important; box-sizing: border-box !important;
+            background: transparent !important; border: none !important; box-shadow: none !important;
+            padding: 0 4px !important; justify-content: center !important;
+        }
+        .xb-hdr-actions .xb-ex-icon-btn.bal { flex: 1.25 1 0 !important; gap: 3px !important; }
+        .xb-hdr-actions #topBalanceText { max-width: 40px !important; font-size: 0.60rem !important; }
+        .xb-hdr-actions button[onclick*="toggleCurrency"] { flex: 0.95 1 0 !important; }
+        .xb-hdr-actions button[onclick*="toggleCurrency"] #currSwitchIcon { display: none !important; }
+        .xb-hdr-actions #currSwitchText { font-size: 0.58rem !important; }
+        .xb-hdr-actions button[onclick*="toggleTheme"] { flex: 0 0 28px !important; width: 28px !important; padding: 0 !important; }
+        .xb-hdr-actions #themeIcon { font-size: 0.85rem !important; }
+        /* Settings tampil untuk semua di HP: admin -> admin, pembeli -> profile */
+        .xb-hdr-actions #topAdminBtn {
+            display: inline-flex !important; flex: 0 0 28px !important; width: 28px !important;
+            padding: 0 !important; color: #e2e8f0 !important;
+        }
+        .xb-hdr-actions #topAdminBtn svg { width: 15px !important; height: 15px !important; }
+        .xb-hdr-actions .xb-lang-hp { flex: 1.05 1 0 !important; padding: 2px !important; gap: 0 !important; }
         .xb-hdr-actions .xb-lang-hp .xb-lang-btn {
-            flex: 1 1 0 !important; height: 32px !important; min-width: 0 !important;
-            padding: 0 4px !important; font-size: 0.62rem !important; border-radius: 8px !important;
+            flex: 1 1 0 !important; height: 26px !important; min-width: 0 !important;
+            padding: 0 2px !important; font-size: 0.58rem !important; border-radius: 7px !important;
         }
-        .xb-hdr-actions #topBalanceText { max-width: none !important; font-size: 0.68rem !important; }
-        .xb-hdr-actions #currSwitchText { font-size: 0.64rem !important; }
-        .xb-hdr-actions #themeIcon { font-size: 0.9rem !important; }
+        .xb-hdr-actions .xb-lang-hp .xb-lang-btn.active { background: linear-gradient(135deg, #7c3aed, #9333ea) !important; color: #ffffff !important; }
+        /* Baris bawah: search cekung sama panjang brand + kotak ikon halus */
+        body .xb-ex-row2 > div.xb-ex-search-wrap {
+            height: 30px !important; margin-right: 2px !important;
+            flex-grow: 0 !important; flex-shrink: 0 !important; flex-basis: var(--xb-hdr-brand-w) !important;
+            width: var(--xb-hdr-brand-w) !important; max-width: var(--xb-hdr-brand-w) !important; min-width: 0 !important;
+        }
+        .xb-ex-row2 .xb-ex-search-input {
+            height: 30px !important; width: 100% !important; padding: 0 6px 0 26px !important;
+            font-size: 0.68rem !important; border-radius: 9px !important;
+            border: 1px solid rgba(99,116,199,0.30) !important; background: rgba(5,7,14,0.55) !important;
+            box-shadow: inset 0 2px 6px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(165,243,252,0.08) !important;
+        }
         .xb-ex-row2 .xb-ex-icon-btn,
-        .xb-ex-row2 .xb-hdr-chat-btn { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; padding: 0 6px !important; justify-content: center !important; gap: 4px !important; }
-        .xb-ex-row2 .xb-ex-icon-btn.cart { flex: 1.15 1 0 !important; }
-        .xb-hdr-actions { flex-basis: 0 !important; max-width: calc(100% - var(--xb-hdr-brand-w) - 6px) !important; gap: 3px !important; }
-        .xb-hdr-actions > * { overflow: hidden !important; }
-        .xb-hdr-actions .xb-ex-icon-btn.bal { padding: 0 4px !important; gap: 3px !important; }
-        .xb-hdr-actions #topBalanceText { max-width: 38px !important; font-size: 0.58rem !important; }
-        .xb-hdr-actions button[onclick*="toggleCurrency"] { padding: 0 4px !important; }
-        .xb-hdr-actions #currSwitchText { font-size: 0.54rem !important; }
-        .xb-hdr-actions button[onclick*="toggleTheme"],
-        .xb-hdr-actions #topAdminBtn { flex-basis: 32px !important; width: 32px !important; }
-        .xb-hdr-actions .xb-lang-hp { padding: 2px !important; gap: 2px !important; }
-        .xb-hdr-actions .xb-lang-hp .xb-lang-btn { padding: 0 1px !important; font-size: 0.54rem !important; }
+        .xb-ex-row2 .xb-hdr-chat-btn {
+            height: 30px !important; flex: 1 1 0 !important; width: auto !important; min-width: 0 !important;
+            padding: 0 6px !important; justify-content: center !important; gap: 4px !important;
+            border-radius: 9px !important; border: 1px solid rgba(99,116,199,0.28) !important;
+            background: rgba(17,25,54,0.55) !important; box-shadow: none !important;
+        }
+        .xb-ex-row2 .xb-ex-icon-btn.cart {
+            flex: 1.18 1 0 !important;
+            background: linear-gradient(90deg, #2563eb, #7c3aed 55%, #db2777) !important;
+            border-color: rgba(124,58,237,0.55) !important; color: #ffffff !important;
+        }
+        [data-theme="platinum"] .xb-ex-row2 .xb-ex-search-input { background: rgba(255,255,255,0.65) !important; box-shadow: inset 0 2px 6px rgba(15,23,42,0.12) !important; }
+        [data-theme="platinum"] .xb-ex-row2 .xb-ex-icon-btn:not(.cart),
+        [data-theme="platinum"] .xb-ex-row2 .xb-hdr-chat-btn { background: rgba(255,255,255,0.75) !important; }
         @media (max-width: 430px) {
             .xb-ex-topbar-shell { --xb-hdr-brand-w: 146px; }
-            .xb-hdr-logo-box { width: 36px !important; height: 36px !important; }
-            .xb-hdr-brand-col .xb-brand-grad { font-size: 0.82rem !important; }
+            .xb-hdr-brand-col .xb-brand-grad { font-size: 0.80rem !important; }
             .xb-hdr-sub-hp { font-size: 5.9px !important; }
-            .xb-hdr-actions { gap: 4px !important; }
-            .xb-hdr-actions #topBalanceText { font-size: 0.62rem !important; }
-            .xb-hdr-actions #currSwitchText { font-size: 0.58rem !important; }
+            .xb-hdr-actions #topBalanceText { font-size: 0.58rem !important; }
+            .xb-hdr-actions #currSwitchText { font-size: 0.54rem !important; }
             .xb-hdr-actions button[onclick*="toggleTheme"],
-            .xb-hdr-actions #topAdminBtn { flex-basis: 36px !important; width: 36px !important; }
-            .xb-ex-row2 .xb-ex-search-input { font-size: 0.68rem !important; }
+            .xb-hdr-actions #topAdminBtn { flex-basis: 26px !important; width: 26px !important; }
+            .xb-hdr-actions .xb-lang-hp .xb-lang-btn { font-size: 0.54rem !important; }
         }
         @media (max-width: 370px) {
             .xb-ex-topbar-shell { --xb-hdr-brand-w: 140px; }
-            .xb-hdr-logo-box { width: 34px !important; height: 34px !important; }
-            .xb-hdr-brand-col .xb-brand-grad { font-size: 0.78rem !important; }
+            .xb-hdr-brand-col .xb-brand-grad { font-size: 0.76rem !important; }
             .xb-hdr-sub-hp { font-size: 5.6px !important; }
+            .xb-hdr-actions #topBalanceText { max-width: 34px !important; font-size: 0.54rem !important; }
+            .xb-hdr-actions #currSwitchText { font-size: 0.50rem !important; }
+            .xb-hdr-actions button[onclick*="toggleTheme"],
+            .xb-hdr-actions #topAdminBtn { flex-basis: 24px !important; width: 24px !important; }
+            .xb-hdr-actions .xb-lang-hp .xb-lang-btn { font-size: 0.50rem !important; }
+            .xb-ex-row2 .xb-ex-search-input { font-size: 0.64rem !important; }
         }
     }
 </style>
