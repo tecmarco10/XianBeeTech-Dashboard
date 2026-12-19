@@ -16491,7 +16491,7 @@
                     // Web Browser Mode: wipe cached account session completely & reload to Login Portal
                     const wipeKeys = [
                         'xb_tg_disconnected', 'xb_session_token', 'xb_uid', 'xb_uname', 'xb_fullname',
-                        'xb_avatar', 'xb_auth_provider', 'xb_bot_pin_hash', 'xb_user_pin', 'xb_saved_pin',
+                        'xb_avatar', 'xb_auth_provider', 'xb_bot_pin_hash', 'xb_user_pin', 'xb_saved_pin', 'xb_has_pin',
                         'xb_bal_usdt', 'xb_bal_updated_ts', 'xb_balance_usdt',
                         'xb_tx_history', 'xb_purchased_vault', 'xb_saved_cart',
                         'xb_cart_updated_ts', 'xb_buyer_notifs', 'xb_admin_notifs'
@@ -19263,31 +19263,14 @@ function renderXbExBody(forceFull = false) {
                     return;
                 }
 
-                const savedPin = localStorage.getItem('xb_user_pin');
-                const savedHash = localStorage.getItem('xb_bot_pin_hash');
-                let pinOk = true;
-                if (savedPin && /^\d{6}$/.test(savedPin)) {
-                    pinOk = (pin === savedPin);
-                    if (pinOk) { localStorage.setItem('xb_bot_pin_hash', xbExMd5Hex(pin)); localStorage.removeItem('xb_user_pin'); }
-                } else if (savedHash && savedHash.length === 32) {
-                    pinOk = (xbExMd5Hex(pin).toLowerCase() === savedHash.toLowerCase());
-                } else {
-                    pinOk = false;
-                    if (errEl) errEl.innerText = 'PIN belum diset. Buat PIN dulu di Profile / Wallet > Security & PIN.';
-                    return;
-                }
-
-                if (!pinOk) {
-                    if (errEl) errEl.innerText = '❌ PIN salah! Silakan coba lagi.';
-                    if (inp) inp.value = '';
-                    document.querySelectorAll('#xbExPinDots .xb-ex-pin-dot').forEach(d => d.classList.remove('filled'));
-                    return;
-                }
-
+                // Verifikasi PIN hanya server (pin asli dikirim);
+                // error/lockout server tampil di modal PIN yang sama.
                 const st = window._xbExState || {};
                 const ord = st.pendingOrder || {};
                 const buyer = xbExGetBuyerIdentity();
-                const invId = 'INV-EX-' + Math.floor(10000000 + Math.random() * 89999999);
+                const invId = ord.invoice_id || window.xbNewInvoiceId('INV-EX');
+                ord.invoice_id = invId;
+                st.pendingOrder = ord;
                 const payload = {
                     action: 'xb_exchange_order',
                     invoice_id: invId,
@@ -19295,7 +19278,7 @@ function renderXbExBody(forceFull = false) {
                     buyer_uid: buyer.uid,
                     buyer_username: buyer.uname,
                     buyer_name: buyer.name,
-                    pin_hash: xbExMd5Hex(pin),
+                    pin: pin,
                     title: ord.title || 'XianBee Exchange',
                     pay_usdt: Number(ord.payUsdt || 0),
                     receive_text: ord.receiveText || '-',
@@ -19348,6 +19331,13 @@ function renderXbExBody(forceFull = false) {
                     });
                     const d = await res.json();
                     if (!d || !d.result) {
+                        if (d && (d.pin_required || /security pin/i.test(String(d.error || '')))) {
+                            openXbExPinConfirmModal(ord);
+                            const pinErrEl = document.getElementById('xbExPinErr');
+                            if (pinErrEl) pinErrEl.innerText = '❌ ' + (d.error || 'Invalid or missing Security PIN.');
+                            return;
+                        }
+                        window._xbExState.pendingOrder = null;
                         root.innerHTML = `
                             <div class="xb-ex-modal-box" style="text-align:center;">
                                 <div style="font-size:1.4rem;">❌</div>
@@ -19360,6 +19350,7 @@ function renderXbExBody(forceFull = false) {
                     }
 
                     if (d.new_balance !== undefined) xbExSyncLocalBalance(d.new_balance);
+                    window._xbExState.pendingOrder = null;
 
                     const isSent = d.payout_status === 'SENT';
                     const isRef  = d.payout_status === 'PENDING_REFUND';
@@ -19394,7 +19385,7 @@ function renderXbExBody(forceFull = false) {
                             <div style="font-size:1.4rem;">⚠️</div>
                             <div style="font-size:0.82rem;font-weight:800;color:#fbbf24;">Network Error</div>
                             <div style="font-size:0.65rem;color:var(--text-secondary);">Unable to connect to Exchange Server. Please try again.</div>
-                            <button type="button" class="btn-ui primary" style="width:100%;height:38px;border-radius:10px;" onclick="closeXbExModal()">Close</button>
+                            <button type="button" class="btn-ui primary" style="width:100%;height:38px;border-radius:10px;" onclick="openXbExPinConfirmModal(window._xbExState.pendingOrder)">Retry</button>
                         </div>
                     `;
                 } finally {
@@ -19454,6 +19445,7 @@ function renderXbExBody(forceFull = false) {
                 }
 
                 const initVal = (prefillAmt && Number(prefillAmt) >= 1) ? String(Number(prefillAmt)) : '10';
+                window._xbWebDepInvoice = { id: window.xbNewInvoiceId('DEP'), amt: null };
                 const root = ensureXbExModalRoot();
                 root.style.zIndex = '99999';
                 root.innerHTML = `
@@ -19514,6 +19506,13 @@ function renderXbExBody(forceFull = false) {
                 }
                 const buyer = xbExGetBuyerIdentity();
                 if (btn) { btn.disabled = true; btn.innerText = '⏳ Creating OxaPay Invoice...'; }
+                // Invoice stabil: retry memakai invoice sama; ganti
+                // nominal sesudah percobaan = niat baru, invoice baru.
+                if (!window._xbWebDepInvoice) window._xbWebDepInvoice = { id: window.xbNewInvoiceId('DEP'), amt: null };
+                if (window._xbWebDepInvoice.amt !== null && window._xbWebDepInvoice.amt !== amt) {
+                    window._xbWebDepInvoice = { id: window.xbNewInvoiceId('DEP'), amt: null };
+                }
+                window._xbWebDepInvoice.amt = amt;
 
                 try {
                     const res = await fetch(GSHEET_WEBHOOK_URL, {
@@ -19522,6 +19521,7 @@ function renderXbExBody(forceFull = false) {
                         body: JSON.stringify({
                             action: 'web_oxapay_deposit',
                             sub_action: 'create',
+                            invoice_id: window._xbWebDepInvoice.id,
                             amount_usd: amt,
                             buyer_uid: buyer.uid,
                             buyer_username: buyer.uname,
@@ -19550,6 +19550,7 @@ function renderXbExBody(forceFull = false) {
                         created_ts: Date.now()
                     };
                     xbWebDepSavePending(depObj);
+                    window._xbWebDepInvoice = null;
                     renderXbWebDepWaitingModal(depObj);
                 } catch (e) {
                     if (btn) { btn.disabled = false; btn.innerText = '⚡ Generate OxaPay Payment Link'; }
@@ -20394,11 +20395,9 @@ function renderXbExBody(forceFull = false) {
             }
 
             function openXbExPinConfirmModal(orderObj) {
+                if (!orderObj.invoice_id) orderObj.invoice_id = window.xbNewInvoiceId('INV-EX');
                 window._xbExState.pendingOrder = orderObj;
-                const hasRealPin = Boolean(
-                    (localStorage.getItem('xb_bot_pin_hash') && localStorage.getItem('xb_bot_pin_hash').length === 32) ||
-                    (localStorage.getItem('xb_user_pin') && /^\d{6}$/.test(localStorage.getItem('xb_user_pin')))
-                );
+                const hasRealPin = Boolean(window.xbHasPin && window.xbHasPin());
                 const root = ensureXbExModalRoot();
                 const keys = ['1','2','3','4','5','6','7','8','9','CLR','0','DEL'];
 
@@ -21039,6 +21038,103 @@ function renderXbExBody(forceFull = false) {
             });
             localStorage.removeItem('xb_custom_vouchers');
         } catch (e) {}
+        // ===== BATCH 29A: KONTRAK AUTH/UANG (PIN/password asli,
+        // has_pin server, invoice stabil) =====
+        // Cleanup migrasi sekali saat load: PIN plain/hash lokal lama
+        // tidak lagi disimpan dan tidak jadi otoritas. Verifikasi PIN
+        // hanya server; has-PIN hanya dari has_pin respons login/cloud.
+        try {
+            ['xb_bot_pin_hash', 'xb_user_pin', 'xb_saved_pin',
+             'xb_pin_fail_count', 'xb_pin_lock_until']
+                .forEach(function (k) { localStorage.removeItem(k); });
+        } catch (e) {}
+        window._xbHasPin = null;
+        try {
+            const _xbHp0 = localStorage.getItem('xb_has_pin');
+            window._xbHasPin = _xbHp0 === '1' ? true : (_xbHp0 === '0' ? false : null);
+        } catch (e) {}
+        window.xbSetHasPin = function (v) {
+            window._xbHasPin = (v === true || v === false) ? v : null;
+            try {
+                if (window._xbHasPin === null) localStorage.removeItem('xb_has_pin');
+                else localStorage.setItem('xb_has_pin', window._xbHasPin ? '1' : '0');
+            } catch (e) {}
+        };
+        window.xbHasPin = function () { return window._xbHasPin === true; };
+        window.xbCaptureHasPin = function (obj) {
+            try {
+                if (!obj || typeof obj !== 'object') return;
+                if (typeof obj.has_pin === 'boolean') { window.xbSetHasPin(obj.has_pin); return; }
+                if (obj.user && typeof obj.user.has_pin === 'boolean') { window.xbSetHasPin(obj.user.has_pin); return; }
+                if (obj.user_state && typeof obj.user_state.has_pin === 'boolean') {
+                    window.xbSetHasPin(obj.user_state.has_pin);
+                }
+            } catch (e) {}
+        };
+        // Invoice stabil per niat order: dibuat sekali saat modal/
+        // konfirmasi dibuka, dipakai ulang retry sampai terminal.
+        // Format [A-Za-z0-9_-]{4,80}, unik via crypto.randomUUID.
+        window.xbNewInvoiceId = function (prefix) {
+            const p = String(prefix || 'INV').replace(/[^A-Za-z0-9_-]/g, '') || 'INV';
+            try {
+                if (window.crypto && typeof crypto.randomUUID === 'function') {
+                    return p + '-' + crypto.randomUUID();
+                }
+            } catch (e) {}
+            try {
+                if (window.crypto && typeof crypto.getRandomValues === 'function') {
+                    const b = new Uint8Array(16);
+                    crypto.getRandomValues(b);
+                    return p + '-' + Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+                }
+            } catch (e) {}
+            return p + '-' + Date.now().toString(36) + '-' +
+                Math.floor(Math.random() * 0xffffffff).toString(16) +
+                Math.floor(Math.random() * 0xffffffff).toString(16);
+        };
+        // Buat/ganti PIN via cloud push {new_pin, old_pin}. Sukses
+        // HANYA bila respons pin_changed; pin_error diteruskan apa
+        // adanya ke pemanggil (tidak ada toast sukses sebelum itu).
+        window.xbPushPinChange = async function (newPin, oldPin) {
+            try {
+                if (typeof syncCloudStateWithGSheet !== 'function') {
+                    return { pin_changed: false, pin_error: 'Security PIN could not be saved. Please retry.' };
+                }
+                const data = await syncCloudStateWithGSheet('push', {
+                    new_pin: String(newPin || ''),
+                    old_pin: String(oldPin || '')
+                });
+                if (data && data.pin_changed) {
+                    window.xbSetHasPin(true);
+                    return { pin_changed: true, pin_error: '' };
+                }
+                const err = (data && (data.pin_error || data.error)) ||
+                    'Security PIN could not be saved. Please retry.';
+                if (/current security pin is required/i.test(String(err))) window.xbSetHasPin(true);
+                return { pin_changed: false, pin_error: String(err) };
+            } catch (e) {
+                return { pin_changed: false, pin_error: 'Connection problem. Security PIN was not saved.' };
+            }
+        };
+        window.xbFmtRetryAfter = function (sec) {
+            const s = Math.max(0, Math.ceil(Number(sec) || 0));
+            const m = Math.floor(s / 60), r = s % 60;
+            return m > 0 ? (m + 'm ' + String(r).padStart(2, '0') + 's') : (r + 's');
+        };
+        // Error login generik + lockout (Batch22): jangan tampilkan
+        // pesan enumerasi mentah untuk INVALID_CREDENTIALS.
+        window.xbLoginErrorText = function (data) {
+            if (data && data.code === 'LOGIN_LOCKED') {
+                const ra = Number(data.retry_after || 0);
+                return 'Too many failed sign-in attempts. Please try again' +
+                    (ra > 0 ? ' in ' + window.xbFmtRetryAfter(ra) : ' later') +
+                    ', or use Forgot Password.';
+            }
+            if (data && data.code === 'INVALID_CREDENTIALS') {
+                return 'Incorrect username/email or password. Please try again, or use Forgot Password / Continue with Google.';
+            }
+            return (data && data.error) ? String(data.error) : 'Invalid username or password!';
+        };
         // ===== ANTI SERVER BUSY GLOBAL + WARMUP AUTH (2026-12-18) =====
         // Respons busy:true artinya aksi BELUM jalan (antre lock timeout),
         // jadi mengulang request yang sama aman untuk semua aksi.
@@ -21062,9 +21158,11 @@ function renderXbExBody(forceFull = false) {
             let xbSessionToastShown = false;
             function xbCaptureSession(txt) {
                 try {
-                    if (!txt || txt.indexOf('"session_token"') === -1) return;
+                    if (!txt || (txt.indexOf('"session_token"') === -1 &&
+                        txt.indexOf('"has_pin"') === -1)) return;
                     const j = JSON.parse(txt);
                     if (j && j.session_token) localStorage.setItem('xb_session_token', String(j.session_token));
+                    if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(j);
                 } catch (e) {}
             }
             window.xbTelegramInitDataRaw = function () {
@@ -21096,28 +21194,106 @@ function renderXbExBody(forceFull = false) {
                         try { return JSON.parse(txt); } catch (e) { return null; } })
                     .catch(() => null);
             };
-            window.fetch = async function (input, init) {
-                const isGsheet = typeof input === 'string' && input === GSHEET_WEBHOOK_URL &&
-                    init && typeof init.body === 'string';
-                if (!isGsheet) return nativeFetch(input, init);
-                let action = '';
-                let payloadObj = null;
-                try { payloadObj = JSON.parse(init.body); action = String(payloadObj.action || ''); } catch (e) {}
-                const safe = !!XB_SAFE_RETRY[action];
-                let storedToken = localStorage.getItem('xb_session_token') || '';
+            // Action sensitif/polling wajib session_token (cermin
+            // xbSessionRequired_ backend + admin/voucher/IDR).
+            // Publik dikecualikan: pull_stock/pull_services/scan/
+            // warmup/auth, sub pull_services VIP/SMM, avatar pull,
+            // cart-presence pull (badge guest), nego decide admin
+            // bersecret tetap lewat jalur secret di bawah.
+            function xbIsProtectedAction(action, payloadObj) {
+                const sub = String((payloadObj && payloadObj.sub_action) || '').toLowerCase().trim();
+                if (action === 'smm_indosmm' || action === 'vip_reseller') {
+                    return sub !== 'pull_services' && sub !== '';
+                }
+                if (action === 'web_nego_offer') return sub === 'create' || sub === 'get' || sub === 'decide';
+                if (action === 'xb_cart_presence') return sub === 'push';
+                if (action === 'web_user_avatar') {
+                    return String((payloadObj && payloadObj.mode) || 'pull').toLowerCase() !== 'pull';
+                }
+                if (action === 'web_vouchers_config') return sub === 'set' || sub === 'validate';
+                if (/^admin_/.test(action) || /^set_.*_config$/.test(action)) return true;
                 const XB_PROTECTED = { web_cloud_sync_state: 1, web_sync_vault: 1,
                     secure_store_checkout: 1, web_oxapay_deposit: 1, xb_exchange_order: 1,
-                    log_boost_order: 1, live_support_chat: 1, xb_notify_hub: 1 };
-                if (!storedToken && XB_PROTECTED[action] && window.xbTelegramInitDataRaw()) {
+                    log_boost_order: 1, live_support_chat: 1, xb_notify_hub: 1,
+                    web_transfer_balance: 1, ex_idr_action: 1, pull_buyer_boosts: 1,
+                    pull_buyer_orders: 1, pull_boost_queue: 1, sync_user_crm: 1,
+                    update_boost_order_status: 1, check_exchange_refunds: 1,
+                    pc_bridge_sync: 1, pull_pat_age_audit: 1, sync_pat_age_audit: 1,
+                    pair_active_pats_to_sheets: 1, promote_to_store: 1,
+                    run_master_match: 1, scan_dead_pats_all_sheets: 1,
+                    xb_restock_waitlist: 1 };
+                return !!XB_PROTECTED[action];
+            }
+            window.fetch = async function (input, init) {
+                // Tangkap semua bentuk fetch webhook: string persis /
+                // ber-query, URL object, Request object.
+                let inputUrl = '';
+                try {
+                    inputUrl = (typeof input === 'string') ? input
+                        : (input && typeof input.url === 'string') ? input.url
+                        : String(input || '');
+                } catch (e) {}
+                const isGsheet = inputUrl === GSHEET_WEBHOOK_URL ||
+                    inputUrl.indexOf(GSHEET_WEBHOOK_URL + '?') === 0;
+                if (!isGsheet) return nativeFetch(input, init);
+                init = init || {};
+                let bodyText = (typeof init.body === 'string') ? init.body : null;
+                if (bodyText === null && init.body && typeof URLSearchParams !== 'undefined' &&
+                    init.body instanceof URLSearchParams) {
+                    bodyText = init.body.toString();
+                }
+                if (bodyText === null && input && typeof input.clone === 'function' &&
+                    typeof input.text === 'function') {
+                    try { bodyText = await input.clone().text(); } catch (e) {}
+                }
+                let action = '';
+                let payloadObj = null;
+                if (bodyText) {
+                    try { payloadObj = JSON.parse(bodyText); action = String(payloadObj.action || ''); }
+                    catch (e) {
+                        try {
+                            const qs = new URLSearchParams(bodyText);
+                            action = String(qs.get('action') || '');
+                            if (action) payloadObj = { action: action, _xbFormBody: qs };
+                        } catch (e2) {}
+                    }
+                }
+                const safe = !!XB_SAFE_RETRY[action];
+                let storedToken = localStorage.getItem('xb_session_token') || '';
+                const isProtected = xbIsProtectedAction(action, payloadObj);
+                if (!storedToken && isProtected && window.xbTelegramInitDataRaw()) {
                     try {
                         await Promise.race([window.xbTelegramVerifyInBackground(),
                             xbSleep(4000)]);
                     } catch (e) {}
                     storedToken = localStorage.getItem('xb_session_token') || '';
                 }
+                // Sesi web (atau Telegram) tanpa token: action sensitif
+                // ditolak di sini dengan arahan sign-in ulang, bukan
+                // dikirim tanpa token. Caller bersecret admin/bot dan
+                // guest katalog publik tidak ditolak jalur ini.
+                const hasSecret = !!(payloadObj && (payloadObj.secret || payloadObj.bot_secret));
+                const isWebSession = localStorage.getItem('xb_web_logged_in') === 'true' ||
+                    !!window.xbTelegramInitDataRaw();
+                if (isProtected && !storedToken && !hasSecret && isWebSession &&
+                    !(payloadObj && payloadObj.session_token)) {
+                    if (!xbSessionToastShown && typeof showToast === 'function') {
+                        xbSessionToastShown = true;
+                        showToast('🔐 Please sign out and sign in once to refresh your secure session.');
+                    }
+                    return new Response(JSON.stringify({ result: false,
+                        code: 'SESSION_REQUIRED',
+                        error: 'Please sign in again to continue.' }),
+                        { status: 200, headers: { 'Content-Type': 'application/json' } });
+                }
                 if (payloadObj && storedToken && !payloadObj.session_token && !XB_NO_SESSION_ATTACH[action]) {
-                    payloadObj.session_token = storedToken;
-                    init = Object.assign({}, init, { body: JSON.stringify(payloadObj) });
+                    if (payloadObj._xbFormBody) {
+                        payloadObj._xbFormBody.set('session_token', storedToken);
+                        init = Object.assign({}, init, { body: payloadObj._xbFormBody.toString() });
+                    } else {
+                        payloadObj.session_token = storedToken;
+                        init = Object.assign({}, init, { body: JSON.stringify(payloadObj) });
+                    }
                 }
                 let xbSessionRetried = false;
                 for (let attempt = 0; ; attempt++) {
@@ -21576,7 +21752,9 @@ function renderXbExBody(forceFull = false) {
                     body: JSON.stringify(bodyObj)
                 });
                 const data = await res.json();
-                if (!data || !data.result) return;
+                if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(data);
+                if (data && data.pin_changed && typeof window.xbSetHasPin === 'function') window.xbSetHasPin(true);
+                if (!data || !data.result) return data;
 
                 if (data.user_state) {
                     const us = data.user_state;
@@ -21686,7 +21864,8 @@ function renderXbExBody(forceFull = false) {
                 if (document.getElementById('notificationsModal')?.classList.contains('active')) {
                     renderNotificationsList();
                 }
-            } catch (e) {}
+                return data;
+            } catch (e) { return null; }
         }
 
         // =========================================================
@@ -24538,6 +24717,7 @@ function renderXbExBody(forceFull = false) {
             if (sel.sell_usd > userBalanceUsdt) return showToast(`❌ Saldo tidak cukup (Butuh ${fmtPrice(sel.sell_usd)}).`);
 
             st.pendingPinOrd = {
+                invoice_id: window.xbNewInvoiceId('INV-VIP'),
                 mode: st.mode,
                 kategori: st.kategori,
                 brand: st.brand,
@@ -24593,13 +24773,6 @@ function renderXbExBody(forceFull = false) {
                 if (errEl) errEl.innerText = 'PIN must be exactly 6 numeric digits.';
                 return;
             }
-            const pinOk = (typeof isPinValidWithBot === 'function')
-                ? isPinValidWithBot(pin)
-                : (xbExMd5(pin) === String(localStorage.getItem('xb_bot_pin_hash') || '').toLowerCase());
-            if (!pinOk) {
-                if (errEl) errEl.innerText = 'Incorrect 6-digit Security PIN.';
-                return;
-            }
             if (ord.sell_usd > userBalanceUsdt) {
                 if (errEl) errEl.innerText = 'Insufficient wallet balance.';
                 return;
@@ -24609,7 +24782,7 @@ function renderXbExBody(forceFull = false) {
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Executing on Server...'; }
             if (errEl) errEl.innerText = '';
 
-            const invId = 'INV-VIP-' + Math.floor(10000000 + Math.random() * 89999999);
+            const invId = ord.invoice_id || (ord.invoice_id = window.xbNewInvoiceId('INV-VIP'));
             const dispUser = currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`;
             const fullTarget = ord.zone ? `${ord.target} (${ord.zone})` : ord.target;
 
@@ -24624,7 +24797,7 @@ function renderXbExBody(forceFull = false) {
                         invoice_id: invId,
                         buyer_uid: String(currentUserId),
                         buyer_username: dispUser,
-                        pin_hash: md5Hash(pin),
+                        pin: pin,
                         kategori: ord.kategori,
                         brand: ord.brand,
                         sku: ord.sku,
@@ -24735,6 +24908,7 @@ function renderXbExBody(forceFull = false) {
                 `;
                 st.target = '';
                 st.zone = '';
+                st.pendingPinOrd = null;
                 renderViewport();
             } catch (e) {
                 if (errEl) errEl.innerText = 'Connection error. Balance was NOT deducted.';
@@ -32023,7 +32197,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             if (typeof initiateTopUp === 'function') {
                 initiateTopUp(amt, 'USDT');
             } else if (typeof openOxaPayInstantGateway === 'function') {
-                const invId = 'DEP-USDT-' + Math.floor(10000000 + Math.random() * 89999999);
+                const invId = window.xbNewInvoiceId('DEP-USDT');
                 openOxaPayInstantGateway(invId, `Wallet Top-Up ($${amt.toFixed(2)} USDT)`, `@${currentUsername}`, amt, true, false, [], false);
             }
         }
@@ -32037,7 +32211,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 return showToast('⚠️ Minimum IDR deposit is Rp 50.000!');
             }
             const usdtAmt = parseFloat((idrAmt / liveUsdtIdrRate).toFixed(2));
-            const invId = 'DEP-IDR-' + Math.floor(10000000 + Math.random() * 89999999);
+            const invId = window.xbNewInvoiceId('DEP-IDR');
             const methodKey = window._walDepState.idrMethod || 'QRIS';
 
             const idrFmt = 'Rp ' + idrAmt.toLocaleString('id-ID');
@@ -32460,11 +32634,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             errMsg: ''
         };
 
-        function verifyWalletSecurityPin(pinStr) {
-            const p = String(pinStr || '').trim();
-            if (!/^\d{6}$/.test(p)) return false;
-            return (typeof isPinValidWithBot === 'function') ? Boolean(isPinValidWithBot(p)) : false;
-        }
+        // Verifikasi PIN hanya server; tidak ada cek PIN lokal.
 
         function setWalTrfAmount(val, fromInput = false) {
             const num = parseFloat(val);
@@ -32492,6 +32662,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             if (amt > userBalanceUsdt) return showToast('⚠️ Insufficient USDT balance in your wallet!');
 
             st.recipient = rec;
+            st.invoice_id = window.xbNewInvoiceId('TRF');
             st.step = 'pin';
             st.pinBuf = '';
             st.pinErr = false;
@@ -32510,17 +32681,6 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             updateWalTrfPinDots();
 
             if (st.pinBuf.length === 6) {
-                if (!verifyWalletSecurityPin(st.pinBuf)) {
-                    st.pinErr = true;
-                    updateWalTrfPinDots(true);
-                    showToast('❌ Invalid 6-Digit Security PIN!');
-                    setTimeout(() => {
-                        st.pinBuf = '';
-                        st.pinErr = false;
-                        updateWalTrfPinDots(false);
-                    }, 420);
-                    return;
-                }
                 executeWalTrfV2Transfer();
             }
         }
@@ -32547,7 +32707,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             const rawTarget = String(st.recipient || '').trim().replace(/^@/, '');
             const amt = parseFloat(st.amount || 0);
             const newSenderBal = Math.max(0, userBalanceUsdt - amt);
-            const trfId = 'TRF-' + Math.floor(10000000 + Math.random() * 89999999);
+            const trfId = st.invoice_id || (st.invoice_id = window.xbNewInvoiceId('TRF'));
 
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
@@ -32558,7 +32718,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         tx_id: trfId,
                         sender_uid: String(currentUserId),
                         sender_uname: String(currentUsername || '').replace(/^@/, ''),
-                        pin_hash: md5Hash(st.pinBuf || ''),
+                        pin: String(st.pinBuf || ''),
                         sender_new_bal: newSenderBal,
                         receiver_query: rawTarget,
                         amount_usdt: amt
@@ -32568,6 +32728,13 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 if (!data || !data.result) {
                     st.busy = false;
                     st.pinBuf = '';
+                    if (data && (data.pin_required || /security pin/i.test(String(data.error || '')))) {
+                        st.pinErr = true;
+                        if (statusEl) statusEl.innerText = '❌ ' + (data.error || 'Invalid or missing Security PIN.');
+                        updateWalTrfPinDots(true);
+                        return;
+                    }
+                    st.invoice_id = '';
                     st.step = 'form';
                     renderViewport();
                     return showToast('❌ ' + ((data && data.error) ? data.error : 'Recipient username not found!'));
@@ -32635,6 +32802,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
                 st.step = 'form';
                 st.pinBuf = '';
+                st.invoice_id = '';
                 st.busy = false;
                 st.recipient = '';
                 st.note = '';
@@ -32899,12 +33067,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
             if (st.buf.length === 6) {
                 if (st.step === 1) {
-                    if (!verifyWalletSecurityPin(st.buf)) {
-                        st.errMsg = '❌ Current 6-digit PIN is incorrect.';
-                        st.buf = '';
-                        renderViewport();
-                        return;
-                    }
+                    // PIN lama diverifikasi server saat simpan (old_pin).
                     st.oldPin = st.buf; st.buf = ''; st.step = 2;
                     renderViewport();
                     return;
@@ -32921,15 +33084,22 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         renderViewport();
                         return;
                     }
-                    const newHash = (typeof md5Hash === 'function') ? md5Hash(st.newPin) : '';
-                    if (newHash) localStorage.setItem('xb_bot_pin_hash', newHash);
-                    localStorage.removeItem('xb_user_pin');
-                    if (typeof scheduleCloudStatePush === 'function' && newHash) {
-                        scheduleCloudStatePush({ pin_hash: newHash });
-                    }
+                    const _pinNew = st.newPin, _pinOld = st.oldPin;
+                    st.buf = ''; st.errMsg = '⏳ Saving PIN on server...';
+                    renderViewport();
+                    window.xbPushPinChange(_pinNew, _pinOld).then(function (res) {
+                        if (!res || !res.pin_changed) {
+                            st.errMsg = '❌ ' + ((res && res.pin_error) || 'Security PIN could not be saved. Please retry.');
+                            st.step = /current|too many/i.test(st.errMsg) ? 1 : 2;
+                            st.oldPin = ''; st.newPin = ''; st.buf = '';
+                            renderViewport();
+                            return;
+                        }
+                        st.errMsg = '';
                     st.mode = 'overview'; st.step = 1; st.buf = ''; st.oldPin = ''; st.newPin = '';
                     showToast('🛡️ 6-Digit Security PIN updated & synced!');
                     renderViewport();
+                    });
                     return;
                 }
             }
@@ -32938,10 +33108,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
         function renderWalletSecuritySlide(container) {
             const st = window._walSecState;
-            const hasPin = Boolean(
-                (localStorage.getItem('xb_bot_pin_hash') && localStorage.getItem('xb_bot_pin_hash').length === 32) ||
-                (localStorage.getItem('xb_user_pin') && /^\d{6}$/.test(localStorage.getItem('xb_user_pin')))
-            );
+            const hasPin = Boolean(window.xbHasPin && window.xbHasPin());
 
             if (st.mode === 'change_pin') {
                 const stepTitle = st.step === 1
@@ -32951,7 +33118,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 container.innerHTML = `
                     <div class="xb-wal-wrap">
                         <div class="xb-wal-sub-hdr">
-                            <button type="button" class="xb-wal-back-btn" onclick="window._walSecState.mode='overview'; window._walSecState.buf=''; window._walSecState.step=1; renderViewport();">← Cancel</button>
+                            <button type="button" class="xb-wal-back-btn" onclick="window._walSecState.mode='overview'; window._walSecState.buf=''; window._walSecState.oldPin=''; window._walSecState.newPin=''; window._walSecState.step=1; renderViewport();">← Cancel</button>
                             <div class="xb-wal-sub-title">Change Security PIN</div>
                             <span class="xb-ex-chip" style="color:#38bdf8;">${st.step}/3</span>
                         </div>
@@ -42651,50 +42818,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
         } catch (e) {}
 
-        function isPinValidWithBot(enteredPin) {
-            const cleanPin = String(enteredPin || '').trim();
-            if (!/^\d{6}$/.test(cleanPin)) return false;
-            try {
-                const xbPinLockUntil = parseInt(localStorage.getItem('xb_pin_lock_until') || '0', 10) || 0;
-                if (Date.now() < xbPinLockUntil) return false;
-            } catch (e) {}
-            const enteredHash = md5Hash(cleanPin);
-            const botHash = (localStorage.getItem('xb_bot_pin_hash') || '').trim().toLowerCase();
-            const localPlainPin = (localStorage.getItem('xb_user_pin') || '').trim();
-
-            if (localPlainPin && /^\d{6}$/.test(localPlainPin) && cleanPin === localPlainPin) {
-                localStorage.setItem('xb_bot_pin_hash', enteredHash);
-                localStorage.removeItem('xb_user_pin');
-                try { localStorage.removeItem('xb_pin_fail_count'); localStorage.removeItem('xb_pin_lock_until'); } catch (e) {}
-                return true;
-            }
-            if (botHash && botHash.length === 32 && enteredHash === botHash) {
-                localStorage.removeItem('xb_user_pin');
-                try { localStorage.removeItem('xb_pin_fail_count'); localStorage.removeItem('xb_pin_lock_until'); } catch (e) {}
-                return true;
-            }
-            try {
-                const xbPinFails = (parseInt(localStorage.getItem('xb_pin_fail_count') || '0', 10) || 0) + 1;
-                localStorage.setItem('xb_pin_fail_count', String(xbPinFails));
-                if (xbPinFails >= 5) {
-                    localStorage.setItem('xb_pin_lock_until', String(Date.now() + 5 * 60 * 1000));
-                    localStorage.setItem('xb_pin_fail_count', '0');
-                }
-            } catch (e) {}
-            // Belum ada PIN tersimpan: PIN apa pun TIDAK diterima.
-            // User diarahkan ke flow Create PIN yang sudah ada di UI.
-            return false;
-        }
+        // isPinValidWithBot dihapus (Batch29A): verifikasi PIN
+        // hanya server, tidak ada otoritas PIN lokal.
 
         function openSecurityPinModal() {
             const modal = document.getElementById('paymentGatewayModal');
             const body = document.getElementById('paymentGatewayBody');
             modal.classList.add('active');
 
-            const hasExistingPin = Boolean(
-                (localStorage.getItem('xb_bot_pin_hash') && localStorage.getItem('xb_bot_pin_hash').length === 32) ||
-                (localStorage.getItem('xb_user_pin') && /^\d{6}$/.test(localStorage.getItem('xb_user_pin')))
-            );
+            const hasExistingPin = Boolean(window.xbHasPin && window.xbHasPin());
 
             body.innerHTML = `
                 <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-left:4px solid var(--accent-cyan);border-radius:12px;padding:9px 12px;text-align:center;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;">
@@ -42728,23 +42860,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             `;
         }
 
-        function saveChangedPinOnly() {
-            const hasExistingPin = Boolean(
-                (localStorage.getItem('xb_bot_pin_hash') && localStorage.getItem('xb_bot_pin_hash').length === 32) ||
-                (localStorage.getItem('xb_user_pin') && /^\d{6}$/.test(localStorage.getItem('xb_user_pin')))
-            );
+        async function saveChangedPinOnly() {
+            const hasExistingPin = Boolean(window.xbHasPin && window.xbHasPin());
             const oldInputEl = document.getElementById('oldPinInput');
             const oldVal = oldInputEl ? oldInputEl.value.trim() : '';
             const newPin = (document.getElementById('newPinInput')?.value || '').trim();
             const confPin = (document.getElementById('confirmNewPinInput')?.value || '').trim();
 
-            if (hasExistingPin) {
-                if (!/^\d{6}$/.test(oldVal)) {
-                    return showToast('Please enter your current 6-digit PIN!');
-                }
-                if (!isPinValidWithBot(oldVal)) {
-                    return showToast('❌ Current 6-digit PIN does not match your Security PIN!');
-                }
+            if (hasExistingPin && !/^\d{6}$/.test(oldVal)) {
+                return showToast('Please enter your current 6-digit PIN!');
             }
             if (!/^\d{6}$/.test(newPin)) {
                 return showToast('Security PIN must be exactly 6 digits (numbers only)!');
@@ -42753,10 +42877,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return showToast('❌ New PIN and Confirm PIN do not match!');
             }
 
-            const newHash = md5Hash(newPin);
-            localStorage.setItem('xb_bot_pin_hash', newHash);
-            localStorage.removeItem('xb_user_pin');
-            scheduleCloudStatePush({ pin_hash: newHash, old_pin_hash: oldVal ? md5Hash(oldVal) : '' });
+            // Toast/notif sukses hanya sesudah pin_changed server.
+            const pinRes = await window.xbPushPinChange(newPin, oldVal);
+            if (!pinRes || !pinRes.pin_changed) {
+                const pinErr = (pinRes && pinRes.pin_error) || 'Security PIN could not be saved. Please retry.';
+                showToast('❌ ' + pinErr);
+                if (!hasExistingPin && /current security pin is required/i.test(pinErr)) {
+                    openSecurityPinModal();
+                }
+                return;
+            }
 
             const pinChangeMsg = (
                 `🔐 <b>[SECURITY PIN ${hasExistingPin ? 'UPDATED' : 'CREATED'}]</b>\n` +
@@ -42871,7 +43001,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         invoice_id: invId,
                         buyer_uid: String(currentUserId || '').trim(),
                         buyer_username: String(currentUsername || 'Client').replace(/^@+/, '').trim(),
-                        pin_hash: window._verifiedCheckoutPinHash || '',
+                        pin: window._verifiedCheckoutPin || '',
                         promo_code: cartDiscountPct > 0 ? (window._appliedCartPromoCode || 'XIANBEE5') : '',
                         nego_offer_id: (typeof getActiveBuyerNegoDeal === 'function' && getActiveBuyerNegoDeal()) ? getActiveBuyerNegoDeal().nego_id : '',
                         items: serverCheckoutItems
@@ -42886,7 +43016,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const btnPay = document.getElementById('btnConfirmPinPay');
                     if (btnPay) { btnPay.disabled = false; btnPay.style.pointerEvents = 'auto'; btnPay.style.opacity = '1'; btnPay.innerText = '✅ Confirm & Pay'; }
                     const pinEl = document.getElementById('checkoutPinInput');
-                    if (pinEl) pinEl.readOnly = false;
+                    if (pinEl) {
+                        pinEl.readOnly = false;
+                        if (chkData && (chkData.pin_required || /security pin/i.test(errTxt))) {
+                            pinEl.value = '';
+                            pinEl.focus();
+                        }
+                    }
                     if (/sold|available/i.test(errTxt)) syncGoogleSheetInventory(false);
                     return;
                 }
@@ -42952,6 +43088,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (pinEl) pinEl.readOnly = false;
                 setPinModalFeedback('⚠️ Checkout error: ' + String(errCheckout.message || errCheckout), true);
             } finally {
+                window._verifiedCheckoutPin = '';
                 _isProcessingBalanceCheckout = false;
             }
         }
@@ -42975,18 +43112,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (pinEl) pinEl.focus();
                 return;
             }
-            if (!isPinValidWithBot(inputPin)) {
-                setPinModalFeedback('❌ Incorrect 6-Digit PIN! Click "🔐 Change / Reset PIN" below if you forgot it.', true);
-                showToast('❌ Wrong 6-Digit PIN! Must match your Security PIN.');
-                if (pinEl) {
-                    pinEl.value = '';
-                    pinEl.focus();
-                }
-                return;
-            }
-
-            window._verifiedCheckoutPinHash = md5Hash(inputPin);
-            setPinModalFeedback('🟢 PIN Verified! Unlocking credentials & processing order...', false);
+            // PIN disimpan di memori saja untuk request checkout ini,
+            // diverifikasi server, lalu dihapus di finally finalize.
+            window._verifiedCheckoutPin = inputPin;
+            setPinModalFeedback('🟢 Processing order...', false);
 
             if (btnPay) {
                 btnPay.disabled = true;
@@ -43012,10 +43141,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const body = document.getElementById('paymentGatewayBody');
             modal.classList.add('active');
 
-            const hasExistingPin = Boolean(
-                (localStorage.getItem('xb_bot_pin_hash') && localStorage.getItem('xb_bot_pin_hash').length === 32) ||
-                (localStorage.getItem('xb_user_pin') && /^\d{6}$/.test(localStorage.getItem('xb_user_pin')))
-            );
+            const hasExistingPin = Boolean(window.xbHasPin && window.xbHasPin());
 
             const itemsListHtml = itemsList.map(item => `
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:0.75rem;padding:3px 0;border-bottom:1px dashed var(--border-subtle);">
@@ -43069,7 +43195,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function processPaymentFlow(itemsList, totalUsdt, method, isFromCart = false) {
-            const invId = 'INV-XIAN-' + Math.floor(10000000 + Math.random() * 90000000);
+            const invId = window.xbNewInvoiceId('INV-XIAN');
             const summaryTitle = itemsList.map(x => x.title).join(' + ');
             const targetStr = itemsList.map(x => x.target).join(', ');
 
@@ -43105,7 +43231,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (isNaN(amountUsdt) || amountUsdt < 5) {
                 return showToast('Minimum deposit amount is 5.00 USDT!');
             }
-            const invId = 'INV-TOPUP-' + Math.floor(10000000 + Math.random() * 90000000);
+            const invId = window.xbNewInvoiceId('INV-TOPUP');
             if (currencyMode === 'IDR') {
                 openIdrPaymentGatewayModal(invId, `Wallet Balance Deposit (${amountUsdt.toFixed(2)} USDT)`, `@${currentUsername}`, amountUsdt, true, false, []);
             } else {
@@ -46576,6 +46702,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (calc.totalUsdt > userBalanceUsdt) return showToast(`❌ Insufficient balance (Need ${fmtPrice(calc.totalUsdt)}).`);
 
             st.pendingPinOrd = {
+                invoice_id: window.xbNewInvoiceId('INV-SMM'),
                 platKey,
                 platName: p.name,
                 svc: calc.svc,
@@ -46629,13 +46756,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (errEl) errEl.innerText = 'PIN must be exactly 6 numeric digits.';
                 return;
             }
-            const pinOk = (typeof isPinValidWithBot === 'function')
-                ? isPinValidWithBot(pin)
-                : (xbExMd5(pin) === String(localStorage.getItem('xb_bot_pin_hash') || '').toLowerCase());
-            if (!pinOk) {
-                if (errEl) errEl.innerText = 'Incorrect 6-digit Security PIN.';
-                return;
-            }
             if (ord.totalUsdt > userBalanceUsdt) {
                 if (errEl) errEl.innerText = 'Insufficient wallet balance.';
                 return;
@@ -46645,7 +46765,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Dispatching to Server...'; }
             if (errEl) errEl.innerText = '';
 
-            const invId = 'INV-SMM-' + Math.floor(10000000 + Math.random() * 89999999);
+            const invId = ord.invoice_id || (ord.invoice_id = window.xbNewInvoiceId('INV-SMM'));
             const dispUser = currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`;
 
             try {
@@ -46659,7 +46779,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         invoice_id: invId,
                         buyer_uid: String(currentUserId),
                         buyer_username: dispUser,
-                        pin_hash: (typeof md5Hash === 'function' ? md5Hash(pin) : xbExMd5(pin)),
+                        pin: pin,
                         platform: ord.platKey,
                         service_id: ord.svc.id,
                         service_name: ord.svc.name,
@@ -46748,6 +46868,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     </div>
                 `;
                 st.target = '';
+                st.pendingPinOrd = null;
                 renderViewport();
             } catch (e) {
                 if (errEl) errEl.innerText = 'Connection error. Balance was NOT deducted.';
@@ -51274,8 +51395,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         username: xbOtpData.username,
                         contact: xbOtpData.email,
                         email: xbOtpData.email,
-                        password_hash: md5Hash(pwd),
-                        pin_hash: '',
+                        password: pwd,
+                        pin: '',
                         lang: xbOtpLang()
                     })
                 });
@@ -51478,6 +51599,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             localStorage.setItem('xb_uname', currentUsername);
             localStorage.removeItem('xb_bot_pin_hash');
             localStorage.removeItem('xb_user_pin');
+            if (typeof window.xbSetHasPin === 'function') {
+                window.xbSetHasPin(data.user && typeof data.user.has_pin === 'boolean' ? data.user.has_pin : false);
+            }
             const regAlertHtml = (
                 `╭━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
                 `   🌐 <b>N E W  W E B  U S E R  R E G I S T E R E D</b>\n` +
@@ -51798,7 +51922,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (isWebCloudAuthenticated) {
                 const doTopSignOut = () => {
                     ['xb_web_logged_in','xb_session_token','xb_uid','xb_uname','xb_web_user','xb_email','xb_avatar',
-                     'xb_bot_pin_hash','xb_user_pin','xb_saved_pin','xb_purchased_vault','xb_tx_history',
+                     'xb_bot_pin_hash','xb_user_pin','xb_saved_pin','xb_has_pin','xb_purchased_vault','xb_tx_history',
                      'xb_saved_cart','xb_buyer_notifs','xb_deleted_notif_ids','xb_helpdesk_logs',
                      'xb_rail_chat_cache_v1','xb_guest_mode'].forEach(k => localStorage.removeItem(k));
                     cart = []; cartDiscountPct = 0;
@@ -51831,8 +51955,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const rawPwd = (document.getElementById('regPasswordInput').value || '').trim();
             if (rawUname.length < 3) return showToast('⚠️ Username must be at least 3 characters!');
             if (rawPwd.length < 6) return showToast('⚠️ Password must be at least 6 characters!');
-            const pwdHash = md5Hash(rawPwd);
-            const pinHash = ''; // PIN belum diset saat daftar; diset nanti saat belanja/profil/wallet
+            const pwdHash = md5Hash(rawPwd); // hanya verifier cache login lokal, tidak dikirim
+            const rawPin = ''; // PIN belum diset saat daftar; diset nanti saat belanja/profil/wallet
             const generatedUid = '88' + String(Math.floor(10000000 + Math.random() * 89999999));
             // Instan: dashboard tampil dulu, server membuat akun di
             // belakang. Ditolak server (username/email sudah terdaftar)
@@ -51851,6 +51975,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             localStorage.setItem('xb_uname', currentUsername);
             localStorage.removeItem('xb_bot_pin_hash');
             localStorage.removeItem('xb_user_pin');
+            if (typeof window.xbSetHasPin === 'function') window.xbSetHasPin(false);
             updateTopBalance();
             checkAdminVisibility();
             checkInitialAuthGate();
@@ -51864,7 +51989,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         body: JSON.stringify({
                             action: 'web_auth_register', user_id: generatedUid,
                             username: rawUname, contact: contact,
-                            password_hash: pwdHash, pin_hash: pinHash
+                            password: rawPwd, pin: rawPin
                         })
                     });
                     const data = await res.json();
@@ -51922,6 +52047,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } catch (e) {}
         }
         function xbApplyWebLoginSession(usr, rawUname) {
+            if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(usr);
             if (typeof xbClearOldSessionToken === 'function') xbClearOldSessionToken(String(usr.user_id || ''));
             ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
              'xb_saved_cart', 'xb_deleted_notif_ids'].forEach(k => localStorage.removeItem(k));
@@ -51945,8 +52071,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             renderViewport();
         }
         function xbRollbackWebLogin(msg) {
-            ['xb_web_logged_in', 'xb_uid', 'xb_uname', 'xb_login_cache_v1', 'xb_session_token']
+            ['xb_web_logged_in', 'xb_uid', 'xb_uname', 'xb_login_cache_v1', 'xb_session_token', 'xb_has_pin']
                 .forEach(k => localStorage.removeItem(k));
+            if (typeof window.xbSetHasPin === 'function') window.xbSetHasPin(null);
             isWebCloudAuthenticated = false;
             currentUsername = 'GuestClient';
             currentUserId = 'Client-Web';
@@ -51957,12 +52084,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             checkInitialAuthGate();
             if (msg) showToast(msg);
         }
-        async function xbVerifyWebLoginInBackground(rawUname, pwdHash) {
+        async function xbVerifyWebLoginInBackground(rawUname, rawPwd, pwdHash) {
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password_hash: pwdHash })
+                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password: rawPwd })
                 });
                 const data = await res.json();
                 if (data && data.result && data.user) {
@@ -51975,7 +52102,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     return;
                 }
                 if (data && (data.busy || /server busy/i.test(String(data.error || '')))) return;
-                xbRollbackWebLogin('❌ ' + ((data && data.error) || 'Invalid username or password!'));
+                xbRollbackWebLogin('❌ ' + window.xbLoginErrorText(data));
             } catch (e) { /* jaringan gagal: sesi cache terverifikasi tetap dipertahankan */ }
         }
         async function executeWebCloudSignIn() {
@@ -51991,7 +52118,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 cache.verifier === md5Hash(String(cache.salt || '') + ':' + pwdHash)) {
                 xbApplyWebLoginSession(cache.user, rawUname);
                 showToast(`✅ Welcome back, @${currentUsername}!`);
-                xbVerifyWebLoginInBackground(rawUname, pwdHash);
+                xbVerifyWebLoginInBackground(rawUname, rawPwd, pwdHash);
                 return;
             }
             const btn = document.getElementById('btnExecSignIn');
@@ -52000,12 +52127,32 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password_hash: pwdHash })
+                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password: rawPwd })
                 });
                 const data = await res.json();
                 if (!data || !data.result || !data.user) {
-                    if (btn) { btn.disabled = false; btn.innerText = '🚀 Sign In & Sync Cloud Vault'; }
-                    return showToast('❌ ' + ((data && data.error) ? data.error : 'Invalid username or password!'));
+                    showToast('❌ ' + window.xbLoginErrorText(data));
+                    const retryAfter = (data && data.code === 'LOGIN_LOCKED')
+                        ? Number(data.retry_after || 0) : 0;
+                    if (btn && retryAfter > 0) {
+                        // Hitung mundur lockout di tombol Sign In.
+                        let left = Math.ceil(retryAfter);
+                        btn.disabled = true;
+                        const tickLocked = () => {
+                            if (left <= 0) {
+                                btn.disabled = false;
+                                btn.innerText = '🚀 Sign In & Sync Cloud Vault';
+                                return;
+                            }
+                            btn.innerText = '🔒 Try again in ' + window.xbFmtRetryAfter(left);
+                            left--;
+                            setTimeout(tickLocked, 1000);
+                        };
+                        tickLocked();
+                    } else if (btn) {
+                        btn.disabled = false; btn.innerText = '🚀 Sign In & Sync Cloud Vault';
+                    }
+                    return;
                 }
                 xbLoginCacheSave(rawUname, pwdHash, data.user);
                 xbApplyWebLoginSession(data.user, rawUname);
@@ -52014,7 +52161,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } catch (err) {
                 showToast('⚠️ Error connecting to Cloud DB. Please try again.');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerText = '🚀 Sign In & Sync Cloud Vault'; }
+                if (btn && !/^🔒/.test(btn.innerText || '')) {
+                    btn.disabled = false; btn.innerText = '🚀 Sign In & Sync Cloud Vault';
+                }
             }
         }
 
@@ -55555,7 +55704,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     api({
       action: 'web_password_reset_confirm',
       token: resetToken,
-      password_hash: md5Hash(newPassword.value)
+      password: newPassword.value
     }).then(function (data) {
       saveBusy = false;
       if (backendNotReady(data) || !data || data.result === false) {
@@ -55631,7 +55780,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
       username: String(spCtx.username || ''),
       email: String(spCtx.email || ''),
       sub: String(spCtx.sub || ''),
-      password_hash: md5Hash(spPw)
+      password: spPw
     }).then(function (data) {
       if (data && data.code === 'PASSWORD_ALREADY_SET') {
         toast('This account already has a password.');
