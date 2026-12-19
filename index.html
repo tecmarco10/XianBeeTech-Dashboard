@@ -4543,6 +4543,17 @@
         @media (max-width: 959px) {
             .xb-ex-stock-pill[data-xb-live-badge] { width: 64px; justify-content: center; }
             .xb-ex-stock-pill[data-xb-live-badge].xb-in-cart { color: #fbbf24 !important; border-color: rgba(251,191,36,0.55) !important; font-size: 0.44rem !important; letter-spacing: 0; }
+            /* BAR CART HP: tepat 6px di atas footer dock (dock 60px +
+               padding nav bawah 10px + safe-area = tepi atas dock
+               70px+safe dari bawah layar; bar bottom 76px+safe). */
+            .floating-cart-bar { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
+            /* Ruang bawah persis saat bar tampil: di atas footer dock
+               hanya 6px + tinggi bar + 6px, tidak lebih. Variabel diisi
+               JS dari ukuran asli dock & bar; -2px = padding bawah
+               .container yang sudah ada. Bar sembunyi = padding lama. */
+            body.xb-cart-bar-open .main-area {
+                padding-bottom: calc(var(--xb-footer-top-offset, 70px) + 6px + var(--xb-cart-bar-h, 50px) + 6px - 2px) !important;
+            }
         }
         [data-theme="platinum"] .xb-ex-stock-pill { background: rgba(255,255,255,0.92); border-color: rgba(79,70,229,0.25); }
         .xb-ex-year-tag { font-family: 'JetBrains Mono', monospace; font-size: 1.06rem; font-weight: 800; letter-spacing: -0.4px; line-height: 1; background: linear-gradient(180deg, #ffffff 10%, #7dd3fc 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; flex-shrink: 0; white-space: nowrap; position: relative; z-index: 1; }
@@ -25475,22 +25486,65 @@ function renderXbExBody(forceFull = false) {
         }
 
         function xbIsHpWidth() { return (window.innerWidth || 1280) <= 959; }
-        // BADGE LIVE -> IN CART amber saat akun ada di cart sendiri (HP saja).
-        // Cart tersinkron cloud per akun sendiri; cart pembeli lain tidak tersedia di frontend.
+        // BADGE LIVE -> IN CART amber saat akun ada di cart sendiri ATAU
+        // cart pembeli lain (HP saja). Cart orang lain dari presence
+        // agregat backend (xb_cart_presence): server hanya mengirim ID
+        // akun, tanpa identitas pemilik cart. Backend lama/error =
+        // diam saja, badge cart sendiri tetap instan seperti sebelumnya.
+        let _xbCartPresenceIds = new Set();
+        let _xbCartPresencePushT = null;
+        let _xbCartPresenceLastPush = 0;
         function xbCartIdSet() {
             try {
                 const v = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
                 return new Set((Array.isArray(v) ? v : []).map(c => c && c.id).filter(Boolean));
             } catch (e) { return new Set(); }
         }
+        function xbAnyCartIdSet() {
+            const ids = xbCartIdSet();
+            _xbCartPresenceIds.forEach(id => ids.add(id));
+            return ids;
+        }
+        async function xbCartPresenceCall(sub, ids) {
+            if (typeof GSHEET_WEBHOOK_URL === 'undefined' || !GSHEET_WEBHOOK_URL) return null;
+            try {
+                const res = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'xb_cart_presence', sub_action: sub, ids: ids || [] })
+                });
+                const j = JSON.parse(await res.text());
+                if (j && j.result && Array.isArray(j.ids)) {
+                    _xbCartPresenceIds = new Set(j.ids.map(String));
+                    xbRefreshLiveCartBadges();
+                    return j;
+                }
+            } catch (e) { /* backend lama/mati: abaikan, badge sendiri tetap jalan */ }
+            return null;
+        }
+        function xbCartPresencePush() {
+            if (!xbIsHpWidth()) return;
+            clearTimeout(_xbCartPresencePushT);
+            _xbCartPresencePushT = setTimeout(() => {
+                _xbCartPresenceLastPush = Date.now();
+                xbCartPresenceCall('push', Array.from(xbCartIdSet()).slice(0, 50));
+            }, 600);
+        }
+        function xbCartPresencePull() {
+            if (!xbIsHpWidth() || document.hidden) return;
+            xbCartPresenceCall('pull');
+            // Heartbeat presence sendiri sebelum kedaluwarsa 30 menit:
+            // kirim ulang paling cepat tiap 10 menit, hanya bila cart isi.
+            if (xbCartIdSet().size && Date.now() - _xbCartPresenceLastPush > 600000) xbCartPresencePush();
+        }
         function xbLiveBadgeHtml(accId) {
-            const inCart = xbIsHpWidth() && xbCartIdSet().has(accId);
+            const inCart = xbIsHpWidth() && xbAnyCartIdSet().has(accId);
             return inCart
                 ? `<span class="xb-ex-stock-pill xb-in-cart" data-xb-live-badge="${accId}">● IN CART</span>`
                 : `<span class="xb-ex-stock-pill" data-xb-live-badge="${accId}" style="color:#34d399;border-color:rgba(52,211,153,0.42);">● LIVE</span>`;
         }
         function xbRefreshLiveCartBadges() {
-            const ids = xbCartIdSet();
+            const ids = xbAnyCartIdSet();
             const hp = xbIsHpWidth();
             document.querySelectorAll('[data-xb-live-badge]').forEach(el => {
                 const inCart = hp && ids.has(el.getAttribute('data-xb-live-badge'));
@@ -25501,7 +25555,7 @@ function renderXbExBody(forceFull = false) {
             });
         }
         let _xbBadgeResizeT = null;
-        window.addEventListener('resize', () => { clearTimeout(_xbBadgeResizeT); _xbBadgeResizeT = setTimeout(xbRefreshLiveCartBadges, 120); });
+        window.addEventListener('resize', () => { clearTimeout(_xbBadgeResizeT); _xbBadgeResizeT = setTimeout(() => { xbRefreshLiveCartBadges(); if (typeof updateCartUI === 'function') updateCartUI(true); }, 120); });
 
         // HP: nama pendek di kiri, tahun/status di kanan. PC tetap judul lama.
         function xbShortDigitalVaultTitle(plat, vault) {
@@ -42129,6 +42183,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!skipCloudPush) {
                 localStorage.setItem('xb_cart_updated_ts', String(Date.now()));
                 scheduleCloudStatePush();
+                if (typeof xbCartPresencePush === 'function') xbCartPresencePush();
             }
             const badgeEl = document.getElementById('cartCountBadge');
             if (badgeEl) badgeEl.innerText = cart.length;
@@ -42146,15 +42201,31 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     floatBar.style.display = 'none';
                     if (fabBtn) fabBtn.style.bottom = '78px';
                 }
+                // HP: ruang bawah konten persis 6px + tinggi bar + 6px
+                // di atas footer dock saat bar tampil; bar sembunyi =
+                // tidak ada ruang tambahan. Ukuran dari elemen asli.
+                try {
+                    const hpBar = cart.length > 0 && (window.innerWidth || 1280) <= 959;
+                    document.body.classList.toggle('xb-cart-bar-open', hpBar);
+                    if (hpBar) {
+                        const dock = document.querySelector('.xb-ex-dock');
+                        if (dock) document.documentElement.style.setProperty(
+                            '--xb-footer-top-offset',
+                            (window.innerHeight - dock.getBoundingClientRect().top) + 'px');
+                        document.documentElement.style.setProperty(
+                            '--xb-cart-bar-h', floatBar.getBoundingClientRect().height + 'px');
+                    }
+                } catch (eBarSpace) {}
             }
         }
-        setTimeout(() => { updateCartUI(true); syncCloudStateWithGSheet('pull'); }, 80);
+        setTimeout(() => { updateCartUI(true); syncCloudStateWithGSheet('pull'); if (typeof xbCartPresencePull === 'function') xbCartPresencePull(); if (typeof xbCartPresencePush === 'function') xbCartPresencePush(); }, 80);
         setInterval(() => {
             if (document.hidden) return;
             if (document.getElementById('paymentGatewayModal')?.classList.contains('active')) return;
             syncCloudStateWithGSheet('pull');
+            if (typeof xbCartPresencePull === 'function') xbCartPresencePull();
         }, 15000);
-        window.addEventListener('focus', () => syncCloudStateWithGSheet('pull'));
+        window.addEventListener('focus', () => { syncCloudStateWithGSheet('pull'); if (typeof xbCartPresencePull === 'function') xbCartPresencePull(); });
 
         let modalOnDemandQty = 1;
 
@@ -47672,9 +47743,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 break;
             }
 
+            // Tepi atas footer visual = kotak dock di dalam nav, bukan
+            // tepi nav (ada padding atas 6px). Jarak bar ke footer
+            // diukur ke kotak dock itu: persis 6px di HP.
+            const dockInner = dockEl ? dockEl.querySelector('.xb-ex-dock') : null;
+            const footerTopOffset = dockInner
+                ? (window.innerHeight - dockInner.getBoundingClientRect().top)
+                : dockH;
             if (cartEl && cartVisible) {
                 cartEl.style.setProperty('z-index', String(dockZ), 'important');
-                cartEl.style.setProperty('bottom', (dockH + 6) + 'px', 'important');
+                cartEl.style.setProperty('bottom',
+                    ((window.innerWidth <= 959 ? footerTopOffset : dockH) + 6) + 'px', 'important');
                 cartEl.style.setProperty('background', solidCartBg, 'important');
                 cartEl.style.setProperty('backdrop-filter', 'none', 'important');
                 cartEl.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
@@ -47695,8 +47774,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     guard.style.display = 'none';
             }
 
-            // 4. Clean Safe Bottom Padding (Slim Gap Above Bottom Dock)
-            const safePad = cartVisible ? (dockH + cartH + 10) : (dockH + 2);
+            // 4. Clean Safe Bottom Padding: bar tampil di HP = persis
+            // footer + 6px + tinggi bar + 6px - 2px padding .container.
+            const safePad = (cartVisible && window.innerWidth <= 959)
+                ? (footerTopOffset + 6 + cartH + 6 - 2)
+                : (cartVisible ? (dockH + cartH + 10) : (dockH + 2));
             document.documentElement.style.setProperty('--xb-safe-pad-bottom', safePad + 'px');
         }
 
@@ -48871,7 +48953,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     if (bNav) {
                         const bh = Math.ceil(bNav.getBoundingClientRect().height);
                         if (bh > 30) {
-                            mainArea.style.setProperty('padding-bottom', (bh + 18) + 'px', 'important');
+                            // Bar cart tampil (HP): ruang bawah persis
+                            // 6px + tinggi bar + 6px di atas footer dock,
+                            // tidak lebih (-2px padding bawah .container).
+                            const cartBar = document.getElementById('floatingCartBar');
+                            const dock = document.querySelector('.xb-ex-dock');
+                            if (window.innerWidth <= 959 && document.body.classList.contains('xb-cart-bar-open') &&
+                                cartBar && dock && cartBar.getBoundingClientRect().height > 0) {
+                                const footerTopOffset = window.innerHeight - dock.getBoundingClientRect().top;
+                                const exactPad = footerTopOffset + 6 + cartBar.getBoundingClientRect().height + 6 - 2;
+                                mainArea.style.setProperty('padding-bottom', exactPad + 'px', 'important');
+                            } else {
+                                mainArea.style.setProperty('padding-bottom', (bh + 18) + 'px', 'important');
+                            }
                         }
                     }
                 };
