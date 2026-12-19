@@ -20973,6 +20973,24 @@ function renderXbExBody(forceFull = false) {
         // =========================================================
         const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
         if (tg) { try { tg.expand(); tg.ready(); } catch(e){} }
+        // Telegram Mini App: jangan pulihkan posisi scroll lama (space
+        // besar di atas saat pertama buka, Abie 2026-12-19). Dashboard
+        // selalu mulai dari atas; viewport Telegram yang berubah tinggi
+        // saat expand tidak boleh menggeser konten.
+        try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch(e){}
+        if (tg) {
+            try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch(e){}
+            let _xbTgFirstStable = true;
+            try {
+                tg.onEvent && tg.onEvent('viewportChanged', function (ev) {
+                    if (_xbTgFirstStable && ev && ev.isStateStable) {
+                        _xbTgFirstStable = false;
+                        window.scrollTo(0, 0);
+                    }
+                });
+            } catch(e){}
+            window.addEventListener('load', function () { window.scrollTo(0, 0); });
+        }
 
         const ADMIN_IDS = ["6740043923", "7095661271"];
         const CHANNEL_ID = "-1002983831228";
@@ -27023,6 +27041,10 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
             });
 
+            // HP: scroll ke atas dulu sebelum render. Render Market berat;
+            // scroll sesudah render membuat frame lama bertumpuk sesaat
+            // (glitch balik ke Market, Abie 2026-12-19).
+            if ((window.innerWidth || 1280) <= 959) window.scrollTo(0, 0);
             renderViewport();
             syncDesktopSidebarState();
             window.scrollTo({ top: 0, behavior: (window.innerWidth || 1280) <= 959 ? 'auto' : 'smooth' });
@@ -45689,7 +45711,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 updateBoostProjectionBox();
                 return;
             }
-            _bstScanDebounce = setTimeout(() => scanBoostTerminalTarget(false), 600);
+            // Scan hanya saat tombol Scan diklik. Auto-scan saat mengetik
+            // menghabiskan jatah API GitHub tanpa token (60/jam) sampai
+            // limit sebelum dipakai (Abie 2026-12-19).
+            window._bstState.liveError = '';
         }
 
         async function fetchBoostTargetCapacity(svcKey, cleanTarget) {
@@ -45767,11 +45792,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 : `https://api.github.com/users/${encodeURIComponent(clean)}`;
 
             try {
-                const res = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
-                if (res.status === 404) throw new Error('404');
-                if (res.status === 403 || res.status === 429) throw new Error('rate');
-                if (!res.ok) throw new Error('http' + res.status);
-                const data = await res.json();
+                const _cacheKey = (cfg.isRepo ? 'repo:' : 'user:') + clean.toLowerCase();
+                let data = (typeof xbGhScanCacheGet === 'function') ? xbGhScanCacheGet(_cacheKey) : null;
+                if (!data) {
+                    const res = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
+                    if (res.status === 404) throw new Error('404');
+                    if (res.status === 403 || res.status === 429) throw new Error('rate');
+                    if (!res.ok) throw new Error('http' + res.status);
+                    data = await res.json();
+                    if (typeof xbGhScanCacheSet === 'function') xbGhScanCacheSet(_cacheKey, data);
+                }
                 st.liveData = {
                     isRepo: cfg.isRepo,
                     name: cfg.isRepo ? data.full_name : `@${data.login}`,
@@ -46046,6 +46076,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function switchBoostPlatform(platKey, brandKey = '', brandLabel = '', brandKw = '') {
             window._bstPlatform = platKey || 'github';
+            // Klik panel atas / kategori GitHub = balik ke keadaan awal
+            // GitHub Boost Service (Abie 2026-12-19).
+            if (window._bstPlatform === 'github') window._bstPanelTouched = false;
             window._bstOpenCat = '';
             window._smmState.subFilter = 'ALL';
             window._smmState.loadErr = '';
@@ -46798,6 +46831,21 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             `;
         }
 
+        // Cache hasil scan GitHub 10 menit: scan berulang target sama
+        // tidak menembak API lagi (anti rate limit tanpa token).
+        function xbGhScanCacheGet(key) {
+            try {
+                const raw = localStorage.getItem('xb_gh_scan_' + key);
+                if (!raw) return null;
+                const j = JSON.parse(raw);
+                if (!j || !j.d || (Date.now() - j.t) > 600000) return null;
+                return j.d;
+            } catch (e) { return null; }
+        }
+        function xbGhScanCacheSet(key, d) {
+            try { localStorage.setItem('xb_gh_scan_' + key, JSON.stringify({ t: Date.now(), d: d })); } catch (e) {}
+        }
+
         async function runWebDiagnostic() {
             const raw = document.getElementById('diagInput').value.trim();
             if (!raw) return showToast('Enter a GitHub username or owner/repo!');
@@ -46806,39 +46854,56 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             out.innerHTML = `<div style="font-weight:700;">⏳ Scanning ${clean} on GitHub...</div>`;
             try {
                 if (clean.includes('/')) {
-                    const r = await fetch(`https://api.github.com/repos/${clean}`);
-                    if (!r.ok) throw new Error('404');
-                    const d = await r.json();
+                    let d = xbGhScanCacheGet('repo:' + clean.toLowerCase());
+                    if (!d) {
+                        const r = await fetch(`https://api.github.com/repos/${clean.split('/').map(encodeURIComponent).join('/')}`, { headers: { Accept: 'application/vnd.github+json' } });
+                        if (r.status === 403 || r.status === 429) throw new Error('rate');
+                        if (!r.ok) throw new Error('404');
+                        d = await r.json();
+                        xbGhScanCacheSet('repo:' + clean.toLowerCase(), d);
+                    }
                     out.innerHTML = `
                         <div style="padding:14px;border-radius:12px;background:var(--bg-soft);border:1px solid var(--success);">
                             <div style="font-weight:800;color:var(--success);margin-bottom:4px;">🟢 REPOSITORY HEALTHY — ${d.full_name}</div>
-                            <div style="font-size:0.8rem;">⭐ Stars: <b>${d.stargazers_count}</b> • ⎇ Forks: <b>${d.forks_count}</b> • 👁️ Watchers: <b>${d.subscribers_count || d.watchers_count}</b> • Language: <b>${d.language || 'Multi'}</b></div>
+                            <div style="font-size:0.8rem;">⭐ Stars: <b>${Number(d.stargazers_count || 0)}</b> • ⎇ Forks: <b>${Number(d.forks_count || 0)}</b> • 👁️ Watchers: <b>${Number(d.subscribers_count || d.watchers_count || 0)}</b> • Language: <b>${escXbEx(d.language || 'Multi')}</b></div>
                         </div>
                     `;
                 } else {
-                    const r = await fetch(`https://api.github.com/users/${clean}`);
-                    if (r.status === 404) {
-                        out.innerHTML = `<div style="padding:14px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid var(--danger);color:var(--danger);font-weight:800;">🔴 SUSPENDED / SHADOWBANNED (404): @${clean} is not publicly visible!</div>`;
-                        return;
+                    let d = xbGhScanCacheGet('user:' + clean.toLowerCase());
+                    if (!d) {
+                        const r = await fetch(`https://api.github.com/users/${encodeURIComponent(clean)}`, { headers: { Accept: 'application/vnd.github+json' } });
+                        if (r.status === 404) {
+                            out.innerHTML = `<div style="padding:14px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid var(--danger);color:var(--danger);font-weight:800;">🔴 SUSPENDED / SHADOWBANNED (404): @${escXbEx(clean)} is not publicly visible!</div>`;
+                            return;
+                        }
+                        // 403/429 = rate limit, BUKAN data akun. Dulu respons
+                        // error ini dirender jadi @undefined (Abie 2026-12-19).
+                        if (r.status === 403 || r.status === 429) throw new Error('rate');
+                        if (!r.ok) throw new Error('http' + r.status);
+                        d = await r.json();
+                        if (!d || !d.login) throw new Error('rate');
+                        xbGhScanCacheSet('user:' + clean.toLowerCase(), d);
                     }
-                    const d = await r.json();
-                    const yr = d.created_at ? parseInt(d.created_at.substring(0, 4)) : 2026;
+                    const yr = d.created_at ? parseInt(d.created_at.substring(0, 4)) : 0;
                     const baseP = BASE_YEAR_PRICES[String(yr)] || 15;
-                    const estVal = baseP + (d.followers * 0.15) + (d.public_repos * 0.05);
+                    const estVal = baseP + (Number(d.followers || 0) * 0.15) + (Number(d.public_repos || 0) * 0.05);
                     out.innerHTML = `
                         <div style="padding:14px;border-radius:12px;background:var(--bg-soft);border:1px solid var(--success);display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-                            <img src="${escXbEx(d.avatar_url)}" style="width:52px;height:52px;border-radius:50%;border:2px solid var(--success);">
+                            <img src="${escXbEx(d.avatar_url || ('https://github.com/' + encodeURIComponent(d.login || clean) + '.png'))}" onerror="this.style.display='none'" style="width:52px;height:52px;border-radius:50%;border:2px solid var(--success);">
                             <div style="flex:1;">
-                                <div style="font-weight:800;color:var(--success);">🟢 ACCOUNT HEALTHY (200 OK) — @${d.login} (Year ${yr})</div>
+                                <div style="font-weight:800;color:var(--success);">🟢 ACCOUNT HEALTHY (200 OK) — @${escXbEx(d.login || clean)}${yr ? ' (Year ' + yr + ')' : ''}</div>
                                 <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:3px;">
-                                    👥 Followers: <b>${d.followers}</b> • 📁 Repos: <b>${d.public_repos}</b> • 🧮 Est. Market Valuation: <b style="color:var(--success);">${fmtPrice(estVal)}</b>
+                                    👥 Followers: <b>${Number(d.followers || 0)}</b> • 📁 Repos: <b>${Number(d.public_repos || 0)}</b> • 🧮 Est. Market Valuation: <b style="color:var(--success);">${fmtPrice(estVal)}</b>
                                 </div>
                             </div>
                         </div>
                     `;
                 }
             } catch (e) {
-                out.innerHTML = `<div style="color:var(--danger);font-weight:700;">❌ Target not found on GitHub!</div>`;
+                const _isIdD = (window.currentLang || 'EN') === 'ID';
+                out.innerHTML = (e && e.message === 'rate')
+                    ? `<div style="padding:14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid #f59e0b;color:#fbbf24;font-weight:800;">⏳ ${_isIdD ? 'GitHub API sedang membatasi permintaan, coba lagi sebentar.' : 'GitHub API rate limit reached, please try again shortly.'}</div>`
+                    : `<div style="color:var(--danger);font-weight:700;">❌ ${_isIdD ? 'Target tidak ditemukan di GitHub!' : 'Target not found on GitHub!'}</div>`;
             }
         }
 
@@ -53985,10 +54050,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (typeof enterGuestPreviewMode === 'function') enterGuestPreviewMode();
             else document.getElementById('enterpriseAuthGate').classList.remove('active');
             if (typeof switchTab === 'function') switchTab('home');
-            setTimeout(function () {
-                var vp = document.getElementById('mainViewport');
-                if (vp) vp.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }, 120);
+            // Jangan scrollIntoView mainViewport: itu menggeser halaman
+            // 96px dan menyisakan space besar di atas (Abie 2026-12-19).
+            window.scrollTo(0, 0);
         }
         function xbKerenLiveStock() {
             if (typeof window.xbOpenLiveStockPage === 'function') { window.xbOpenLiveStockPage(); return; }
@@ -56061,6 +56125,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
        khusus HP di semua kategori, Marketplace+Collection 1 kotak 110px tetap sama.
        PC tidak berubah; yang berganti hanya panel kategori terpilih di bawahnya. */
     .xb-gh-gabung-badges, .xb-gh-gabung-divider, .xb-gh-gabung-stats { display: none; }
+    @media (max-width: 959px) {
+        /* Anti space besar/glitch: browser jangan menggeser posisi scroll
+           sendiri saat konten berubah (Telegram Mini App + ganti tab). */
+        html, body, #mainViewport { overflow-anchor: none; }
+    }
     /* Wrapper sticky panel GitHub: di PC transparan (display:contents),
        tata letak PC persis seperti sebelumnya. */
     .xb-gh-sticky-wrap { display: contents; }
