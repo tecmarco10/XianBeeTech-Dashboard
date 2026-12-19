@@ -43929,6 +43929,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             omni:     {
                 key: 'omni', ico: '👑', label: 'Dev Stack Pro', short: 'Dev Stack', from: 8.00, scopes: 'repo + workflow + user',
                 desc: 'Complete 3-in-1 Developer Setup: Real Dev Repos + Pro README/Bio + Auto Workflow CI.',
+                panelDesc: '3-in-1 Setup: Dev Repos + README/Bio + Workflow CI',
                 svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></svg>`
             }
         };
@@ -46222,7 +46223,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (_bstTouched && isGithubBuilderSvc(_bstSvcKey)) {
                 const _bCfg = XB_GH_BUILDER_SVCS[_bstSvcKey];
                 _bstTitle = 'GitHub ' + _bCfg.label;
-                _bstKet = _bCfg.desc;
+                _bstKet = _bCfg.panelDesc || _bCfg.desc;
                 _bstBadges = ['BUILDER', _bstGhActive ? 'ACTIVE' : 'PRIMARY', 'PAT / STORE'];
                 _bstStats = [['FROM', _bCfg.from.toFixed(2) + ' USDT'], ['TYPE', 'BUILDER'], ['ACCESS', 'PAT / STORE'], ['TRACKER', '4-STEP']];
             } else if (_bstTouched && XB_BOOST_SVCS[_bstSvcKey]) {
@@ -52148,6 +52149,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['Stealth GitHub Actions CI cron to keep graph active.', 'Cron CI GitHub Actions stealth agar grafik tetap aktif.'],
             ['Unlock single achievements or Full 5/6 Badge Bundles.', 'Buka pencapaian satuan atau Paket Lencana Lengkap 5/6.'],
             ['Complete 3-in-1 Developer Setup: Real Dev Repos + Pro README/Bio + Auto Workflow CI.', 'Setup Developer 3-in-1 lengkap: Repo Dev Asli + README/Bio Pro + CI Workflow Otomatis.'],
+            ['3-in-1 Setup: Dev Repos + README/Bio + Workflow CI', 'Setup 3-in-1: Repo Dev + README/Bio + CI Workflow'],
             ['Full 2FA', '2FA Lengkap'],
             ['SPECIAL TIERS', 'TINGKATAN SPESIAL'],
             ['High Followers • Arctic Badge • High Contribution • 6 Badges', 'Followers Tinggi • Lencana Arctic • Kontribusi Tinggi • 6 Lencana'],
@@ -56517,20 +56519,51 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 </style>
 
 <style id="xbHeaderGapFixHp">
-    /* HP saja: jarak header -> konten eksplisit, satu sumber kebenaran.
-       Header shell: topbar padding-top 7px + shell 83px (padding 8+8,
-       baris 30+5+30, border 2) = tepi bawah shell tepat 90px.
-       Konten mulai 96px = gap tepat 6px di semua halaman HP.
-       Sebelumnya padding .main-area 98px + container 4px + margin JS
-       tebakan + sticky top 96 bertumpuk, di HP asli gap jadi ±22px
-       (screenshot Abie 2026-12-19 22.24 WIB). PC tidak disentuh. */
+    /* HP saja: jarak header -> konten tepat 6px di semua halaman.
+       Tepi bawah shell header DIUKUR dari perangkat asli (font/zoom/
+       browser beda-beda, angka tetap 96px bikin gap beda di HP Abie:
+       Wallet terlihat bukan 6px 2026-12-19 22.54 WIB). Script di
+       bawah mengisi --xb-content-top = tepi bawah shell + 6px;
+       konten + semua sticky (panel Market, switcher Wallet) memakai
+       nilai yang sama. Fallback 96px sebelum script jalan. PC utuh. */
     @media (max-width: 959px) {
-        .main-area { padding-top: 96px !important; margin-top: 0 !important; }
+        .main-area { padding-top: var(--xb-content-top, 96px) !important; margin-top: 0 !important; }
         .container { padding-top: 0 !important; margin-top: 0 !important; }
-        /* Wallet: switcher jadi kotak pertama tepat di 96px,
+        /* Wallet: switcher kotak pertama tepat di bawah header,
            padding kompensasi 34px lama tidak diperlukan lagi */
         .xb-wal-wrap:has(> #xbWalExSwitcher) { padding-top: 0 !important; }
+        #xbWalExSwitcher.xb-wal-switcher { top: var(--xb-content-top, 96px) !important; }
+        .xb-gh-sticky-wrap { top: var(--xb-content-top, 96px) !important; }
     }
 </style>
+<script>
+    // Ukur tepi bawah shell header HP -> --xb-content-top (gap 6px).
+    (function () {
+        function xbSyncContentTop() {
+            try {
+                if ((window.innerWidth || 1280) > 959) return;
+                var shell = document.querySelector('.xb-ex-topbar-shell');
+                if (!shell) return;
+                var b = shell.getBoundingClientRect().bottom;
+                if (b > 40 && b < 220) {
+                    document.documentElement.style.setProperty('--xb-content-top', Math.round(b + 6) + 'px');
+                }
+            } catch (e) {}
+        }
+        window.xbSyncContentTop = xbSyncContentTop;
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', xbSyncContentTop);
+        else xbSyncContentTop();
+        window.addEventListener('load', xbSyncContentTop);
+        window.addEventListener('resize', xbSyncContentTop);
+        window.addEventListener('orientationchange', function () { setTimeout(xbSyncContentTop, 120); });
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', xbSyncContentTop);
+        setTimeout(xbSyncContentTop, 300);
+        setTimeout(xbSyncContentTop, 1200);
+        try {
+            var shellEl = document.querySelector('.xb-ex-topbar-shell');
+            if (shellEl && window.ResizeObserver) new ResizeObserver(xbSyncContentTop).observe(shellEl);
+        } catch (e) {}
+    })();
+</script>
 </body>
 </html>
