@@ -45787,21 +45787,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return;
             }
 
-            const apiUrl = cfg.isRepo
-                ? `https://api.github.com/repos/${clean.split('/').map(encodeURIComponent).join('/')}`
-                : `https://api.github.com/users/${encodeURIComponent(clean)}`;
-
             try {
-                const _cacheKey = (cfg.isRepo ? 'repo:' : 'user:') + clean.toLowerCase();
-                let data = (typeof xbGhScanCacheGet === 'function') ? xbGhScanCacheGet(_cacheKey) : null;
-                if (!data) {
-                    const res = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
-                    if (res.status === 404) throw new Error('404');
-                    if (res.status === 403 || res.status === 429) throw new Error('rate');
-                    if (!res.ok) throw new Error('http' + res.status);
-                    data = await res.json();
-                    if (typeof xbGhScanCacheSet === 'function') xbGhScanCacheSet(_cacheKey, data);
-                }
+                const data = await xbGithubScanServer(clean, cfg.isRepo);
                 st.liveData = {
                     isRepo: cfg.isRepo,
                     name: cfg.isRepo ? data.full_name : `@${data.login}`,
@@ -46846,6 +46833,49 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             try { localStorage.setItem('xb_gh_scan_' + key, JSON.stringify({ t: Date.now(), d: d })); } catch (e) {}
         }
 
+
+        // Scan GitHub LEWAT SERVER (action xb_github_scan): IP pembeli
+        // tidak kena rate limit GitHub tanpa token (60/jam). Server
+        // cache 10 menit per target. Fallback langsung ke GitHub hanya
+        // bila backend lama belum kenal action ini (masa transisi deploy).
+        function xbGhClientId() {
+            try {
+                let id = localStorage.getItem('xb_client_id');
+                if (!id) { id = 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('xb_client_id', id); }
+                return id;
+            } catch (e) { return 'anon'; }
+        }
+        async function xbGithubScanServer(clean, isRepo) {
+            const cacheKey = (isRepo ? 'repo:' : 'user:') + clean.toLowerCase();
+            const hit = xbGhScanCacheGet(cacheKey);
+            if (hit) return hit;
+            let j = null;
+            try {
+                const res = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'xb_github_scan', target: clean, client_id: xbGhClientId() })
+                });
+                j = JSON.parse(await res.text());
+            } catch (e) { j = null; }
+            if (j && j.build) {
+                if (j.result && j.data) { xbGhScanCacheSet(cacheKey, j.data); return j.data; }
+                throw new Error(j.status === 'not_found' ? '404' : (j.status === 'rate_limited' ? 'rate' : 'http'));
+            }
+            // Backend lama (belum deploy xb_github_scan): fallback langsung.
+            const apiUrl = isRepo
+                ? `https://api.github.com/repos/${clean.split('/').map(encodeURIComponent).join('/')}`
+                : `https://api.github.com/users/${encodeURIComponent(clean)}`;
+            const r = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
+            if (r.status === 404) throw new Error('404');
+            if (r.status === 403 || r.status === 429) throw new Error('rate');
+            if (!r.ok) throw new Error('http' + r.status);
+            const d = await r.json();
+            if (!d || (isRepo ? !d.full_name : !d.login)) throw new Error('rate');
+            xbGhScanCacheSet(cacheKey, d);
+            return d;
+        }
+
         async function runWebDiagnostic() {
             const raw = document.getElementById('diagInput').value.trim();
             if (!raw) return showToast('Enter a GitHub username or owner/repo!');
@@ -46854,14 +46884,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             out.innerHTML = `<div style="font-weight:700;">⏳ Scanning ${clean} on GitHub...</div>`;
             try {
                 if (clean.includes('/')) {
-                    let d = xbGhScanCacheGet('repo:' + clean.toLowerCase());
-                    if (!d) {
-                        const r = await fetch(`https://api.github.com/repos/${clean.split('/').map(encodeURIComponent).join('/')}`, { headers: { Accept: 'application/vnd.github+json' } });
-                        if (r.status === 403 || r.status === 429) throw new Error('rate');
-                        if (!r.ok) throw new Error('404');
-                        d = await r.json();
-                        xbGhScanCacheSet('repo:' + clean.toLowerCase(), d);
-                    }
+                    const d = await xbGithubScanServer(clean, true);
                     out.innerHTML = `
                         <div style="padding:14px;border-radius:12px;background:var(--bg-soft);border:1px solid var(--success);">
                             <div style="font-weight:800;color:var(--success);margin-bottom:4px;">🟢 REPOSITORY HEALTHY — ${d.full_name}</div>
@@ -46869,20 +46892,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         </div>
                     `;
                 } else {
-                    let d = xbGhScanCacheGet('user:' + clean.toLowerCase());
-                    if (!d) {
-                        const r = await fetch(`https://api.github.com/users/${encodeURIComponent(clean)}`, { headers: { Accept: 'application/vnd.github+json' } });
-                        if (r.status === 404) {
+                    let d = null;
+                    try {
+                        d = await xbGithubScanServer(clean, false);
+                    } catch (eScan) {
+                        if (eScan && eScan.message === '404') {
                             out.innerHTML = `<div style="padding:14px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid var(--danger);color:var(--danger);font-weight:800;">🔴 SUSPENDED / SHADOWBANNED (404): @${escXbEx(clean)} is not publicly visible!</div>`;
                             return;
                         }
-                        // 403/429 = rate limit, BUKAN data akun. Dulu respons
-                        // error ini dirender jadi @undefined (Abie 2026-12-19).
-                        if (r.status === 403 || r.status === 429) throw new Error('rate');
-                        if (!r.ok) throw new Error('http' + r.status);
-                        d = await r.json();
-                        if (!d || !d.login) throw new Error('rate');
-                        xbGhScanCacheSet('user:' + clean.toLowerCase(), d);
+                        throw eScan;
                     }
                     const yr = d.created_at ? parseInt(d.created_at.substring(0, 4)) : 0;
                     const baseP = BASE_YEAR_PRICES[String(yr)] || 15;
@@ -46980,9 +46998,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 let profileUrl = '';
 
                 if (clean.includes('/')) {
-                    const r = await fetch(`https://api.github.com/repos/${clean}`);
-                    if (!r.ok) throw new Error('404');
-                    const d = await r.json();
+                    const d = await xbGithubScanServer(clean, true);
                     avatarImg = d.owner ? d.owner.avatar_url : '';
                     titleHeading = `REPOSITORY TELEMETRY • ${d.full_name}`;
                     profileUrl = d.html_url;
@@ -47003,13 +47019,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         </div>
                     `;
                 } else {
-                    const r = await fetch(`https://api.github.com/users/${clean}`);
-                    if (r.status === 404) {
-                        out.innerHTML = `<div style="padding:14px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid var(--danger);color:var(--danger);font-weight:800;">🔴 SUSPENDED / 404 NOT FOUND: @${clean} is not publicly available!</div>`;
-                        return;
+                    let d = null;
+                    try {
+                        d = await xbGithubScanServer(clean, false);
+                    } catch (eScan2) {
+                        if (eScan2 && eScan2.message === '404') {
+                            out.innerHTML = `<div style="padding:14px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid var(--danger);color:var(--danger);font-weight:800;">🔴 SUSPENDED / 404 NOT FOUND: @${clean} is not publicly available!</div>`;
+                            return;
+                        }
+                        throw eScan2;
                     }
-                    if (!r.ok) throw new Error('404');
-                    const d = await r.json();
                     const createdYear = d.created_at ? parseInt(d.created_at.substring(0, 4)) : 2026;
                     const baseYrPrice = BASE_YEAR_PRICES[String(createdYear)] || 4.5;
 
@@ -49143,21 +49162,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         return;
                     }
 
-                    const scrollY = (window.scrollY || window.pageYOffset || 0) + (mainArea.scrollTop || 0);
-                    const shell = document.querySelector('.xb-ex-topbar-shell') || document.querySelector('.topbar');
-                    if (shell && scrollY < 6) {
-                        const sRect = shell.getBoundingClientRect();
-                        const firstBox = findFirstVisualBox(cont);
-                        if (sRect.bottom > 40 && firstBox) {
-                            const curMargin = parseFloat(getComputedStyle(cont).marginTop) || 0;
-                            const actualGap = firstBox.getBoundingClientRect().top - sRect.bottom;
-                            const targetGap = 6;
-                            if (Math.abs(actualGap - targetGap) > 1) {
-                                const nextMargin = Math.max(-40, Math.round(curMargin + (targetGap - actualGap)));
-                                cont.style.setProperty('margin-top', nextMargin + 'px', 'important');
-                            }
-                        }
-                    }
+                    // Jarak header->konten TIDAK lagi diatur JS margin
+                    // (akar gap besar di HP asli 2026-12-19: margin hasil
+                    // tebakan first-visual-box + sticky offset bertumpuk
+                    // dengan padding .main-area). Sekarang eksplisit di CSS
+                    // #xbHeaderGapFixHp: .main-area padding-top 96px =
+                    // header shell bottom 90px + gap 6px, container 0.
+                    cont.style.removeProperty('margin-top');
 
                     const bNav = document.querySelector('.mobile-bottom-nav, .bottom-nav, .mobile-nav');
                     if (bNav) {
@@ -56502,6 +56513,23 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             body .xb-bst-detail110 .xb-bst-svc-btn span.t { font-size: 10px !important; }
             body .xb-bst-detail110 .xb-bst-bcard .ot { font-size: 10px !important; }
         }
+    }
+</style>
+
+<style id="xbHeaderGapFixHp">
+    /* HP saja: jarak header -> konten eksplisit, satu sumber kebenaran.
+       Header shell: topbar padding-top 7px + shell 83px (padding 8+8,
+       baris 30+5+30, border 2) = tepi bawah shell tepat 90px.
+       Konten mulai 96px = gap tepat 6px di semua halaman HP.
+       Sebelumnya padding .main-area 98px + container 4px + margin JS
+       tebakan + sticky top 96 bertumpuk, di HP asli gap jadi ±22px
+       (screenshot Abie 2026-12-19 22.24 WIB). PC tidak disentuh. */
+    @media (max-width: 959px) {
+        .main-area { padding-top: 96px !important; margin-top: 0 !important; }
+        .container { padding-top: 0 !important; margin-top: 0 !important; }
+        /* Wallet: switcher jadi kotak pertama tepat di 96px,
+           padding kompensasi 34px lama tidak diperlukan lagi */
+        .xb-wal-wrap:has(> #xbWalExSwitcher) { padding-top: 0 !important; }
     }
 </style>
 </body>
