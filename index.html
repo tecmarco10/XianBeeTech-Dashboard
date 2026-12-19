@@ -27616,7 +27616,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     const maxCap = (typeof getBoostMaxQtyCap === 'function') ? getBoostMaxQtyCap() : 400;
                     const isBldr = (typeof isGithubBuilderSvc === 'function') && isGithubBuilderSvc(window._bstState && window._bstState.svc);
                     const bMeta = isBldr ? computeGithubBuilderOrderMeta() : null;
-                    topBento.appendChild(buildDesktopPlatformHeroEl({
+                    const _bstDupHeroEl = buildDesktopPlatformHeroEl({
                         title: isBldr ? `GitHub ${bMeta.cfg.label}` : 'GitHub Boost Service',
                         subtitle: isBldr ? bMeta.cfg.desc : 'Followers • Stars • Commits • Repos • Badges • Omni 3-in-1',
                         iconSvg: GH_SVG_EMBLEM,
@@ -27626,7 +27626,9 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         hpPanel110: isBldr,
                         hpBadges: ['BUILDER', 'ACTIVE', 'PAT / STORE'],
                         hpStats: isBldr ? [['FROM', bMeta.cfg.from.toFixed(2) + ' USDT'], ['TYPE', 'BUILDER'], ['ACCESS', 'PAT / STORE'], ['TRACKER', '4-STEP']] : []
-                    }));
+                    });
+                    _bstDupHeroEl.classList.add('xb-bst-dup-hero');
+                    topBento.appendChild(_bstDupHeroEl);
                     topBento.appendChild(buildDesktopVipCollectionEl({
                         colTitle: isBldr ? 'XianBee Account Builder Desk' : 'XianBee GitHub Boost Desk',
                         colSubtitle: isBldr ? 'Temporary PAT Safe (Revokable) • Or Upgrade XianBee Accounts' : 'Natural Drip-Feed • Anti-Drop • Auto 5% Bulk Discount',
@@ -44009,6 +44011,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function applyBuilderPreset(svcKey, overrides = {}) {
+            window._bstPanelTouched = true;
             window._bstState.svc = svcKey;
             Object.assign(window._bstBuilderState, overrides);
             renderViewport();
@@ -45600,6 +45603,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function setBoostTerminalSvc(svcKey) {
+            window._bstPanelTouched = true;
             const prevIsRepo = XB_BOOST_SVCS[window._bstState.svc]?.isRepo;
             const nextIsRepo = XB_BOOST_SVCS[svcKey]?.isRepo;
             window._bstState.svc = svcKey;
@@ -45660,6 +45664,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function applyBoostPreset(svc, speed, qty) {
+            window._bstPanelTouched = true;
             window._bstState.svc = svc;
             window._bstState.speed = speed;
             window._bstState.qty = qty;
@@ -46182,46 +46187,36 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `;
             }
 
-            // Panel atas Boost 110px HP (varian 1 Persis GitHub, disetujui Abie):
-            // GitHub = persis contoh; kategori lain (Social Media/E-Commerce/
-            // Streaming/Web & Others) gaya sama, judul/logo/warna asli kategori,
-            // statistik dari data asli (jumlah platform + layanan live bila termuat).
-            // PC memakai hero lama persis (xb-bst-pc-hero), tidak berubah.
-            const _bstPlatGroup = { instagram:'socmed', tiktok:'socmed', youtube:'socmed', twitter:'socmed', telegram:'socmed', facebook:'socmed', ecommerce:'ecom', stream:'stream', webpro:'webpro' };
-            const _bstPanelGrp = visibleBoostGroups.find(g => g.key === (openCat || _bstPlatGroup[curPlat] || ''));
-            const _bstIsGh = !_bstPanelGrp;
-            const _bstPanelActive = _bstIsGh
-                ? (curPlat === 'github' && !openCat)
-                : _bstPanelGrp.options.some(o => o.api === curPlat);
+            // Panel atas Boost SATU saja (Abie 2026-12-19 malam): kotak
+            // GitHub Boost Service WAJIB selalu ada seperti panel GitHub
+            // Marketplace, tidak hilang/berubah saat kategori lain diklik.
+            // Isinya berubah mengikuti klik KHUSUS GitHub (layanan Account
+            // Builder / metric publik); Social Media dll tidak dirombak.
+            const _bstGhActive = (curPlat === 'github' && !openCat);
+            const _bstSvcKey = (window._bstState && window._bstState.svc) || 'followers';
+            const _bstTouched = Boolean(window._bstPanelTouched);
             let _bstTitle, _bstKet, _bstColl, _bstLogo, _bstAcc, _bstBg1, _bstBg2, _bstBadges, _bstStats;
-            if (_bstIsGh) {
+            _bstColl = 'XianBee Boost Collection';
+            _bstLogo = GH_SVG_EMBLEM;
+            _bstAcc = '#e879f9'; _bstBg1 = '#22104d'; _bstBg2 = '#131a36';
+            if (_bstTouched && isGithubBuilderSvc(_bstSvcKey)) {
+                const _bCfg = XB_GH_BUILDER_SVCS[_bstSvcKey];
+                _bstTitle = 'GitHub ' + _bCfg.label;
+                _bstKet = _bCfg.desc;
+                _bstBadges = ['BUILDER', _bstGhActive ? 'ACTIVE' : 'PRIMARY', 'PAT / STORE'];
+                _bstStats = [['FROM', _bCfg.from.toFixed(2) + ' USDT'], ['TYPE', 'BUILDER'], ['ACCESS', 'PAT / STORE'], ['TRACKER', '4-STEP']];
+            } else if (_bstTouched && XB_BOOST_SVCS[_bstSvcKey]) {
+                const _mCfg = XB_BOOST_SVCS[_bstSvcKey];
+                const _mPrice = _mCfg.tiers.reg.p.toFixed(2);
+                _bstTitle = 'GitHub ' + _mCfg.label;
+                _bstKet = (_mCfg.isRepo ? 'Repository' : 'Profile') + ' • ' + _mPrice + ' USDT/u • Live 4-Step Tracker';
+                _bstBadges = ['PRIMARY', _bstGhActive ? 'ACTIVE' : 'PRIMARY', 'LIVE TRACKER'];
+                _bstStats = [['START', _mPrice + ' USDT'], ['TARGET', _mCfg.isRepo ? 'REPOSITORY' : 'PROFILE'], ['MAX CAP', String(getBoostMaxQtyCap())], ['TRACKER', '4-STEP']];
+            } else {
                 _bstTitle = 'GitHub Boost Service';
                 _bstKet = 'Followers • Stars • Forks • Watch • Live 4-Step Tracker';
-                _bstColl = 'XianBee Boost Collection';
-                _bstLogo = GH_SVG_EMBLEM;
-                _bstAcc = '#e879f9'; _bstBg1 = '#22104d'; _bstBg2 = '#131a36';
-                _bstBadges = ['PRIMARY', _bstPanelActive ? 'ACTIVE' : 'SELECT', 'LIVE TRACKER'];
+                _bstBadges = ['PRIMARY', _bstGhActive ? 'ACTIVE' : 'PRIMARY', 'LIVE TRACKER'];
                 _bstStats = [['SERVICES', '6+'], ['START', '0.30 USDT'], ['TRACKER', '4-STEP'], ['DELIVERY', 'Instant']];
-            } else {
-                const _pInfo = XB_SMM_PLATFORMS[_bstPanelGrp.options[0].api] || {};
-                const _liveList = _bstPanelActive ? getSmmBrandFilteredList(curPlat) : [];
-                const _fx = Math.max(14000, Number(liveUsdtIdrRate || 18195));
-                const _rates = _liveList.map(svc => Number(svc.sell_1k_idr || 0) / _fx).filter(v => v > 0);
-                const _minRate = _rates.length ? Math.min(..._rates) : 0;
-                _bstTitle = _bstPanelGrp.title + ' Boost Service';
-                _bstKet = _bstPanelGrp.options.map(o => o.short).join(' • ');
-                _bstColl = 'XianBee ' + _bstPanelGrp.title + ' Collection';
-                _bstLogo = XB_MP_SVGS[_bstPanelGrp.ico] || XB_MP_SVGS.webpro;
-                // Warna disamakan semua gradasi XianBee (Abie 2026-12-19):
-                // kategori lain tidak lagi warna sendiri-sendiri.
-                _bstAcc = '#e879f9'; _bstBg1 = '#22104d'; _bstBg2 = '#131a36';
-                _bstBadges = [_bstPanelGrp.title.toUpperCase(), _bstPanelActive ? 'ACTIVE' : 'SELECT', 'LIVE SMM'];
-                _bstStats = [
-                    ['PLATFORMS', String(_bstPanelGrp.options.length)],
-                    ['SERVICES', _liveList.length ? String(_liveList.length) : 'Live'],
-                    ['MODE', 'SMM'],
-                    ['START/1K', _minRate ? _minRate.toFixed(2) + ' USDT' : 'Live']
-                ];
             }
             const _bstBadgeIco = [
                 '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-1.5 1.2-2 5-2 5s3.8-.5 5-2M14 4c3-2 7-2 7-2s0 4-2 7l-8 8H7v-4z"/><circle cx="15" cy="9" r="2"/></svg>',
@@ -46245,7 +46240,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const box = document.createElement('div');
             box.className = 'xb-bst-opt-a';
             box.innerHTML = `
-                <button type="button" class="xb-hero-plat-card xb-bst-panel110 ${_bstIsGh ? '' : 'is-cat'} ${_bstPanelActive ? 'active' : ''}" style="--bst-acc:${_bstAcc};--bst-bg1:${_bstBg1};--bst-bg2:${_bstBg2};" onclick="${_bstIsGh ? "switchBoostPlatform('github')" : `toggleBoostCatBox('${_bstPanelGrp.key}')`}">
+                <button type="button" class="xb-hero-plat-card xb-bst-panel110 ${_bstGhActive ? 'active' : ''}" style="--bst-acc:${_bstAcc};--bst-bg1:${_bstBg1};--bst-bg2:${_bstBg2};" onclick="switchBoostPlatform('github')">
                     <span class="xb-bst-pc-hero">
                     <span class="xb-hero-plat-top">
                         <span class="xb-hero-plat-logo xb-ex-gh-badge">${GH_SVG_EMBLEM}</span>
@@ -49189,7 +49184,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
                         // 2. Ambil 4 tombol VISIBLE untuk SELECT GITHUB METRIC / PUBLIC METRICS
                         const metBtns = Array.from(container.querySelectorAll('button')).filter(b =>
-                            isElVisible(b) &&
+                            isElVisible(b) && !b.classList.contains('xb-bst-panel110') &&
                             /\b(Followers|Stars|Forks|Watchers)\b/i.test(b.textContent || '') &&
                             /(USDT\/u|Rp)/i.test(b.textContent || '')
                         );
@@ -52065,6 +52060,18 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['GitHub Account', 'Akun GitHub'],
             ['FLOOR PRICE', 'HARGA MULAI'],
             ['ACCESS', 'AKSES'],
+            ['TYPE', 'TIPE'],
+            ['TRACKER', 'PELACAK'],
+            ['MAX CAP', 'MAKS'],
+            ['FROM', 'MULAI'],
+            ['TARGET', 'TARGET'],
+            ['BUILDER', 'BUILDER'],
+            ['Backdated green contribution graph (1K–200K commits).', 'Grafik kontribusi hijau backdated (1K–200K commit).'],
+            ['Authentic niche developer repositories with code & README.', 'Repositori developer niche asli dengan kode & README.'],
+            ['Custom Pro Profile README + Bio, Company & Location.', 'README Profil Pro khusus + Bio, Perusahaan & Lokasi.'],
+            ['Stealth GitHub Actions CI cron to keep graph active.', 'Cron CI GitHub Actions stealth agar grafik tetap aktif.'],
+            ['Unlock single achievements or Full 5/6 Badge Bundles.', 'Buka pencapaian satuan atau Paket Lencana Lengkap 5/6.'],
+            ['Complete 3-in-1 Developer Setup: Real Dev Repos + Pro README/Bio + Auto Workflow CI.', 'Setup Developer 3-in-1 lengkap: Repo Dev Asli + README/Bio Pro + CI Workflow Otomatis.'],
             ['Full 2FA', '2FA Lengkap'],
             ['SPECIAL TIERS', 'TINGKATAN SPESIAL'],
             ['High Followers • Arctic Badge • High Contribution • 6 Badges', 'Followers Tinggi • Lencana Arctic • Kontribusi Tinggi • 6 Lencana'],
@@ -56192,6 +56199,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     .xb-bst-pc-hero { display: contents; }
     @media (max-width: 959px) {
         .xb-bst-pc-hero { display: none !important; }
+        /* Satu panel saja: hero dobel di bawah kategori dihapus di HP
+           (Abie 2026-12-19 malam), PC tetap persis. */
+        body .xb-hero-plat-card.xb-bst-panel110.xb-bst-dup-hero, body .xb-hero-plat-card.xb-bst-dup-hero { display: none !important; }
+        body .xb-bst-opt-a { gap: 6px !important; margin-bottom: 6px !important; }
+        body .xb-bst-opt-a .xb-bst-cat-grid { gap: 6px !important; }
         body .xb-hero-plat-card.xb-bst-panel110 {
             display: flex !important; flex-direction: column !important;
             height: 110px !important; min-height: 0 !important;
@@ -56202,19 +56214,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             background:
                 linear-gradient(135deg, var(--bst-bg1, #22104d) 0%, var(--bst-bg2, #131a36) 55%, #2b0f33 100%) padding-box,
                 linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
-            box-shadow: 0 0 12px rgba(232,121,249,.35), 0 0 22px rgba(34,211,238,.2), inset 0 0 16px rgba(129,140,248,.15) !important;
+            box-shadow: 0 0 14px rgba(232,121,249,.45), 0 0 26px rgba(34,211,238,.25), inset 0 0 18px rgba(129,140,248,.18) !important;
         }
-        /* Semua kategori Boost warna sama gradasi XianBee, tanpa grid
-           (contoh varian 1 disetujui Abie 2026-12-19). */
-        body .xb-hero-plat-card.xb-bst-panel110.is-cat {
-            background:
-                linear-gradient(135deg, #22104d 0%, #131a36 55%, #2b0f33 100%) padding-box,
-                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+        body .xb-hero-plat-card.xb-bst-panel110::before {
+            content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+            background-image:
+                linear-gradient(rgba(148,163,184,.10) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148,163,184,.10) 1px, transparent 1px);
+            background-size: 18px 18px;
         }
         .xb-bst-hp-panel {
             display: flex; flex-direction: column; width: 100%;
-            position: relative; z-index: 2;
+            position: relative; z-index: 2; flex-shrink: 0;
         }
+        .xb-bst-p110-top, .xb-bst-p110-ket { flex-shrink: 0; }
         .xb-bst-p110-top {
             display: grid; grid-template-columns: 22px minmax(0,1fr) 22px;
             align-items: center; gap: 8px; width: 100%;
@@ -56222,17 +56235,18 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         .xb-bst-p110-logo {
             width: 22px; height: 22px; border-radius: 50%;
             background: #0d1117; border: 1px solid rgba(232,121,249,.8);
+            box-shadow: 0 0 8px rgba(232,121,249,.6);
             display: flex; align-items: center; justify-content: center;
         }
-        .xb-bst-p110-logo svg { width: 16px; height: 16px; display: block; }
+        .xb-bst-p110-logo svg { width: 15px; height: 15px; display: block; }
         .xb-bst-p110-title {
             font-size: 17.5px; font-weight: 800; letter-spacing: .2px;
             line-height: 1.1; text-align: center; white-space: nowrap;
             -webkit-background-clip: text; background-clip: text; color: transparent;
         }
         .xb-bst-p110-ket {
-            font-family: 'JetBrains Mono', ui-monospace, monospace;
-            font-size: 8.6px; font-weight: 700; text-align: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8.6px; font-weight: 700; letter-spacing: .1px; text-align: center;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
             margin-top: 1px; line-height: 1.15; width: 100%;
         }
@@ -56242,14 +56256,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
         .xb-bst-p110-seg {
             flex: 1 1 auto; height: 1px; margin: 0 8px; border-radius: 1px;
-            background: linear-gradient(90deg,#22d3ee,#a78bfa,#e879f9,#fb7185); opacity: .9;
+            background: linear-gradient(90deg,#22d3ee,#a78bfa,#e879f9,#fb7185); opacity: .95; box-shadow: 0 0 6px rgba(232,121,249,.7);
         }
         .xb-bst-p110-badge {
             display: inline-flex; align-items: center; justify-content: center; gap: 3px;
             font-size: 6.5px; font-weight: 900; letter-spacing: .7px;
             padding: 2px 8px; border-radius: 99px; white-space: nowrap; line-height: 1.25;
-            color: #a5f3fc; background: rgba(8,145,178,.14);
-            border: 1px solid rgba(34,211,238,.55);
+            color: #22d3ee; background: rgba(34,211,238,.10);
+            border: 1px solid rgba(34,211,238,.75);
         }
         .xb-bst-p110-badges .xb-bst-p110-badge:first-child,
         .xb-bst-p110-badges .xb-bst-p110-badge:last-child { min-width: 94px; }
@@ -56259,14 +56273,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             margin-top: 3px; flex-shrink: 0; width: 100%;
         }
         .xb-bst-p110-coll-txt {
-            font-size: 11.5px; font-weight: 800; letter-spacing: .3px;
+            font-size: 11.5px; font-weight: 800; letter-spacing: .4px;
             white-space: nowrap; line-height: 1.15;
             -webkit-background-clip: text; background-clip: text; color: transparent;
         }
         .xb-bst-p110-check { width: 15px; height: 15px; flex: 0 0 auto; display: block; }
         .xb-bst-p110-stats {
             display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
-            gap: 6px; width: 100%; margin-top: 3px; flex-shrink: 0;
+            gap: 6px; width: 100%; margin-top: 2px; flex-shrink: 0;
         }
         .xb-bst-p110-stat {
             background: rgba(5,7,14,.55); border: 1px solid rgba(148,163,184,.25);
@@ -56287,6 +56301,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             .xb-bst-p110-coll-txt { font-size: 10.5px; }
             .xb-bst-p110-check { width: 14px; height: 14px; }
             .xb-bst-p110-stat b { font-size: 8.6px; }
+            .xb-bst-p110-badges { margin-top: 6px; }
             .xb-bst-p110-badge { font-size: 6px; padding: 2px 6px; letter-spacing: .5px; }
             .xb-bst-p110-badges .xb-bst-p110-badge:first-child,
             .xb-bst-p110-badges .xb-bst-p110-badge:last-child { min-width: 88px; }
