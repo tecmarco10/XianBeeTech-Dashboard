@@ -44089,7 +44089,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 .replace(/^@+/, '')
                 .replace(/\/+$/, '')
                 .trim();
+            s = s.replace(/\s+/g, '');
             if (svcKey === 'followers' && s.includes('/')) s = s.split('/')[0];
+            if (svcKey !== 'followers' && s.includes('/')) s = s.split('/').filter(Boolean).slice(0, 2).join('/');
             return s;
         }
 
@@ -45349,7 +45351,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     <div class="xb-bldr-opt-grid cols-2 xb-bst-access-hp" style="margin-bottom:6px;">
                         <button type="button" class="xb-bldr-opt-pill xb-bst-acard ${b.accessMode === 'pat' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','pat')">
                             <span class="ot">Temporary Classic PAT</span>
-                            <span class="os">Scopes: ${meta.scopes}. Token sementara, cabut kapan aja.</span>
+                            <span class="os">Scopes: ${meta.scopes}. Temporary token, revoke anytime.</span>
                         </button>
                         <button type="button" class="xb-bldr-opt-pill xb-bst-acard ${b.accessMode === 'store' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','store')">
                             <span class="ot">Upgrade XianBee Account</span>
@@ -45738,21 +45740,32 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 box.innerHTML = `<div style="font-family:'JetBrains Mono',monospace;font-size:0.64rem;color:#38bdf8;font-weight:700;">⏳ Scanning live GitHub API for <b>${clean}</b>...</div>`;
             }
 
-            if (cfg.isRepo && !clean.includes('/')) {
+            const _isId = (window.currentLang || 'EN') === 'ID';
+            const _userOk = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(clean);
+            const _repoOk = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/.test(clean);
+            if (cfg.isRepo ? !_repoOk : !_userOk) {
                 st.liveData = null;
                 st.capInfo = null;
-                st.liveError = `Format must be owner/repo (example: vercel/next.js) for ${cfg.label}.`;
+                // Saat masih mengetik (auto-scan) jangan tampilkan error merah;
+                // error format hanya bila tombol Scan diklik.
+                st.liveError = showAlert
+                    ? (cfg.isRepo
+                        ? (_isId ? `Format harus owner/repo (contoh: tecmarco10/XianBeeTech-Dashboard) untuk ${cfg.label}.` : `Format must be owner/repo (example: tecmarco10/XianBeeTech-Dashboard) for ${cfg.label}.`)
+                        : (_isId ? `Masukkan username GitHub yang valid untuk ${cfg.label}.` : `Enter a valid GitHub username for ${cfg.label}.`))
+                    : '';
                 updateBoostProjectionBox();
                 return;
             }
 
             const apiUrl = cfg.isRepo
-                ? `https://api.github.com/repos/${clean}`
-                : `https://api.github.com/users/${clean.split('/')[0]}`;
+                ? `https://api.github.com/repos/${clean.split('/').map(encodeURIComponent).join('/')}`
+                : `https://api.github.com/users/${encodeURIComponent(clean)}`;
 
             try {
-                const res = await fetch(apiUrl);
-                if (!res.ok) throw new Error('404');
+                const res = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
+                if (res.status === 404) throw new Error('404');
+                if (res.status === 403 || res.status === 429) throw new Error('rate');
+                if (!res.ok) throw new Error('http' + res.status);
                 const data = await res.json();
                 st.liveData = {
                     isRepo: cfg.isRepo,
@@ -45769,7 +45782,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } catch (e) {
                 st.liveData = null;
                 st.capInfo = null;
-                st.liveError = `Target "${clean}" not found on GitHub (404 / Private).`;
+                const _id2 = (window.currentLang || 'EN') === 'ID';
+                st.liveError = (e && e.message === 'rate')
+                    ? (_id2 ? 'GitHub API sedang membatasi permintaan, coba lagi sebentar.' : 'GitHub API rate limit reached, please try again shortly.')
+                    : (e && e.message === '404')
+                        ? (_id2 ? `Target "${clean}" tidak ditemukan di GitHub (404 / Private).` : `Target "${clean}" not found on GitHub (404 / Private).`)
+                        : (_id2 ? 'Koneksi ke GitHub gagal, coba lagi.' : 'Could not reach GitHub, please try again.');
                 updateBoostProjectionBox();
             }
         }
@@ -45890,8 +45908,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (inp) inp.focus();
                 return null;
             }
-            if (calc.cfg.isRepo && !cleanTarget.includes('/')) {
+            if (calc.cfg.isRepo && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/.test(cleanTarget)) {
                 showToast('⚠️ Repository boost requires owner/repo format!');
+                return null;
+            }
+            if (!calc.cfg.isRepo && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(cleanTarget)) {
+                showToast('⚠️ Enter a valid GitHub @username first!');
                 return null;
             }
             const remFresh = getBoostTargetRemainingFresh();
@@ -52199,6 +52221,151 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['Link toko atau produk Shopee / Tokopedia', 'Shopee / Tokopedia store or product link'],
             ['Link Spotify, Twitch, Discord, Threads, atau WA', 'Spotify, Twitch, Discord, Threads, or WA link'],
             ['https://yourwebsite.com atau link LinkedIn', 'https://yourwebsite.com or LinkedIn link'],
+            ['Use your XianBee store account, no PAT needed.', 'Pakai akun dari store XianBee, tanpa PAT.'],
+            ['Temporary token, revoke anytime.', 'Token sementara, cabut kapan aja.'],
+            ['No services match the current filter.', 'Tidak ada layanan yang cocok dengan filter saat ini.'],
+            ['Enter a public repo link in owner/repo format!', 'Masukkan link repo publik format owner/repo!'],
+            ['Enter a valid GitHub Classic PAT Token (ghp_...)!', 'Masukkan Classic PAT Token GitHub yang valid (ghp_...)!'],
+            ['Enter the @username or Invoice ID of your XianBee purchase!', 'Masukkan @username atau Invoice ID akun belian XianBee!'],
+            ['Enter @username or owner/repo!', 'Masukkan @username atau owner/repo!'],
+            ['PUBLIC METRICS', 'METRIK PUBLIK'],
+            ['ACCOUNT BUILDER (6 SERVICES)', 'PEMBANGUN AKUN (6 LAYANAN)'],
+            ['ACCOUNT ACCESS METHOD', 'METODE AKSES AKUN'],
+            ['TARGET PUBLIC REPOSITORY (OWNER/REPO)', 'TARGET REPOSITORI PUBLIK (OWNER/REPO)'],
+            ['NO PAT NEEDED', 'TANPA PAT'],
+            ['Revoke anytime after done', 'Cabut kapan aja setelah selesai'],
+            ['Input @user / Invoice ID', 'Masukkan @user / Invoice ID'],
+            ["Example: 1234567890", "Contoh: 1234567890"],
+            ["Example: 081234567890", "Contoh: 081234567890"],
+            ["Paste directly into the address field.", "Paste langsung ke kolom alamat."],
+            ["At least 1 coin/network must stay active!", "Minimal 1 koin/jaringan harus tetap aktif!"],
+            ["At least 1 network must stay active!", "Minimal 1 jaringan harus tetap aktif!"],
+            ["Sync failed. Make sure Kode.gs is deployed.", "Sync gagal. Pastikan Kode.gs sudah di-deploy."],
+            ["Failed to connect to Google Sheets.", "Gagal konek ke Google Sheets."],
+            ["Search BCA, BRI, Bank Rakyat Indonesia, Mandiri...", "Cari BCA, BRI, Bank Rakyat Indonesia, Mandiri..."],
+            ["Search DANA, OVO, GoPay, ShopeePay, LinkAja...", "Cari DANA, OVO, GoPay, ShopeePay, LinkAja..."],
+            ["Insufficient wallet balance.", "Saldo wallet tidak mencukupi."],
+            ["Auto-Refund complete! USDT balance returned.", "Auto-Refund selesai! Saldo USDT sudah kembali."],
+            ["Enter your 6-digit PIN.", "Masukkan 6 digit PIN."],
+            ["Wrong PIN! Please try again.", "PIN salah! Silakan coba lagi."],
+            ["Please log in / sign in before depositing!", "Silakan Login / Sign In dulu sebelum deposit!"],
+            ["Failed to connect to the deposit server.", "Gagal terhubung ke server deposit."],
+            ["OxaPay invoice expired. Please create a new one.", "Invoice OxaPay sudah kadaluarsa. Silakan buat baru."],
+            ["Failed to read the image.", "Gagal baca gambar."],
+            ["Failed to read the image file.", "Gagal membaca file gambar."],
+            ["Order not found", "Order tidak ditemukan"],
+            ["Failed to fetch Convert IDR details.", "Gagal mengambil detail Convert IDR."],
+            ["Send Proof to Buyer DM & Finish", "Kirim Bukti ke DM Pembeli & Selesai"],
+            ["Failed to connect to the server.", "Gagal koneksi ke server."],
+            ["Transferred (Proof)", "Sudah Transfer (Bukti)"],
+            ["OXAPAY INSUFFICIENT BALANCE", "OXAPAY SALDO KURANG"],
+            ["Tap Transferred then upload proof:", "Tap Sudah Transfer lalu upload bukti:"],
+            ["Transferred (Upload Proof)", "Sudah Transfer (Upload Bukti)"],
+            ["Reject & Refund Balance", "Tolak & Refund Saldo"],
+            ["Failed to sync Bot Menu status.", "Gagal sync status Bot Menu."],
+            ["All Web test notifications cleared!", "Semua notif tes Web berhasil dibersihkan!"],
+            ["Failed to delete Web test notifications.", "Gagal menghapus notif tes Web."],
+            ["Enter Executive Admin Secret Key:", "Masukkan Executive Admin Secret Key:"],
+            ["Enter Admin Secret Key!", "Masukkan Admin Secret Key!"],
+            ["Failed to verify with the server.", "Gagal verifikasi ke server."],
+            ["Failed to process the image, try another file.", "Gagal memproses gambar, coba file lain."],
+            ["Logo & size updated permanently across the Web App!", "Logo & ukuran berhasil diupdate permanen ke seluruh Web App!"],
+            ["Logo updated locally — check connection to sync to Cloud.", "Logo diupdate lokal — cek koneksi untuk sync Cloud."],
+            ["Check Status", "Cek Status"],
+            ["Done!", "Selesai!"],
+            ["Active", "Aktif"],
+            ["No ACTIVE accounts to check age for!", "Tidak ada akun ACTIVE untuk dicek umurnya!"],
+            ["No token check results yet!", "Belum ada hasil pengecekan token!"],
+            ["No active tokens!", "Tidak ada token aktif!"],
+            ["No active usernames!", "Tidak ada username aktif!"],
+            ["Apps Script response is not JSON (Deploy -> New version required)", "Respon Apps Script bukan JSON (wajib Deploy -> New version)"],
+            ["Connection dropped briefly", "Koneksi terputus sesaat"],
+            ["Failed to send batch to Google Sheet", "Gagal mengirim batch ke Google Sheet"],
+            ["Failed to save PAT to PAT_Age_Audit:", "Gagal simpan PAT ke PAT_Age_Audit:"],
+            ["Failed to connect while saving PAT to PAT_Age_Audit.", "Gagal koneksi saat simpan PAT ke PAT_Age_Audit."],
+            ["Failed to match sheet:", "Gagal mencocokkan sheet:"],
+            ["Connection error while matching sheet.", "Error koneksi saat mencocokkan sheet."],
+            ["No ACTIVE PAT tokens to pair yet!", "Belum ada PAT token ACTIVE untuk dipasangkan!"],
+            ["Failed to pair PAT Tokens to Google Sheet.", "Gagal memasangkan PAT Token ke Google Sheet."],
+            ["Scan complete: no dead accounts or username changes in the sheet.", "Scan selesai: tidak ada akun mati maupun perubahan username di sheet."],
+            ["Failed to scan Google Sheet.", "Gagal memindai Google Sheet."],
+            ["No dead accounts or username changes found yet!", "Belum ada temuan akun mati atau perubahan username!"],
+            ["Saved globally for all buyers!", "Tersimpan global ke semua pembeli!"],
+            ["All categories shown!", "Semua kategori ditampilkan!"],
+            ["Paste directly into the input field.", "Paste langsung ke kolom input."],
+            ["ON: All buyers automatically use this theme.", "ON: Semua pembeli otomatis memakai tema ini."],
+            ["Email Verification", "Verifikasi Email"],
+            ["Success", "Berhasil"],
+            ["Your account is now active", "Akunmu sudah aktif"],
+            ["Send Verification Code", "Kirim Kode Verifikasi"],
+            ["A 6-digit code was sent to", "Kode 6 digit sudah dikirim ke"],
+            ["Resend code", "Kirim ulang kode"],
+            ["Verify & Create Account", "Verifikasi & Buat Akun"],
+            ["Account Created Successfully", "Akun Berhasil Dibuat"],
+            ["Complete username, email, and password first.", "Lengkapi nama pengguna, email, dan kata sandi dulu ya."],
+            ["Password must be at least 8 characters.", "Kata sandi minimal 8 karakter."],
+            ["Passwords do not match.", "Kata sandi tidak sama."],
+            ["Code expired. Please resend a new code.", "Kode sudah kedaluwarsa. Kirim ulang kode baru ya."],
+            ["Too many wrong codes. Please resend a new code.", "Terlalu banyak kode salah. Kirim ulang kode baru ya."],
+            ["Wait a moment before resending.", "Tunggu sebentar sebelum kirim ulang ya."],
+            ["This email is already registered. Sign in, continue with Google, or use Forgot Password.", "Email ini sudah terdaftar. Masuk, lanjut dengan Google, atau pakai Lupa Kata Sandi ya."],
+            ["This username is already registered. Please sign in.", "Nama pengguna ini sudah terdaftar. Masuk saja ya."],
+            ["Code failed to send. Please try again.", "Kode gagal terkirim. Coba lagi ya."],
+            ["Ready & verified! Please checkout.", "Ready & verified! Silakan checkout."],
+            ["Balance received", "Saldo sudah masuk ya bro"],
+            ["in Cart", "di Keranjang"],
+            ["Run pc_bridge.py on your PC — connection will reconnect automatically!", "Jalankan pc_bridge.py di PC — koneksi akan tersambung otomatis!"],
+            ["PC Bridge OFFLINE. Run pc_bridge.py on your PC to auto-connect.", "PC Bridge OFFLINE. Jalankan pc_bridge.py di PC untuk auto-connect."],
+            ["Click the Key button at the top right of Command Center first so PC Bridge & Queue sync!", "Klik tombol 🔑 Key di kanan atas Command Center dulu agar PC Bridge & Antrean sinkron!"],
+            ["No username check results in Tab 2 yet! Click Check Now first.", "Belum ada hasil cek username di Tab 2! Klik ⚡ Check Now dulu."],
+            ["START", "MULAI"],
+            ["TRACKER", "PELACAK"],
+            ["4-STEP", "4-TAHAP"],
+            ["XianBee Boost Collection", "Koleksi Boost XianBee"],
+            ["Safest economy pacing designed to mimic natural developer activity.", "Kecepatan ekonomis paling aman yang dirancang menyerupai aktivitas developer alami."],
+            ["Followers Packs", "Paket Followers"],
+            ["Master Packs", "Paket Master"],
+            ["Regular Drip-Feed", "Aliran Reguler"],
+            ["Priority", "Prioritas"],
+            ["Bulk", "Grosir"],
+            ["Off", "Diskon"],
+            ["Receive", "Terima"],
+            ["VIP Hub", "Pusat VIP"],
+            ["TREASURY LEDGER", "RIWAYAT DOMPET"],
+            ["Tap row for receipt", "Ketuk baris untuk struk"],
+            ["No transactions in this filter yet.", "Belum ada transaksi di filter ini."],
+            ["Your Assets List is Empty", "Daftar Aset Anda Kosong"],
+            ["Purchased accounts, full credentials, and live 30s 2FA codes will automatically appear and stay backed up in your Assets.", "Akun yang dibeli, kredensial lengkap, dan kode 2FA 30 detik langsung akan otomatis muncul dan tetap ter-backup di Aset Anda."],
+            ["Browse Marketplace", "Jelajahi Marketplace"],
+            ["Tap to upload photo", "Ketuk untuk unggah foto"],
+            ["Open", "Buka"],
+            ["Setup", "Atur"],
+            ["Auto-Synced", "Sinkron Otomatis"],
+            ["Read", "Baca"],
+            ["ON-DEMAND SOURCING", "PENCARIAN SESUAI PERMINTAAN"],
+            ["DELIVERY CONTACT (TELEGRAM @USERNAME / EMAIL):", "KONTAK PENGIRIMAN (TELEGRAM @USERNAME / EMAIL):"],
+            ["TOTAL PAYMENT", "TOTAL PEMBAYARAN"],
+            ["Pay Balance", "Bayar Saldo"],
+            ["Pay Local IDR", "Bayar IDR Lokal"],
+            ["GITHUB - SPECIAL TIERS", "GITHUB - TINGKATAN SPESIAL"],
+            ["High Followers", "Followers Tinggi"],
+            ["High Contribution", "Kontribusi Tinggi"],
+            ["Elite Developer", "Developer Elite"],
+            ["Student Pack", "Paket Pelajar"],
+            ["Product Title", "Produk Title"],
+            ["VIP MEMBER", "MEMBER VIP"],
+            ["CASHBACK 1%", "CASHBACK 1%"],
+            ["Edit", "Ubah"],
+            ["My Assets", "Aset Saya"],
+            ["Free Tools", "Alat Gratis"],
+            ["Instant", "Instan"],
+            ["Hyper", "Hyper"],
+            ["Ultra", "Ultra"],
+            ["EST. TIME (100 UNITS)", "EST. WAKTU (100 UNIT)"],
+            ["MAX QTY", "JUMLAH MAKS"],
+            ["hours", "jam"],
+            ["hour", "jam"],
+            ["Target not found on GitHub (404 / Private).", "Target tidak ditemukan di GitHub (404 / Private)."],
 
             // Wallet & Exchange
             ['Wallet & Ledger', 'Dompet & Riwayat'],
@@ -52599,6 +52766,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         });
 
         const XB_I18N_REGEX_TO_ID = [
+            [/\bTemporary token, revoke anytime\./gi, 'Token sementara, cabut kapan aja.'],
             [/\bView Stock\s*\((\d+)\)/gi, 'Lihat Stok ($1)'],
             [/\bInspect Vault\s*\((\d+)\)/gi, 'Lihat Stok ($1)'],
             [/\bMy Assets\s*\((\d+)\)/gi, 'Aset Saya ($1)'],
@@ -56139,11 +56307,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             border-color: transparent !important;
             background: linear-gradient(135deg,#22104d,#131a36) padding-box, linear-gradient(90deg,#22d3ee,#e879f9) border-box !important;
         }
-        body .xb-bst-cat-head svg { color: #a5f3fc !important; }
-        body .xb-bst-cat-box .xb-mp-mini-ico {
-            --mi-col: #a5f3fc !important; color: #a5f3fc !important;
-            background: rgba(34,211,238,.10) !important; border-color: rgba(34,211,238,.25) !important;
-        }
+        /* logo platform di kotak kategori tetap warna brand aslinya
+           (permintaan Abie 2026-12-19), panel tetap gradasi sama */
         /* hero layanan */
         body .xb-bst-hero110 .xb-bst-hero-ket {
             font-family: inherit !important; font-size: 9.5px !important;
