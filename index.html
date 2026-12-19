@@ -25924,7 +25924,7 @@ function renderXbExBody(forceFull = false) {
 
         function buildDesktopPlatformHeroEl(cfg) {
             const hero = document.createElement('div');
-            hero.className = 'xb-hero-plat-card is-mp-hero xb-pc-only-hero' + (cfg.mergedStats ? ' xb-gabung4' : '');
+            hero.className = 'xb-hero-plat-card is-mp-hero xb-pc-only-hero' + (cfg.mergedStats ? ' xb-gabung4' : '') + (cfg.hpPanel110 ? ' xb-bst-panel110 xb-bst-hero110' : '');
             if (cfg.mergedVars) hero.style.cssText = cfg.mergedVars;
             const mergedHtml = cfg.mergedStats ? `
                 <div class="xb-gabung4-sub">Premium Aged Account • Secure Login • Ready to Use</div>
@@ -25935,7 +25935,20 @@ function renderXbExBody(forceFull = false) {
             const iconBoxStyle = cfg.accent
                 ? `color:${cfg.accent};border-color:${cfg.border || 'var(--ex-hairline)'};`
                 : '';
+            const hpPanelHtml = cfg.hpPanel110 ? `
+                <span class="xb-bst-hp-panel">
+                    <span class="xb-bst-p110-top">
+                        <span class="xb-bst-p110-logo" style="color:#e879f9;border-color:#e879f9;">${cfg.iconSvg}</span>
+                        <span class="xb-bst-p110-title" style="background-image:linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6);">${cfg.title}</span>
+                        <span class="xb-bst-p110-logo" style="color:#e879f9;border-color:#e879f9;">${cfg.iconSvg}</span>
+                    </span>
+                    <span class="xb-bst-p110-ket xb-bst-hero-ket">${cfg.subtitle}</span>
+                    <span class="xb-bst-p110-badges"><span class="xb-bst-p110-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-1.5 1.2-2 5-2 5s3.8-.5 5-2M14 4c3-2 7-2 7-2s0 4-2 7l-8 8H7v-4z"/><circle cx="15" cy="9" r="2"/></svg>${cfg.hpBadges[0]}</span><span class="xb-bst-p110-seg"></span><span class="xb-bst-p110-badge"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8.5 12.5l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${cfg.hpBadges[1]}</span><span class="xb-bst-p110-seg"></span><span class="xb-bst-p110-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 12L19 5M5.6 5.6a9 9 0 1 0 12.8 0M8 8a5.5 5.5 0 1 0 8 0"/></svg>${cfg.hpBadges[2]}</span></span>
+                    <span class="xb-bst-p110-coll"><span class="xb-bst-p110-coll-txt" style="background-image:linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6);">XianBee Boost Collection</span><svg class="xb-bst-p110-check" viewBox="0 0 24 24" aria-label="verified"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2L3.5 12 2.3 9l3-1.2 1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span>
+                    <span class="xb-bst-p110-stats">${cfg.hpStats.map(st => `<span class="xb-bst-p110-stat"><small>${st[0]}</small><b style="color:#ffffff">${st[1]}</b></span>`).join('')}</span>
+                </span>` : '';
             hero.innerHTML = `
+                ${cfg.hpPanel110 ? '<span class="xb-bst-pc-hero">' : ''}
                 <div class="xb-hero-plat-top">
                     <span class="xb-hero-plat-logo" style="${iconBoxStyle}">${cfg.iconSvg}</span>
                     <span class="xb-hero-plat-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cfg.title}</span>
@@ -25951,6 +25964,7 @@ function renderXbExBody(forceFull = false) {
                         </div>
                     </div>
                 </div>
+                ${cfg.hpPanel110 ? '</span>' + hpPanelHtml : ''}
             `;
             return hero;
         }
@@ -27608,7 +27622,10 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         iconSvg: GH_SVG_EMBLEM,
                         accent: isBldr ? '#c084fc' : '#38bdf8',
                         border: isBldr ? 'rgba(192,132,252,0.48)' : 'rgba(56,189,248,0.45)',
-                        badge: isBldr ? 'BUILDER' : 'PRIMARY'
+                        badge: isBldr ? 'BUILDER' : 'PRIMARY',
+                        hpPanel110: isBldr,
+                        hpBadges: ['BUILDER', 'ACTIVE', 'PAT / STORE'],
+                        hpStats: isBldr ? [['FROM', bMeta.cfg.from.toFixed(2) + ' USDT'], ['TYPE', 'BUILDER'], ['ACCESS', 'PAT / STORE'], ['TRACKER', '4-STEP']] : []
                     }));
                     topBento.appendChild(buildDesktopVipCollectionEl({
                         colTitle: isBldr ? 'XianBee Account Builder Desk' : 'XianBee GitHub Boost Desk',
@@ -44579,8 +44596,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     <div class="xb-bst-lbl"><span>ACCOUNT BUILDER (6 SERVICES)</span><span style="color:#c084fc;">PAT / STORE</span></div>
                     <div class="xb-bldr-opt-grid">
                         ${Object.values(XB_GH_BUILDER_SVCS).map(bs => `
-                            <button type="button" class="xb-bldr-opt-pill ${cur === bs.key ? 'active' : ''}" onclick="setBoostTerminalSvc('${bs.key}')">
-                                <span class="ot">${bs.ico} ${bs.short}</span>
+                            <button type="button" data-xb-bento-done="1" class="xb-bldr-opt-pill xb-bst-bcard ${cur === bs.key ? 'active' : ''}" onclick="setBoostTerminalSvc('${bs.key}')">
+                                <span class="bi">${bs.svg}</span>
+                                <span class="ot">${bs.short}</span>
                                 <span class="os">${fmtPrice(bs.from)}+</span>
                             </button>
                         `).join('')}
@@ -45318,7 +45336,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         <span>ACCOUNT ACCESS METHOD</span>
                         <span style="color:#38bdf8;">SCOPES: ${meta.scopes.toUpperCase()}</span>
                     </div>
-                    <div class="xb-bldr-opt-grid cols-2" style="margin-bottom:6px;">
+                    <div class="xb-bldr-opt-grid cols-2 xb-bst-access-pc" style="margin-bottom:6px;">
                         <button type="button" class="xb-bldr-opt-pill ${b.accessMode === 'pat' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','pat')">
                             <span class="ot">🔑 Temporary Classic PAT</span>
                             <span class="os">Revoke anytime after done</span>
@@ -45326,6 +45344,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         <button type="button" class="xb-bldr-opt-pill ${b.accessMode === 'store' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','store')">
                             <span class="ot">🛒 Upgrade XianBee Account</span>
                             <span class="os">Input @user / Invoice ID</span>
+                        </button>
+                    </div>
+                    <div class="xb-bldr-opt-grid cols-2 xb-bst-access-hp" style="margin-bottom:6px;">
+                        <button type="button" class="xb-bldr-opt-pill xb-bst-acard ${b.accessMode === 'pat' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','pat')">
+                            <span class="ot">Temporary Classic PAT</span>
+                            <span class="os">Scopes: ${meta.scopes}. Token sementara, cabut kapan aja.</span>
+                        </button>
+                        <button type="button" class="xb-bldr-opt-pill xb-bst-acard ${b.accessMode === 'store' ? 'active' : ''}" onclick="setBuilderOpt('accessMode','store')">
+                            <span class="ot">Upgrade XianBee Account</span>
+                            <span class="os">Pakai akun dari store XianBee, tanpa PAT.</span>
                         </button>
                     </div>
                     ${b.accessMode === 'pat' ? `
@@ -45358,10 +45386,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             leftCol.className = 'xb-pc-bst-left-col';
 
             const termWrap = document.createElement('div');
-            termWrap.className = 'xb-bst-terminal';
+            termWrap.className = 'xb-bst-terminal xb-bst-detail110';
             termWrap.id = 'xbBoostTerminalCard';
             termWrap.innerHTML = `
-                <div class="xb-bst-head">
+                <div class="xb-bst-head xb-bst-dhead-pc">
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                         <span class="xb-ex-gh-badge" style="width:28px;height:28px;">${GH_SVG_EMBLEM}</span>
                         <div style="min-width:0;">
@@ -45370,6 +45398,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         </div>
                     </div>
                     <span class="xb-ex-chip" style="color:#c084fc;border-color:rgba(192,132,252,0.5);">BUILDER</span>
+                </div>
+                <div class="xb-bst-dhead-hp">
+                    <span class="xb-bst-dic">${meta.cfg.svg}</span>
+                    <span class="xb-bst-dhead-txt"><b>${meta.cfg.label}</b><i>${meta.cfg.desc}</i></span>
+                    <span class="xb-bst-p110-badge">BUILDER</span>
                 </div>
                 <div class="xb-bst-sec-metric">
                     <div class="xb-bst-lbl"><span>PUBLIC METRICS</span><span style="color:#38bdf8;">4 TYPES</span></div>
@@ -46157,7 +46190,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 _bstKet = _bstPanelGrp.options.map(o => o.short).join(' • ');
                 _bstColl = 'XianBee ' + _bstPanelGrp.title + ' Collection';
                 _bstLogo = XB_MP_SVGS[_bstPanelGrp.ico] || XB_MP_SVGS.webpro;
-                _bstAcc = _bstPanelGrp.col; _bstBg1 = _pInfo.bg1 || '#131a36'; _bstBg2 = _pInfo.bg2 || '#2b0f33';
+                // Warna disamakan semua gradasi XianBee (Abie 2026-12-19):
+                // kategori lain tidak lagi warna sendiri-sendiri.
+                _bstAcc = '#e879f9'; _bstBg1 = '#22104d'; _bstBg2 = '#131a36';
                 _bstBadges = [_bstPanelGrp.title.toUpperCase(), _bstPanelActive ? 'ACTIVE' : 'SELECT', 'LIVE SMM'];
                 _bstStats = [
                     ['PLATFORMS', String(_bstPanelGrp.options.length)],
@@ -46171,17 +46206,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8.5 12.5l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
                 '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 12L19 5M5.6 5.6a9 9 0 1 0 12.8 0M8 8a5.5 5.5 0 1 0 8 0"/></svg>'
             ];
-            const _bstStatCol = ['#7dd3fc', '#4ade80', '#f472b6', '#fbbf24'];
+            const _bstStatCol = ['#ffffff', '#ffffff', '#ffffff', '#ffffff'];
             const _bstPanelHtml = `
                     <span class="xb-bst-hp-panel">
                         <span class="xb-bst-p110-top">
                             <span class="xb-bst-p110-logo" style="color:${_bstAcc};border-color:${_bstAcc};">${_bstLogo}</span>
-                            <span class="xb-bst-p110-title" style="background-image:linear-gradient(90deg,${_bstIsGh ? '#22d3ee,#a78bfa,#f472b6' : _bstAcc + ',#a78bfa,#22d3ee'});">${_bstTitle}</span>
+                            <span class="xb-bst-p110-title" style="background-image:linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6);">${_bstTitle}</span>
                             <span class="xb-bst-p110-logo" style="color:${_bstAcc};border-color:${_bstAcc};">${_bstLogo}</span>
                         </span>
-                        <span class="xb-bst-p110-ket" style="color:${_bstIsGh ? '#f0abfc' : _bstAcc};">${_bstKet}</span>
+                        <span class="xb-bst-p110-ket" style="color:#f0abfc;">${_bstKet}</span>
                         <span class="xb-bst-p110-badges"><span class="xb-bst-p110-badge">${_bstBadgeIco[0]}${_bstBadges[0]}</span><span class="xb-bst-p110-seg"></span><span class="xb-bst-p110-badge">${_bstBadgeIco[1]}${_bstBadges[1]}</span><span class="xb-bst-p110-seg"></span><span class="xb-bst-p110-badge">${_bstBadgeIco[2]}${_bstBadges[2]}</span></span>
-                        <span class="xb-bst-p110-coll"><span class="xb-bst-p110-coll-txt" style="background-image:linear-gradient(90deg,${_bstIsGh ? '#22d3ee,#a78bfa,#f472b6' : _bstAcc + ',#a78bfa,#22d3ee'});">${_bstColl}</span><svg class="xb-bst-p110-check" viewBox="0 0 24 24" aria-label="verified"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2L3.5 12 2.3 9l3-1.2 1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span>
+                        <span class="xb-bst-p110-coll"><span class="xb-bst-p110-coll-txt" style="background-image:linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6);">${_bstColl}</span><svg class="xb-bst-p110-check" viewBox="0 0 24 24" aria-label="verified"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2L3.5 12 2.3 9l3-1.2 1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span>
                         <span class="xb-bst-p110-stats">${_bstStats.map((st, i) => `<span class="xb-bst-p110-stat"><small>${st[0]}</small><b style="color:${_bstStatCol[i]}">${st[1]}</b></span>`).join('')}</span>
                     </span>`;
 
@@ -56001,17 +56036,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
             box-shadow: 0 0 12px rgba(232,121,249,.35), 0 0 22px rgba(34,211,238,.2), inset 0 0 16px rgba(129,140,248,.15) !important;
         }
+        /* Semua kategori Boost warna sama gradasi XianBee, tanpa grid
+           (contoh varian 1 disetujui Abie 2026-12-19). */
         body .xb-hero-plat-card.xb-bst-panel110.is-cat {
             background:
-                linear-gradient(135deg, var(--bst-bg1, #131a36) 0%, var(--bst-bg2, #2b0f33) 55%, #111827 100%) padding-box,
-                linear-gradient(90deg, var(--bst-acc, #22d3ee), #818cf8, var(--bst-acc, #e879f9)) border-box !important;
-        }
-        body .xb-hero-plat-card.xb-bst-panel110::before {
-            content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
-            background-image:
-                linear-gradient(rgba(148,163,184,.10) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(148,163,184,.10) 1px, transparent 1px);
-            background-size: 18px 18px;
+                linear-gradient(135deg, #22104d 0%, #131a36 55%, #2b0f33 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
         }
         .xb-bst-hp-panel {
             display: flex; flex-direction: column; width: 100%;
@@ -56092,6 +56122,136 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             .xb-bst-p110-badge { font-size: 6px; padding: 2px 6px; letter-spacing: .5px; }
             .xb-bst-p110-badges .xb-bst-p110-badge:first-child,
             .xb-bst-p110-badges .xb-bst-p110-badge:last-child { min-width: 88px; }
+        }
+    }
+</style>
+
+<style id="xbBstWarnaSamaHp">
+    /* Boost varian 1 warna sama (contoh disetujui Abie 2026-12-19):
+       hero layanan 110px + kotak detail. Khusus HP <=959px;
+       PC memakai markup lama persis (dhead-pc/access-pc), HP disembunyikan. */
+    .xb-bst-dhead-hp { display: none; }
+    .xb-bst-access-hp { display: none !important; }
+    @media (max-width: 959px) {
+        /* 4 kotak kategori: aksen disamakan cyan */
+        body .xb-bst-cat-box { border-color: rgba(129,140,248,.4) !important; background: #0b1226 !important; }
+        body .xb-bst-cat-box.open, body .xb-bst-cat-box.has-active {
+            border-color: transparent !important;
+            background: linear-gradient(135deg,#22104d,#131a36) padding-box, linear-gradient(90deg,#22d3ee,#e879f9) border-box !important;
+        }
+        body .xb-bst-cat-head svg { color: #a5f3fc !important; }
+        body .xb-bst-cat-box .xb-mp-mini-ico {
+            --mi-col: #a5f3fc !important; color: #a5f3fc !important;
+            background: rgba(34,211,238,.10) !important; border-color: rgba(34,211,238,.25) !important;
+        }
+        /* hero layanan */
+        body .xb-bst-hero110 .xb-bst-hero-ket {
+            font-family: inherit !important; font-size: 9.5px !important;
+            color: #e9d5ff !important; font-style: italic !important;
+            margin-top: 2px !important; line-height: 1.45 !important;
+        }
+        /* kotak detail */
+        body .xb-bst-terminal.xb-bst-detail110 {
+            border: 1px solid rgba(129,140,248,.4) !important; border-radius: 14px !important;
+            background: linear-gradient(160deg,#0d1531,#0a0f22) !important;
+            padding: 10px !important; gap: 0 !important;
+        }
+        body .xb-bst-detail110 .xb-bst-dhead-pc { display: none !important; }
+        body .xb-bst-detail110 .xb-bst-dhead-hp {
+            display: flex; align-items: flex-start; gap: 8px; width: 100%;
+        }
+        body .xb-bst-dic {
+            width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px;
+            background: rgba(34,211,238,.10); border: 1px solid rgba(34,211,238,.4);
+            display: flex; align-items: center; justify-content: center; color: #a5f3fc;
+        }
+        body .xb-bst-dic svg { width: 18px !important; height: 18px !important; }
+        body .xb-bst-dhead-txt { min-width: 0; flex: 1; }
+        body .xb-bst-dhead-txt b { display: block; font-size: 15px; line-height: 1.15; color: #fff; }
+        body .xb-bst-dhead-txt i { display: block; font-size: 10.5px; color: #cbd5e1; margin-top: 2px; line-height: 1.35; }
+        body .xb-bst-dhead-hp .xb-bst-p110-badge { margin-left: auto; flex: 0 0 auto; }
+        body .xb-bst-detail110 .xb-bst-lbl {
+            display: flex !important; align-items: center !important; justify-content: flex-start !important;
+            gap: 8px !important; margin: 12px 0 6px !important;
+            font-family: inherit !important; font-size: 9px !important; font-weight: 900 !important;
+            letter-spacing: 1.2px !important; color: #94a3b8 !important; flex-wrap: nowrap !important;
+        }
+        body .xb-bst-detail110 .xb-bst-lbl > span:last-child { color: #a5f3fc !important; letter-spacing: .6px !important; }
+        body .xb-bst-detail110 .xb-bst-lbl::after {
+            content: ""; flex: 1; height: 1px; min-width: 12px;
+            background: linear-gradient(90deg,rgba(34,211,238,.6),rgba(232,121,249,.6));
+        }
+        /* metric: aksen sama cyan, dipilih menyala gradasi XianBee */
+        body .xb-bst-detail110 .xb-bst-svc-btn {
+            border: 1px solid rgba(148,163,184,.3) !important;
+            background: rgba(5,7,14,.55) !important; color: #e2e8f0 !important;
+            border-radius: 11px !important; padding: 8px 2px 7px !important; gap: 0 !important;
+            box-shadow: none !important;
+        }
+        body .xb-bst-detail110 .xb-bst-svc-btn svg { color: #a5f3fc !important; width: 15px; height: 15px; }
+        body .xb-bst-detail110 .xb-bst-svc-btn span.t { font-size: 11px !important; margin-top: 4px; }
+        body .xb-bst-detail110 .xb-bst-svc-btn span.p { font-size: 8.5px !important; color: #94a3b8 !important; margin-top: 2px; font-family: inherit !important; }
+        body .xb-bst-detail110 .xb-bst-svc-btn.active {
+            border-color: transparent !important; color: #fff !important;
+            background: linear-gradient(150deg,#164e63,#4c1d95 60%,#831843) padding-box, linear-gradient(90deg,#22d3ee,#e879f9) border-box !important;
+            box-shadow: 0 0 10px rgba(34,211,238,.35) !important;
+        }
+        body .xb-bst-detail110 .xb-bst-svc-btn.active svg { color: #fff !important; }
+        body .xb-bst-detail110 .xb-bst-svc-btn.active span.p { color: #e9d5ff !important; }
+        /* kartu Account Builder */
+        body .xb-bst-detail110 .xb-bst-bcard {
+            border: 1px solid rgba(148,163,184,.3) !important;
+            background: rgba(5,7,14,.55) !important; color: #e2e8f0 !important;
+            border-radius: 11px !important; padding: 9px 3px 8px !important;
+            font-family: inherit !important; box-shadow: none !important;
+        }
+        body .xb-bst-detail110 .xb-bst-bcard .bi { color: #a5f3fc; display: flex; justify-content: center; }
+        body .xb-bst-detail110 .xb-bst-bcard .bi svg { width: 17px !important; height: 17px !important; }
+        body .xb-bst-detail110 .xb-bst-bcard .bi svg *, body .xb-bst-dic svg * { stroke: currentColor !important; fill: none !important; }
+        body .xb-bst-detail110 .xb-bst-bcard .ot { font-size: 11px !important; margin-top: 5px; white-space: nowrap; }
+        body .xb-bst-detail110 .xb-bst-bcard .os { font-size: 9px !important; color: #7dd3fc !important; margin-top: 2px; font-weight: 800; opacity: 1 !important; }
+        body .xb-bst-detail110 .xb-bst-bcard.active {
+            border-color: transparent !important; color: #fff !important;
+            background: linear-gradient(150deg,#164e63,#4c1d95 60%,#831843) padding-box, linear-gradient(90deg,#22d3ee,#e879f9) border-box !important;
+            box-shadow: 0 0 10px rgba(232,121,249,.35) !important;
+        }
+        body .xb-bst-detail110 .xb-bst-bcard.active .bi { color: #fff; }
+        body .xb-bst-detail110 .xb-bst-bcard.active .os { color: #f0abfc !important; }
+        html body #xbMobAbBentoGrid > button.xb-bst-bcard {
+            height: auto !important; min-height: 0 !important;
+            border: 1px solid rgba(148,163,184,.3) !important;
+            background: rgba(5,7,14,.55) !important; color: #e2e8f0 !important;
+            border-radius: 11px !important; padding: 9px 3px 8px !important;
+            box-shadow: none !important; gap: 0 !important;
+        }
+        html body #xbMobAbBentoGrid > button.xb-bst-bcard.active,
+        html body #xbMobAbBentoGrid > button.xb-bst-bcard.xb-ab-sel {
+            border-color: transparent !important; color: #fff !important;
+            background: linear-gradient(150deg,#164e63,#4c1d95 60%,#831843) padding-box, linear-gradient(90deg,#22d3ee,#e879f9) border-box !important;
+            box-shadow: 0 0 10px rgba(232,121,249,.35) !important;
+        }
+        /* access method */
+        body .xb-bst-detail110 .xb-bst-access-pc { display: none !important; }
+        body .xb-bst-detail110 .xb-bst-access-hp { display: grid !important; }
+        body .xb-bst-detail110 .xb-bst-acard {
+            border: 1px solid rgba(148,163,184,.3) !important;
+            background: rgba(5,7,14,.55) !important; color: #e2e8f0 !important;
+            border-radius: 11px !important; padding: 9px 8px !important;
+            font-family: inherit !important; text-align: left !important;
+            align-items: flex-start !important; justify-content: flex-start !important;
+            box-shadow: none !important;
+        }
+        body .xb-bst-detail110 .xb-bst-acard .ot { font-size: 11px !important; line-height: 1.25 !important; }
+        body .xb-bst-detail110 .xb-bst-acard .os { font-size: 9px !important; color: #94a3b8 !important; margin-top: 3px; line-height: 1.35 !important; opacity: 1 !important; }
+        body .xb-bst-detail110 .xb-bst-acard.active {
+            border-color: transparent !important; color: #fff !important;
+            background: linear-gradient(150deg,#164e63,#4c1d95 60%,#831843) padding-box, linear-gradient(90deg,#22d3ee,#e879f9) border-box !important;
+        }
+        body .xb-bst-detail110 .xb-bst-acard.active .os { color: #e9d5ff !important; }
+        @media (max-width: 370px) {
+            body .xb-bst-hero110 .xb-bst-hero-ket { font-size: 8.4px !important; }
+            body .xb-bst-detail110 .xb-bst-svc-btn span.t { font-size: 10px !important; }
+            body .xb-bst-detail110 .xb-bst-bcard .ot { font-size: 10px !important; }
         }
     }
 </style>
