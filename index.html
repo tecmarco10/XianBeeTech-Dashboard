@@ -25395,6 +25395,7 @@ function renderXbExBody(forceFull = false) {
 
             wrap.innerHTML = `
 <!-- BARIS 1: GITHUB MARKETPLACE (100% IDENTIK TATA LETAK LOGO & TEKS DENGAN GITHUB BOOST SERVICE) -->
+                <div class="xb-gh-sticky-wrap">
                 <div role="button" tabindex="0" class="xb-hero-plat-card is-mp-hero xb-gh-mp-hero xb-gh-gabung ${isGh ? 'active' : ''}" onclick="switchMarketplacePlatform('github')">
                     <div class="xb-hero-plat-top">
                         <span class="xb-hero-plat-logo xb-ex-gh-badge">${GH_SVG_EMBLEM}</span>
@@ -25426,6 +25427,7 @@ function renderXbExBody(forceFull = false) {
                             <span>G-Sales</span>
                         </button>
                     </div>
+                </div>
                 </div>
 
                 ${_mpBtns.length > 0 ? `<div class="xb-mp-dual-row">${_mpBtns.join('')}</div>` : ''}
@@ -55629,7 +55631,25 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
        khusus HP di semua kategori, Marketplace+Collection 1 kotak 110px tetap sama.
        PC tidak berubah; yang berganti hanya panel kategori terpilih di bawahnya. */
     .xb-gh-gabung-badges, .xb-gh-gabung-divider, .xb-gh-gabung-stats { display: none; }
+    /* Wrapper sticky panel GitHub: di PC transparan (display:contents),
+       tata letak PC persis seperti sebelumnya. */
+    .xb-gh-sticky-wrap { display: contents; }
     @media (max-width: 959px) {
+        /* HP Market: panel GitHub sticky diam di bawah header saat scroll.
+           Switcher jadi display:contents agar sticky tidak mentok di
+           tinggi switcher; jarak 6px antar kotak dipindah ke margin. */
+        .xb-mp-switcher { display: contents !important; }
+        #mainViewport.xb-cex-brand-view .xb-mp-switcher { display: none !important; }
+        .xb-gh-sticky-wrap {
+            display: block; position: sticky; top: 96px; z-index: 45;
+            margin-bottom: 6px;
+        }
+        .xb-gh-sticky-wrap::before {
+            content: ''; position: absolute; inset: -6px -10px;
+            background: var(--bg-base); z-index: -1; pointer-events: none;
+        }
+        .xb-mp-switcher .xb-mp-dual-row { margin-bottom: 6px; }
+        .xb-mp-switcher .xb-mp-drawer-box { margin-bottom: 6px; }
         body .xb-hero-plat-card.xb-gh-mp-hero.xb-gh-gabung {
             display: flex !important; flex-direction: column !important;
             height: 110px !important; min-height: 0 !important;
