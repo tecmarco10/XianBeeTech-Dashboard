@@ -25494,6 +25494,9 @@ function renderXbExBody(forceFull = false) {
         let _xbCartPresenceIds = new Set();
         let _xbCartPresencePushT = null;
         let _xbCartPresenceLastPush = 0;
+        let _xbCartPresencePushBusy = false;
+        let _xbCartPresencePushQueued = false;
+        let _xbCartPresencePullBusy = false;
         function xbCartIdSet() {
             try {
                 const v = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
@@ -25522,21 +25525,51 @@ function renderXbExBody(forceFull = false) {
             } catch (e) { /* backend lama/mati: abaikan, badge sendiri tetap jalan */ }
             return null;
         }
+        function xbCartPresencePushNow() {
+            // Satu push berjalan; perubahan saat push berjalan diantrekan
+            // dan isi cart TERAKHIR dikirim begitu push sebelumnya selesai.
+            // Backend hanya menolak push identik <2 detik, perubahan isi
+            // cart selalu diterima, jadi tidak perlu menunggu.
+            if (_xbCartPresencePushBusy) { _xbCartPresencePushQueued = true; return; }
+            _xbCartPresencePushBusy = true;
+            _xbCartPresenceLastPush = Date.now();
+            xbCartPresenceCall('push', Array.from(xbCartIdSet()).slice(0, 50)).then(() => {
+                _xbCartPresencePushBusy = false;
+                if (_xbCartPresencePushQueued) {
+                    _xbCartPresencePushQueued = false;
+                    xbCartPresencePushNow();
+                }
+            });
+        }
         function xbCartPresencePush() {
             if (!xbIsHpWidth()) return;
             clearTimeout(_xbCartPresencePushT);
-            _xbCartPresencePushT = setTimeout(() => {
-                _xbCartPresenceLastPush = Date.now();
-                xbCartPresenceCall('push', Array.from(xbCartIdSet()).slice(0, 50));
-            }, 600);
+            // Nyaris langsung (80ms hanya menggabungkan klik beruntun).
+            _xbCartPresencePushT = setTimeout(xbCartPresencePushNow, 80);
         }
         function xbCartPresencePull() {
-            if (!xbIsHpWidth() || document.hidden) return;
-            xbCartPresenceCall('pull');
+            if (!xbIsHpWidth() || document.hidden || _xbCartPresencePullBusy) return;
+            _xbCartPresencePullBusy = true;
+            xbCartPresenceCall('pull').then(() => { _xbCartPresencePullBusy = false; });
             // Heartbeat presence sendiri sebelum kedaluwarsa 30 menit:
             // kirim ulang paling cepat tiap 10 menit, hanya bila cart isi.
             if (xbCartIdSet().size && Date.now() - _xbCartPresenceLastPush > 600000) xbCartPresencePush();
         }
+        // Pull cepat khusus HP: tiap ±3 detik hanya saat halaman Market
+        // tampil dan layar nyala; berhenti di halaman lain/background.
+        function xbCartPresenceFastTick() {
+            setTimeout(xbCartPresenceFastTick, 3000 + Math.floor(Math.random() * 400));
+            if (!xbIsHpWidth() || document.visibilityState !== 'visible') return;
+            if (typeof activeTab === 'undefined' || (activeTab !== 'home' && activeTab !== 'github')) return;
+            const vp = document.getElementById('mainViewport');
+            if (!vp || !vp.childElementCount || !vp.getClientRects().length) return;
+            if (document.getElementById('paymentGatewayModal')?.classList.contains('active')) return;
+            xbCartPresencePull();
+        }
+        setTimeout(xbCartPresenceFastTick, 1200);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') xbCartPresencePull();
+        });
         function xbLiveBadgeHtml(accId) {
             const inCart = xbIsHpWidth() && xbAnyCartIdSet().has(accId);
             return inCart
@@ -42223,7 +42256,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (document.hidden) return;
             if (document.getElementById('paymentGatewayModal')?.classList.contains('active')) return;
             syncCloudStateWithGSheet('pull');
-            if (typeof xbCartPresencePull === 'function') xbCartPresencePull();
         }, 15000);
         window.addEventListener('focus', () => { syncCloudStateWithGSheet('pull'); if (typeof xbCartPresencePull === 'function') xbCartPresencePull(); });
 
