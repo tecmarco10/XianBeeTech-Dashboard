@@ -4539,6 +4539,11 @@
         .xb-ex-gh-badge { width: 22px; height: 22px; border-radius: 7px; background: rgba(5,8,18,0.82); border: 1px solid rgba(255,255,255,0.24); display: inline-flex; align-items: center; justify-content: center; color: #ffffff; flex-shrink: 0; position: relative; z-index: 1; }
         [data-theme="platinum"] .xb-ex-gh-badge { background: #0f172a; color: #ffffff; }
         .xb-ex-stock-pill { height: 22px; padding: 0 6px; border-radius: 7px; background: rgba(5,8,18,0.76); border: 1px solid rgba(255,255,255,0.2); font-family: 'JetBrains Mono', monospace; font-size: 0.54rem; font-weight: 800; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; flex-shrink: 0; position: relative; z-index: 1; }
+        /* BADGE LIVE -> IN CART (HP saja, 2026-12-19): ukuran badge tetap di kedua keadaan */
+        @media (max-width: 959px) {
+            .xb-ex-stock-pill[data-xb-live-badge] { width: 64px; justify-content: center; }
+            .xb-ex-stock-pill[data-xb-live-badge].xb-in-cart { color: #fbbf24 !important; border-color: rgba(251,191,36,0.55) !important; font-size: 0.44rem !important; letter-spacing: 0; }
+        }
         [data-theme="platinum"] .xb-ex-stock-pill { background: rgba(255,255,255,0.92); border-color: rgba(79,70,229,0.25); }
         .xb-ex-year-tag { font-family: 'JetBrains Mono', monospace; font-size: 1.06rem; font-weight: 800; letter-spacing: -0.4px; line-height: 1; background: linear-gradient(180deg, #ffffff 10%, #7dd3fc 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; flex-shrink: 0; white-space: nowrap; position: relative; z-index: 1; }
         .xb-ex-year-tag.sm { font-size: 0.82rem; }
@@ -25470,6 +25475,33 @@ function renderXbExBody(forceFull = false) {
         }
 
         function xbIsHpWidth() { return (window.innerWidth || 1280) <= 959; }
+        // BADGE LIVE -> IN CART amber saat akun ada di cart sendiri (HP saja).
+        // Cart tersinkron cloud per akun sendiri; cart pembeli lain tidak tersedia di frontend.
+        function xbCartIdSet() {
+            try {
+                const v = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
+                return new Set((Array.isArray(v) ? v : []).map(c => c && c.id).filter(Boolean));
+            } catch (e) { return new Set(); }
+        }
+        function xbLiveBadgeHtml(accId) {
+            const inCart = xbIsHpWidth() && xbCartIdSet().has(accId);
+            return inCart
+                ? `<span class="xb-ex-stock-pill xb-in-cart" data-xb-live-badge="${accId}">● IN CART</span>`
+                : `<span class="xb-ex-stock-pill" data-xb-live-badge="${accId}" style="color:#34d399;border-color:rgba(52,211,153,0.42);">● LIVE</span>`;
+        }
+        function xbRefreshLiveCartBadges() {
+            const ids = xbCartIdSet();
+            const hp = xbIsHpWidth();
+            document.querySelectorAll('[data-xb-live-badge]').forEach(el => {
+                const inCart = hp && ids.has(el.getAttribute('data-xb-live-badge'));
+                el.classList.toggle('xb-in-cart', inCart);
+                el.textContent = inCart ? '● IN CART' : '● LIVE';
+                if (inCart) { el.style.color = ''; el.style.borderColor = ''; }
+                else { el.style.color = '#34d399'; el.style.borderColor = 'rgba(52,211,153,0.42)'; }
+            });
+        }
+        let _xbBadgeResizeT = null;
+        window.addEventListener('resize', () => { clearTimeout(_xbBadgeResizeT); _xbBadgeResizeT = setTimeout(xbRefreshLiveCartBadges, 120); });
 
         // HP: nama pendek di kiri, tahun/status di kanan. PC tetap judul lama.
         function xbShortDigitalVaultTitle(plat, vault) {
@@ -25680,7 +25712,7 @@ function renderXbExBody(forceFull = false) {
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;position:relative;z-index:1;">
                         <div style="display:flex;align-items:center;gap:4px;min-width:0;">
                             <span class="xb-ex-gh-badge" style="color:${cardAcc};">${cardSvg}</span>
-                            <span class="xb-ex-stock-pill" style="color:#34d399;border-color:rgba(52,211,153,0.42);">● LIVE</span>
+                            ${xbLiveBadgeHtml(accId)}
                         </div>
                         <span class="xb-ex-chip" style="color:${cardAcc};border-color:${cardBorder};">${cardChipLbl}</span>
                     </div>
@@ -27753,7 +27785,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;position:relative;z-index:1;">
                         <div style="display:flex;align-items:center;gap:4px;min-width:0;">
                             <span class="xb-ex-gh-badge">${GH_SVG_EMBLEM}</span>
-                            <span class="xb-ex-stock-pill" style="color:#34d399;border-color:rgba(52,211,153,0.42);">● LIVE</span>
+                            ${xbLiveBadgeHtml(accId)}
                         </div>
                         <span class="xb-ex-chip ${tier.cls}">★ ${tier.label}</span>
                     </div>
@@ -42093,6 +42125,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function updateCartUI(skipCloudPush = false) {
             localStorage.setItem('xb_saved_cart', JSON.stringify(cart));
+            if (typeof xbRefreshLiveCartBadges === 'function') xbRefreshLiveCartBadges();
             if (!skipCloudPush) {
                 localStorage.setItem('xb_cart_updated_ts', String(Date.now()));
                 scheduleCloudStatePush();
