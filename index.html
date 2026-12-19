@@ -25014,7 +25014,7 @@ function renderXbExBody(forceFull = false) {
             const dr = document.getElementById('inPageVaultDrawer');
             if (dr) dr.style.display = 'none';
             renderViewport();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: (window.innerWidth || 1280) <= 959 ? 'auto' : 'smooth' });
         }
 
         function pickCexBrandFromDrawer(catKey) {
@@ -26866,7 +26866,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
 
             renderViewport();
             syncDesktopSidebarState();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: (window.innerWidth || 1280) <= 959 ? 'auto' : 'smooth' });
         }
 
         function setExchangeFilter(fKey) {
@@ -48852,6 +48852,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         }
                         const container = document.querySelector('.container');
                         if (!container) return;
+                        // Di luar tab Boosts polish ini tidak mengubah apa pun;
+                        // memindai semua tombol/div tiap render bikin perpindahan
+                        // kategori di HP patah-patah/ghosting. Cukup sinkron jarak.
+                        if (typeof activeTab !== 'undefined' && activeTab !== 'boost') {
+                            syncMobileLayoutMetrics();
+                            return;
+                        }
 
                         // 1. Sembunyikan banner duplikat "Omni 3-in-1" di HP (sinkron sebelum paint)
                         const dupCands = Array.from(container.querySelectorAll('div, section')).filter(el => {
@@ -55391,6 +55398,79 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         .xb-prf-menu-list, .xb-prf-range-tabs { gap: 6px !important; }
         .xb-prf-bars { gap: 6px !important; margin-top: 0 !important; }
         #xbProfileSessionCard { margin-top: 0 !important; }
+    }
+</style>
+
+<style id="xbVideoFixHp">
+    /* HP/app saja: perbaikan dari video Abie 2026-12-19.
+       1) Ganti kategori bersih instan: header opak tanpa backdrop blur,
+          transisi/animasi area Market dimatikan agar tidak ghosting.
+       2) Switcher Wallet/Exchange lebih besar + teks lebih besar,
+          sticky diam di bawah header, latar opak, jarak 6px. */
+    @media (max-width: 959px) {
+        html, body, .app-shell, .main-area { overflow-x: clip !important; }
+        .topbar {
+            background: var(--bg-base) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            z-index: 60 !important;
+        }
+        .xb-ex-topbar-shell {
+            background: linear-gradient(145deg, #060914 0%, #0c1738 55%, #1c1046 100%) !important;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.40) !important;
+        }
+        [data-theme="platinum"] .xb-ex-topbar-shell {
+            background: linear-gradient(145deg, #ffffff 0%, #eff6ff 55%, #f5f3ff 100%) !important;
+        }
+        #mainViewport .xb-mp-switcher *, #mainViewport .xb-hero-plat-card,
+        #mainViewport .xb-ex-collection, #mainViewport .item-card,
+        #mainViewport .xb-ex-filter-chip, #mainViewport .xb-ex-sort-bar {
+            animation: none !important;
+            transition: none !important;
+        }
+        .xb-wal-wrap:has(> #xbWalExSwitcher) { padding-top: 34px !important; }
+        #xbWalExSwitcher.xb-wal-switcher {
+            position: sticky !important;
+            top: 96px !important;
+            z-index: 45 !important;
+            isolation: isolate;
+            gap: 6px !important;
+            padding: 6px !important;
+            margin: 0 !important;
+            border-radius: 14px !important;
+            background: #070b17 !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.45) !important;
+        }
+        #xbWalExSwitcher.xb-wal-switcher::before {
+            content: '';
+            position: absolute;
+            inset: -6px -10px;
+            background: var(--bg-base);
+            z-index: -1;
+            pointer-events: none;
+        }
+        [data-theme="platinum"] #xbWalExSwitcher.xb-wal-switcher { background: #ffffff !important; }
+        #xbWalExSwitcher .xb-wal-sw-btn {
+            min-height: 52px !important;
+            padding: 9px 4px !important;
+            border-radius: 11px !important;
+            gap: 3px !important;
+            transition: none !important;
+        }
+        #xbWalExSwitcher .xb-wal-sw-btn .sw-top {
+            font-size: clamp(0.66rem, 3.1vw, 0.78rem) !important;
+            letter-spacing: -0.2px;
+            gap: 4px !important;
+            max-width: 100%;
+        }
+        #xbWalExSwitcher .xb-wal-sw-btn .sw-top svg { width: 15px !important; height: 15px !important; }
+        #xbWalExSwitcher .xb-wal-sw-btn .sw-sub {
+            font-size: clamp(0.50rem, 2.2vw, 0.56rem) !important;
+            letter-spacing: -0.1px;
+            max-width: 100%;
+        }
     }
 </style>
 </body>
