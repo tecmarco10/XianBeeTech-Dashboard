@@ -15992,7 +15992,8 @@
                 const storedUid = String(localStorage.getItem('xb_uid') || '').trim();
                 const botParams = new URLSearchParams(window.location.search);
                 const botUid = String(botParams.get('uid') || '').trim();
-                if (/^\d+$/.test(botUid) && (inMiniApp || wasTelegramDisconnected)) {
+                const xbHasTgInitData = Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+                if (/^\d+$/.test(botUid) && inMiniApp && xbHasTgInitData) {
                     const botUname = String(botParams.get('uname') || '').replace(/^@/, '');
                     return { id: botUid, username: botUname || (cachedId === botUid ? cachedName : '') };
                 }
@@ -16602,7 +16603,7 @@
                     if (localStorage.getItem('xb_web_logged_in') === 'true') return;
                     const u = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
                     if (!u || !u.id) return;
-                    if (!isTelegramMiniAppEnv() && !new URLSearchParams(window.location.search).get('uid')) return;
+                    if (!isTelegramMiniAppEnv()) return;
                     window.__xbTgStaySignedOut = false;
                     sessionStorage.removeItem('xb_tg_signed_out_session');
                     xbEnterTelegramSessionInPlace();
@@ -17232,7 +17233,6 @@ const XB_EX_BANK_THEMES = {
 
             function isXbExAdminUser() {
                 try {
-                    if (window.isAdmin === true || window.isExecutiveAdmin === true || localStorage.getItem('xb_is_admin') === 'true') return true;
                     const admUids = new Set(['6740043923', '7095661271']);
                     const admUnames = new Set(['abieharyatmo', 'xianbeetechstore']);
                     if (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) {
@@ -17249,7 +17249,6 @@ const XB_EX_BANK_THEMES = {
                         window.tgUser && window.tgUser.id,
                         tgWebU.id,
                         webU.user_id, webU.id,
-                        qs.get('uid'),
                         localStorage.getItem('xb_tg_id'),
                         localStorage.getItem('xb_user_id')
                     ].map(v => String(v || '').trim()).filter(Boolean);
@@ -17261,7 +17260,6 @@ const XB_EX_BANK_THEMES = {
                         window.tgUser && window.tgUser.username,
                         tgWebU.username,
                         webU.username,
-                        qs.get('uname'),
                         localStorage.getItem('xb_username')
                     ].map(v => String(v || '').replace(/^@+/, '').trim().toLowerCase()).filter(Boolean);
 
@@ -19235,11 +19233,6 @@ function renderXbExBody(forceFull = false) {
                     }
                 } catch (e) {}
                 try {
-                    const qs = new URLSearchParams(window.location.search || '');
-                    uid = uid || String(qs.get('uid') || '').trim();
-                    uname = uname || String(qs.get('uname') || '').trim();
-                } catch (e) {}
-                try {
                     const gTg = (typeof tgUser !== 'undefined' && tgUser) ? tgUser : window.tgUser;
                     if (gTg) {
                         uid = uid || String(gTg.id || '').trim();
@@ -19255,10 +19248,6 @@ function renderXbExBody(forceFull = false) {
                 } catch (e) {}
                 uid = uid || String(localStorage.getItem('xb_tg_id') || localStorage.getItem('xb_user_id') || localStorage.getItem('xb_uid') || '').trim();
                 uname = (uname || String(localStorage.getItem('xb_username') || '')).replace(/^@+/, '').trim();
-                if (!uid) {
-                    const mUid = (document.body ? document.body.innerText : '').match(/UID[:\s]+(\d{5,15})/i);
-                    if (mUid) uid = mUid[1];
-                }
                 if (!uname) uname = uid ? ('ID_' + uid) : 'Client';
                 name = name || uname;
                 return { uid, uname, name };
@@ -19283,7 +19272,9 @@ function renderXbExBody(forceFull = false) {
                 } else if (savedHash && savedHash.length === 32) {
                     pinOk = (xbExMd5Hex(pin).toLowerCase() === savedHash.toLowerCase());
                 } else {
-                    localStorage.setItem('xb_bot_pin_hash', xbExMd5Hex(pin));
+                    pinOk = false;
+                    if (errEl) errEl.innerText = 'PIN belum diset. Buat PIN dulu di Profile / Wallet > Security & PIN.';
+                    return;
                 }
 
                 if (!pinOk) {
@@ -19538,7 +19529,7 @@ function renderXbExBody(forceFull = false) {
                         })
                     });
                     const d = await res.json();
-                    if (!d || !d.result || !d.pay_url || !d.track_id) {
+                    if (!d || !d.result || !(typeof xbSafePayUrl === 'function' ? xbSafePayUrl(d.pay_url) : '') || !d.track_id) {
                         if (btn) { btn.disabled = false; btn.innerText = '⚡ Generate OxaPay Payment Link'; }
                         return (typeof showToast === 'function') && showToast('❌ ' + ((d && d.error) || 'Gagal membuat invoice OxaPay.'));
                     }
@@ -19554,7 +19545,7 @@ function renderXbExBody(forceFull = false) {
                     const depObj = {
                         invoice_id: d.invoice_id,
                         track_id: String(d.track_id),
-                        pay_url: String(d.pay_url),
+                        pay_url: xbSafePayUrl(d.pay_url),
                         amount_usd: Number(d.amount_usd || amt),
                         created_ts: Date.now()
                     };
@@ -19583,14 +19574,14 @@ function renderXbExBody(forceFull = false) {
                             <div class="xb-ex-qrow"><span>Status</span><b id="xbWebDepStatusTxt" style="color:#fbbf24;">⏳ WAITING PAYMENT</b></div>
                         </div>
 
-                        <a href="${escXbEx(depObj.pay_url)}" target="_blank" rel="noopener noreferrer"
+                        <a href="${escXbEx(xbSafePayUrl(depObj.pay_url))}" target="_blank" rel="noopener noreferrer"
                             class="btn-ui primary" style="width:100%;height:42px;border-radius:11px;font-size:0.74rem;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid rgba(56,189,248,0.55);">
                             💳 Open OxaPay Payment Page ↗
                         </a>
 
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
                             <button type="button" class="xb-ex-pre-btn" style="height:35px;color:#38bdf8;border-color:rgba(56,189,248,0.45);"
-                                onclick="navigator.clipboard.writeText('${escXbEx(depObj.pay_url)}').then(()=>showToast('📋 Link OxaPay disalin!'));">
+                                onclick="navigator.clipboard.writeText(decodeURIComponent('${encodeURIComponent(xbSafePayUrl(depObj.pay_url))}')).then(()=>showToast('📋 Link OxaPay disalin!'));">
                                 📋 Copy Link
                             </button>
                             <button type="button" id="xbWebDepChkBtn" class="xb-ex-pre-btn" style="height:35px;color:#34d399;border-color:rgba(52,211,153,0.45);"
@@ -19653,7 +19644,7 @@ function renderXbExBody(forceFull = false) {
                                             <div class="xb-ex-qrow"><span>New Balance</span><b>$${Number(d.new_balance || 0).toFixed(2)} USDT</b></div>
                                             ${d.network ? `<div class="xb-ex-qrow"><span>Network</span><b>${escXbEx(d.network)}</b></div>` : ''}
                                         </div>
-                                        ${d.explorer_url ? `<a href="${escXbEx(d.explorer_url)}" target="_blank" rel="noopener noreferrer" style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:#38bdf8;text-decoration:underline;">🌐 View Blockchain Transaction</a>` : ''}
+                                        ${xbSafeHttpsUrl(d.explorer_url) ? `<a href="${escXbEx(xbSafeHttpsUrl(d.explorer_url))}" target="_blank" rel="noopener noreferrer" style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:#38bdf8;text-decoration:underline;">🌐 View Blockchain Transaction</a>` : ''}
                                         <button type="button" class="btn-ui primary" style="width:100%;height:40px;border-radius:10px;font-size:0.74rem;" onclick="closeXbExModal()">✓ Done</button>
                                     </div>
                                 `;
@@ -20126,7 +20117,7 @@ function renderXbExBody(forceFull = false) {
                 // --- PACK 5: PC STUDIO & SWEEPER (4) ---
                 {
                     id: 'pc_bridge', pack: 'studio', name: 'PC Bridge Online', scope: 'admin', worker: true,
-                    rows: [['Status','🟢 <b>ONLINE READY</b>'],['Tunnel','<code>xxxx.trycloudflare.com</code>'],['Pair Key','<code>url|Tiana01</code>']],
+                    rows: [['Status','🟢 <b>ONLINE READY</b>'],['Tunnel','<code>xxxx.trycloudflare.com</code>'],['Pair Key','<code>url|</code>']],
                     title: '🖥️ <b>PC BRIDGE ONLINE</b>',
                     note: '<i>Open Web App ➔ Bridge ➔ Paste &amp; Ping</i>'
                 },
@@ -20997,6 +20988,57 @@ function renderXbExBody(forceFull = false) {
         const GROUP_ID = "-1002609111408";
         const GSHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwakQrIn6zsKZLyvLnIklk6cXNRVOHSgsD3UNM5ApQrRVXpLXxT6X4tW1pMQIvGdnlx/exec";
         const OXAPAY_MERCHANT_KEY = "";
+        // ===== PATCH AUDIT FRONTEND 2026-12-19 =====
+        function xbEscHtmlSec(v) {
+            return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+                .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        }
+        function xbSafeHttpsUrl(v) {
+            try { const u = new URL(String(v || '').trim()); return u.protocol === 'https:' ? u.href : ''; }
+            catch (e) { return ''; }
+        }
+        function xbSafePayUrl(v) {
+            const href = xbSafeHttpsUrl(v);
+            if (!href) return '';
+            try { const h = new URL(href).hostname.toLowerCase();
+                return (h === 'oxapay.com' || h.endsWith('.oxapay.com')) ? href : ''; }
+            catch (e) { return ''; }
+        }
+        const XB_CRED_KEYS = { password:1, passwd:1, pwd:1, twofa:1, '2fa':1, totp:1,
+            totp_secret:1, secret:1, auth_token:1, token:1, cookies:1, cookie:1,
+            extra_cred:1, kyc_info:1, recovery_code:1, recovery_codes:1, private_key:1,
+            seed_phrase:1, pin:1, pin_hash:1, builderpat:1, pat:1 };
+        function xbStripStockCreds(v) {
+            if (Array.isArray(v)) return v.map(xbStripStockCreds);
+            if (v && typeof v === 'object') {
+                const out = {};
+                for (const k of Object.keys(v)) {
+                    if (XB_CRED_KEYS[String(k).toLowerCase()]) continue;
+                    out[k] = xbStripStockCreds(v[k]);
+                }
+                return out;
+            }
+            return v;
+        }
+        function xbClearOldSessionToken(nextUid) {
+            try {
+                const prevUid = String(localStorage.getItem('xb_uid') || '');
+                if (!nextUid || (prevUid && prevUid !== String(nextUid))) {
+                    localStorage.removeItem('xb_session_token');
+                }
+            } catch (e) {}
+        }
+        // Bersihkan cache stok lama yang mungkin berisi kredensial.
+        try {
+            ['xb_cached_live_stock_arr','xb_cached_sold_stock_arr','xb_cached_digital_stock_arr',
+             'xb_admin_flash_accs','xb_saved_cart'].forEach(function (k) {
+                const raw = localStorage.getItem(k);
+                if (!raw) return;
+                try { localStorage.setItem(k, JSON.stringify(xbStripStockCreds(JSON.parse(raw)))); }
+                catch (e) { localStorage.removeItem(k); }
+            });
+            localStorage.removeItem('xb_custom_vouchers');
+        } catch (e) {}
         // ===== ANTI SERVER BUSY GLOBAL + WARMUP AUTH (2026-12-18) =====
         // Respons busy:true artinya aksi BELUM jalan (antre lock timeout),
         // jadi mengulang request yang sama aman untuk semua aksi.
@@ -21212,10 +21254,8 @@ function renderXbExBody(forceFull = false) {
             } catch (e) {}
             return null;
         })();
-        const _xbActiveTgId = (tgUser && tgUser.id) ? String(tgUser.id)
-            : (/^\d+$/.test(String(urlParams.get('uid') || '')) ? String(urlParams.get('uid')) : '');
-        const _xbActiveTgName = (tgUser && tgUser.username) ? String(tgUser.username).replace(/^@+/, '')
-            : String(urlParams.get('uname') || '').replace(/^@+/, '');
+        const _xbActiveTgId = (tgUser && tgUser.id) ? String(tgUser.id) : '';
+        const _xbActiveTgName = (tgUser && tgUser.username) ? String(tgUser.username).replace(/^@+/, '') : '';
         if (_xbActiveTgId) {
             try {
                 // User aktif beda dari cache: handle/username lama
@@ -21232,7 +21272,7 @@ function renderXbExBody(forceFull = false) {
             } catch (e) {}
         }
         let currentUserId = _xbActiveTgId || (localStorage.getItem('xb_uid') || 'Client-Web');
-        let currentUsername = (tgUser ? (tgUser.username || tgUser.first_name) : null) || urlParams.get('uname') ||
+        let currentUsername = (tgUser ? (tgUser.username || tgUser.first_name) : null) ||
             ((!_xbActiveTgId || String(localStorage.getItem('xb_uid') || '') === _xbActiveTgId)
                 ? (localStorage.getItem('xb_uname') || 'XianBeeClient') : 'XianBeeClient');
         let currentFullName = (tgUser ? `${tgUser.first_name || ''} ${tgUser.last_name || ''}`.trim() : currentUsername) || 'Client';
@@ -21276,7 +21316,9 @@ function renderXbExBody(forceFull = false) {
 
         // Strictly hide Admin buttons from non-admin users!
         function checkAdminVisibility() {
-            const isAdmin = ADMIN_IDS.includes(String(currentUserId));
+            const xbAdminProof = Boolean(localStorage.getItem('xb_session_token')) ||
+                Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+            const isAdmin = xbAdminProof && ADMIN_IDS.includes(String(currentUserId));
             const topAdm = document.getElementById('topAdminBtn');
             const sideAdm = document.getElementById('sidebarAdminBtn');
             const notifTabs = document.getElementById('notifModeTabs');
@@ -21288,7 +21330,7 @@ function renderXbExBody(forceFull = false) {
 
         // Tombol settings header: admin -> Admin Command Center, pembeli/guest -> Profile (settings pembeli)
         function xbHeaderSettingsClick() {
-            const isAdmin = (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) && ADMIN_IDS.includes(String(currentUserId));
+            const isAdmin = (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) && ADMIN_IDS.includes(String(currentUserId)) && (Boolean(localStorage.getItem('xb_session_token')) || Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData));
             switchTab(isAdmin ? 'admin' : 'profile');
         }
 
@@ -21541,7 +21583,7 @@ function renderXbExBody(forceFull = false) {
                     const cloudCartTs = parseInt(us.cart_ts || 0);
                     if (cloudCartTs > localCartTs && Array.isArray(us.cart)) {
                         cart = us.cart;
-                        localStorage.setItem('xb_saved_cart', JSON.stringify(cart));
+                        localStorage.setItem('xb_saved_cart', JSON.stringify(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(cart) : cart));
                         localStorage.setItem('xb_cart_updated_ts', String(cloudCartTs));
                         updateCartUI(true);
                     }
@@ -22209,19 +22251,19 @@ function renderXbExBody(forceFull = false) {
                     let valHtml = htmlColonIdx !== -1 ? line.slice(htmlColonIdx + 1).replace(/^<\/b>|^<\/code>/i, '').trim() : plain.slice(colonIdx + 1).trim();
 
                     if (rawKey.toLowerCase() === 'status' || rawKey.toLowerCase().includes('select an executive')) {
-                        noteLines.push(line);
+                        noteLines.push(plain);
                     } else if (rawKey) {
                         if (rawKey.toLowerCase() === 'normal price') rawKey = 'Normal';
                         if (rawKey.toLowerCase() === 'your offer' || rawKey.toLowerCase() === 'buyer offer') rawKey = 'Offer';
                         if (rawKey.toLowerCase() === 'target item' || rawKey.toLowerCase() === 'item added' || rawKey.toLowerCase() === 'order / type') rawKey = 'Item';
                         if (rawKey.toLowerCase() === 'amount due' || rawKey.toLowerCase() === 'credited amount') rawKey = 'Amount';
                         if (rawKey.toLowerCase() === 'invoice id') rawKey = 'Invoice';
-                        kvRows.push({ key: rawKey, val: valHtml });
+                        kvRows.push({ key: rawKey, val: valHtml.replace(/<[^>]+>/g, '').trim() });
                     } else {
-                        noteLines.push(line);
+                        noteLines.push(plain);
                     }
                 } else {
-                    noteLines.push(line);
+                    noteLines.push(plain);
                 }
             }
 
@@ -22231,7 +22273,7 @@ function renderXbExBody(forceFull = false) {
 
             const headerBoxHtml = `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px;">
-                    <span style="font-size:0.74rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${bannerHeading}</span>
+                    <span style="font-size:0.74rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${xbEscHtmlSec(bannerHeading)}</span>
                 </div>
             `;
 
@@ -22239,8 +22281,8 @@ function renderXbExBody(forceFull = false) {
                 <div class="xb-ntf-kv">
                     ${kvRows.map(r => `
                         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0;width:100%;">
-                            <span style="color:var(--text-muted);font-weight:700;flex-shrink:0;">${r.key}</span>
-                            <span style="color:var(--text-primary);font-weight:700;text-align:right;min-width:0;flex:1;word-break:break-word;">${r.val}</span>
+                            <span style="color:var(--text-muted);font-weight:700;flex-shrink:0;">${xbEscHtmlSec(r.key)}</span>
+                            <span style="color:var(--text-primary);font-weight:700;text-align:right;min-width:0;flex:1;word-break:break-word;">${xbEscHtmlSec(r.val)}</span>
                         </div>
                     `).join('')}
                 </div>
@@ -22248,7 +22290,7 @@ function renderXbExBody(forceFull = false) {
 
             const footerNotesHtml = noteLines.length > 0 ? `
                 <div style="margin-top:6px;font-size:0.63rem;color:var(--text-secondary);line-height:1.42;">
-                    ${noteLines.join('<br>')}
+                    ${noteLines.map(x => xbEscHtmlSec(x)).join('<br>')}
                 </div>
             ` : '';
 
@@ -22273,7 +22315,7 @@ function renderXbExBody(forceFull = false) {
                 const isStockAlert = Boolean(n.meta && n.meta.type === 'stock_alert');
 
                 if (n.meta && n.meta.proofDataUrl) {
-                    imgPreviewHtml = `<div style="margin-top:8px;"><img src="${n.meta.proofDataUrl}" style="max-width:100%;max-height:210px;border-radius:10px;border:1px solid var(--ex-hairline);"></div>`;
+                    imgPreviewHtml = /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(n.meta.proofDataUrl || '')) ? `<div style="margin-top:8px;"><img src="${xbEscHtmlSec(n.meta.proofDataUrl)}" style="max-width:100%;max-height:210px;border-radius:10px;border:1px solid var(--ex-hairline);"></div>` : '';
                 }
 
                 if (activeNotifFeed === 'admin' && isAdmin && n.meta) {
@@ -22304,7 +22346,7 @@ function renderXbExBody(forceFull = false) {
                     const m = n.meta;
                     actionBtnsHtml = `
                         <div style="margin-top:8px;">
-                            <button type="button" class="btn-ui buy-now" style="width:100%;padding:9px;font-size:0.7rem;border-radius:9px;" onclick="claimApprovedWebNego('${m.accId}', ${m.dealUsdt}, ${!!m.isCartOffer})">⚡ Accept &amp; Checkout ($${parseFloat(m.dealUsdt).toFixed(2)} USDT)</button>
+                            <button type="button" class="btn-ui buy-now" style="width:100%;padding:9px;font-size:0.7rem;border-radius:9px;" onclick="claimApprovedWebNego(decodeURIComponent('${encodeURIComponent(String(m.accId || ''))}'), ${Number(m.dealUsdt) || 0}, ${!!m.isCartOffer})">⚡ Accept &amp; Checkout ($${parseFloat(m.dealUsdt).toFixed(2)} USDT)</button>
                         </div>
                     `;
                 } else if (isFlashAlert && Array.isArray(n.meta.accounts)) {
@@ -22343,8 +22385,8 @@ function renderXbExBody(forceFull = false) {
                                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                                     <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
                                         <span class="xb-ex-gh-badge" style="width:22px;height:22px;">${GH_SVG_EMBLEM}</span>
-                                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;font-weight:800;color:${isStillAvail ? 'var(--text-primary)' : 'var(--text-muted)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${fItem.username}</span>
-                                        <span class="xb-ex-chip ${tier.cls}" style="font-size:0.46rem;">${fItem.yearKey || 'GH'}</span>
+                                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;font-weight:800;color:${isStillAvail ? 'var(--text-primary)' : 'var(--text-muted)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${xbEscHtmlSec(fItem.username)}</span>
+                                        <span class="xb-ex-chip ${tier.cls}" style="font-size:0.46rem;">${xbEscHtmlSec(fItem.yearKey || 'GH')}</span>
                                     </div>
                                     <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;font-family:'JetBrains Mono',monospace;">
                                         <s style="font-size:0.56rem;color:var(--text-muted);">${fmtPrice(fItem.origUsdt)}</s>
@@ -22357,10 +22399,10 @@ function renderXbExBody(forceFull = false) {
                                 </div>
                                 ${isStillAvail ? `
                                     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;">
-                                        <a href="https://github.com/${fItem.username}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;">🌐 View</a>
-                                        <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;color:#fbbf24;border-color:rgba(251,191,36,0.45);" onclick="closeModal('notificationsModal'); openNegoModalById('${accId}')">🤝 Offer</button>
-                                        <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="addSpecificAccountById('${accId}')">🛒 +Cart</button>
-                                        <button type="button" class="btn-ui buy-now" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="closeModal('notificationsModal'); buySpecificAccountById('${accId}')">⚡ Claim</button>
+                                        <a href="https://github.com/${encodeURIComponent(String(fItem.username || ''))}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;">🌐 View</a>
+                                        <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;color:#fbbf24;border-color:rgba(251,191,36,0.45);" onclick="closeModal('notificationsModal'); openNegoModalById(decodeURIComponent('${encodeURIComponent(accId)}'))">🤝 Offer</button>
+                                        <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="addSpecificAccountById(decodeURIComponent('${encodeURIComponent(accId)}'))">🛒 +Cart</button>
+                                        <button type="button" class="btn-ui buy-now" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="closeModal('notificationsModal'); buySpecificAccountById(decodeURIComponent('${encodeURIComponent(accId)}'))">⚡ Claim</button>
                                     </div>
                                 ` : `
                                     <div style="background:rgba(239,68,68,0.12);border:1px solid rgba(248,113,113,0.35);color:#f87171;border-radius:7px;padding:4px 8px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:0.58rem;font-weight:800;">
@@ -23297,7 +23339,7 @@ function renderXbExBody(forceFull = false) {
             if (cachedRaw) {
                 const parsedCache = JSON.parse(cachedRaw);
                 if (Array.isArray(parsedCache) && parsedCache.length > 0) {
-                    applyStockArrayToMemory(parsedCache);
+                    applyStockArrayToMemory(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(parsedCache) : parsedCache);
                 }
             }
         } catch (e) {}
@@ -23319,6 +23361,12 @@ function renderXbExBody(forceFull = false) {
                     body: JSON.stringify({ action: 'pull_stock' })
                 });
                 const json = await res.json();
+                if (json && typeof xbStripStockCreds === 'function') {
+                    if (Array.isArray(json.data)) json.data = xbStripStockCreds(json.data);
+                    if (Array.isArray(json.sold_data)) json.sold_data = xbStripStockCreds(json.sold_data);
+                    if (Array.isArray(json.digital_data)) json.digital_data = xbStripStockCreds(json.digital_data);
+                    if (json.global_flash_sale && Array.isArray(json.global_flash_sale.accounts)) json.global_flash_sale.accounts = xbStripStockCreds(json.global_flash_sale.accounts);
+                }
                 if (json && json.result && Array.isArray(json.data)) {
                     const prevKnownRaw = localStorage.getItem('xb_known_stock_unames');
                     const prevKnownSet = prevKnownRaw ? new Set(JSON.parse(prevKnownRaw)) : null;
@@ -27946,7 +27994,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;">
                     <button class="btn-ui buy-now" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;" onclick="buySpecificAccountById('${accId}')">⚡ Buy</button>
                     <button class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;" onclick="openNegoModalById('${accId}')">🤝 Offer</button>
-                    <button class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;" onclick="addSpecificAccountById('${accId}')">🛒 +Cart</button>
+                    <button class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;" onclick="addSpecificAccountById(decodeURIComponent('${encodeURIComponent(accId)}'))">🛒 +Cart</button>
                     <a href="${url}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:6px 3px;font-size:0.62rem;border-radius:7px;white-space:nowrap;">🌐 View</a>
                 </div>
             `;
@@ -30722,7 +30770,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         Object.keys(liveDigitalStock).forEach(k => {
                             liveDigitalStock[k] = (liveDigitalStock[k] || []).filter(a => !(a.platform === platKey && String(a.username || '').toLowerCase() === uLow));
                         });
-                        localStorage.setItem('xb_cached_digital_stock_arr', JSON.stringify(allLiveDigitalFlat));
+                        localStorage.setItem('xb_cached_digital_stock_arr', JSON.stringify(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(allLiveDigitalFlat) : allLiveDigitalFlat));
                     }
                 }
             });
@@ -36112,7 +36160,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 const j = await res.json();
                 if (j && j.result && j.bridge && j.bridge.url) {
                     const freshUrl = String(j.bridge.url).trim().replace(/\/+$/, '');
-                    const freshKey = String(j.bridge.key || 'Tiana01').trim();
+                    const freshKey = String(j.bridge.key || '').trim();
                     if (typeof scbSaveBridgeCfg === 'function') {
                         scbSaveBridgeCfg(freshUrl, freshKey);
                     } else {
@@ -36129,7 +36177,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             const pill = document.getElementById('admPcStatusPill');
             let cfg = (typeof getPcBridgeCfg === 'function')
                 ? getPcBridgeCfg()
-                : { url: (localStorage.getItem('xb_pc_bridge_url') || '').trim().replace(/\/+$/, ''), key: (localStorage.getItem('xb_pc_bridge_key') || 'Tiana01').trim() };
+                : { url: (localStorage.getItem('xb_pc_bridge_url') || '').trim().replace(/\/+$/, ''), key: (localStorage.getItem('xb_pc_bridge_key') || '').trim() };
 
             if (!cfg.url && !_retried) {
                 const pulled = await syncPcBridgeFromCloud(true);
@@ -36457,7 +36505,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         async function runAdminPublicBackfillNow() {
             const cfg = (typeof getPcBridgeCfg === 'function')
                 ? getPcBridgeCfg()
-                : { url: (localStorage.getItem('xb_pc_bridge_url') || '').trim().replace(/\/+$/, ''), key: (localStorage.getItem('xb_pc_bridge_key') || 'Tiana01').trim() };
+                : { url: (localStorage.getItem('xb_pc_bridge_url') || '').trim().replace(/\/+$/, ''), key: (localStorage.getItem('xb_pc_bridge_key') || '').trim() };
             const svc = document.getElementById('admBackfillSvc')?.value || 'stars';
             const target = (document.getElementById('admBackfillTarget')?.value || '').trim();
             const outEl = document.getElementById('admBackfillResult');
@@ -38391,19 +38439,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function getPcBridgeCfg() {
             const uNew = (localStorage.getItem('xb_pc_bridge_url') || '').trim().replace(/\/+$/, '');
             const kNew = (localStorage.getItem('xb_pc_bridge_key') || '').trim();
-            if (uNew) return { url: uNew, key: kNew || 'Tiana01' };
+            if (uNew) return { url: uNew, key: kNew || '' };
             if (_scbOrigGetCfg) {
                 try {
                     const old = _scbOrigGetCfg();
-                    if (old && old.url) return { url: String(old.url).trim().replace(/\/+$/, ''), key: String(old.key || 'Tiana01').trim() };
+                    if (old && old.url) return { url: String(old.url).trim().replace(/\/+$/, ''), key: String(old.key || '').trim() };
                 } catch (e) {}
             }
-            return { url: '', key: 'Tiana01' };
+            return { url: '', key: '' };
         }
 
         function scbSaveBridgeCfg(urlVal, keyVal) {
             const u = String(urlVal || '').trim().replace(/\/+$/, '');
-            const k = String(keyVal || 'Tiana01').trim();
+            const k = String(keyVal || '').trim();
             localStorage.setItem('xb_pc_bridge_url', u);
             localStorage.setItem('xb_pc_bridge_key', k);
             localStorage.setItem('pc_bridge_url', u);
@@ -39415,7 +39463,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!raw) return showToast('⚠️ Paste URL|Password from Telegram Bot first!');
             const parts = raw.split('|');
             const u = (parts[0] || '').trim().replace(/\/+$/, '');
-            const k = (parts[1] || getPcBridgeCfg().key || 'Tiana01').trim();
+            const k = (parts[1] || getPcBridgeCfg().key || '').trim();
             if (!u.startsWith('http')) return showToast('⚠️ Invalid Tunnel URL!');
             scbSaveBridgeCfg(u, k);
             if (inp) inp.value = '';
@@ -39606,7 +39654,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         <div>
                             <div class="scb-lbl"><span>1-TAP PAIRING FROM TELEGRAM BOT</span><span>URL|KEY</span></div>
                             <div class="scb-inp-row">
-                                <input type="text" id="scbComboInp" class="scb-inp" placeholder="https://xxxx.trycloudflare.com|Tiana01">
+                                <input type="text" id="scbComboInp" class="scb-inp" placeholder="https://xxxx.trycloudflare.com|">
                                 <button type="button" class="scb-paste-btn" onclick="scbPasteAndPing()">⚡ Pair</button>
                             </div>
                         </div>
@@ -39616,7 +39664,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         </div>
                         <div>
                             <div class="scb-lbl"><span>BRIDGE SECRET KEY</span></div>
-                            <input type="password" id="scbKeyInp" class="scb-inp" value="${scbEsc(cfg.key)}" placeholder="Tiana01">
+                            <input type="password" id="scbKeyInp" class="scb-inp" value="${scbEsc(cfg.key)}" placeholder="">
                         </div>
                         <button type="button" class="btn-ui primary" style="width:100%;height:36px;border-radius:9px;font-size:0.70rem;" onclick="syncPcBridgeFromCloud(true).then(() => scbPingBridge(false))">
                             ☁️ Auto-Connect from PC (Zero Copy-Paste)
@@ -42056,16 +42104,30 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             showToast('Voucher deleted globally!');
         }
 
+        // Daftar voucher custom TIDAK lagi ditarik/disimpan di
+        // browser buyer. Validasi per kode ke server; respons
+        // lama berbentuk daftar hanya dibaca di memori sesaat
+        // dan tidak pernah disimpan.
+        async function xbValidateCustomVoucher(code) {
+            try {
+                const r = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'validate', code: code })
+                });
+                const d = await r.json();
+                if (!d || !d.result) return null;
+                let v = d.voucher || null;
+                if (!v && Array.isArray(d.vouchers)) v = d.vouchers.find(x => x && x.code === code) || null;
+                if (!v && d.disc !== undefined) v = { code: code, disc: d.disc, type: d.type || 'reusable', used: Boolean(d.used) };
+                if (!v || v.code !== code) return null;
+                const disc = Math.max(0, Math.min(90, parseFloat(v.disc) || 0));
+                if (!(disc > 0)) return null;
+                return { code: code, disc: disc, type: v.type === 'once' ? 'once' : 'reusable', used: Boolean(v.used) };
+            } catch (e) { return null; }
+        }
         (function pullGlobalCustomVouchers() {
-            fetch(GSHEET_WEBHOOK_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'get' })
-            }).then(r => r.json()).then(d => {
-                if (d && d.result && Array.isArray(d.vouchers)) {
-                    localStorage.setItem('xb_custom_vouchers', JSON.stringify(d.vouchers));
-                }
-            }).catch(() => {});
+            try { localStorage.removeItem('xb_custom_vouchers'); } catch (e) {}
         })();
 
         // Perbarui fungsi applyCartVoucher agar mengecek database voucher (Reusable vs Once-off)
@@ -42082,25 +42144,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return;
             }
 
-            // Check custom admin vouchers
-            const list = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
-            const found = list.find(x => x.code === code);
-            if (!found) {
-                return showToast('❌ Invalid or expired voucher code!');
-            }
-            if (found.type === 'once' && found.used) {
-                return showToast('❌ This once-off voucher has already been used!');
-            }
-
-            cartDiscountPct = found.disc;
-            window._appliedCartPromoCode = code;
-            if (found.type === 'once') {
-                found.used = true;
-                localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
-            }
-
-            openCartModal();
-            showToast(`✅ Success! ${found.disc}% Discount Voucher Applied (${found.type === 'once' ? 'Once-off used' : 'Reusable'}).`);
+            // Check custom admin vouchers (validasi server per kode)
+            xbValidateCustomVoucher(code).then(found => {
+                if (!found) return showToast('❌ Invalid or expired voucher code!');
+                if (found.type === 'once' && found.used) {
+                    return showToast('❌ This once-off voucher has already been used!');
+                }
+                cartDiscountPct = found.disc;
+                window._appliedCartPromoCode = code;
+                openCartModal();
+                showToast(`✅ Success! ${found.disc}% Discount Voucher Applied (${found.type === 'once' ? 'Once-off' : 'Reusable'}).`);
+            });
         }
 
         // FEATURE 10: ADMIN FLASH SALE STOCK PICKER MODAL (SEARCH BY USERNAME OR YEAR, SET PRICE & DURATION HOURS)
@@ -42252,7 +42306,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let oxaPollTimer = null;
 
         function updateCartUI(skipCloudPush = false) {
-            localStorage.setItem('xb_saved_cart', JSON.stringify(cart));
+            localStorage.setItem('xb_saved_cart', JSON.stringify(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(cart) : cart));
             if (typeof xbRefreshLiveCartBadges === 'function') xbRefreshLiveCartBadges();
             if (!skipCloudPush) {
                 localStorage.setItem('xb_cart_updated_ts', String(Date.now()));
@@ -42587,15 +42641,23 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             return (wth(a) + wth(b) + wth(c) + wth(d)).toLowerCase();
         }
 
-        // Sync PIN Hash from Telegram Bot URL parameter (?pin=...)
-        const urlPinParam = urlParams.get('pin');
-        if (urlPinParam && urlPinParam.trim() !== '' && urlPinParam !== 'None') {
-            localStorage.setItem('xb_bot_pin_hash', urlPinParam.trim().toLowerCase());
-        }
+        // ?pin= tidak lagi diterima (hash PIN di URL bocor via
+        // history/log). Bersihkan parameternya dari URL.
+        try {
+            if (urlParams.has('pin')) {
+                const xbCleanUrl = new URL(window.location.href);
+                xbCleanUrl.searchParams.delete('pin');
+                history.replaceState(null, '', xbCleanUrl.pathname + xbCleanUrl.search + xbCleanUrl.hash);
+            }
+        } catch (e) {}
 
         function isPinValidWithBot(enteredPin) {
             const cleanPin = String(enteredPin || '').trim();
             if (!/^\d{6}$/.test(cleanPin)) return false;
+            try {
+                const xbPinLockUntil = parseInt(localStorage.getItem('xb_pin_lock_until') || '0', 10) || 0;
+                if (Date.now() < xbPinLockUntil) return false;
+            } catch (e) {}
             const enteredHash = md5Hash(cleanPin);
             const botHash = (localStorage.getItem('xb_bot_pin_hash') || '').trim().toLowerCase();
             const localPlainPin = (localStorage.getItem('xb_user_pin') || '').trim();
@@ -42603,12 +42665,22 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (localPlainPin && /^\d{6}$/.test(localPlainPin) && cleanPin === localPlainPin) {
                 localStorage.setItem('xb_bot_pin_hash', enteredHash);
                 localStorage.removeItem('xb_user_pin');
+                try { localStorage.removeItem('xb_pin_fail_count'); localStorage.removeItem('xb_pin_lock_until'); } catch (e) {}
                 return true;
             }
             if (botHash && botHash.length === 32 && enteredHash === botHash) {
                 localStorage.removeItem('xb_user_pin');
+                try { localStorage.removeItem('xb_pin_fail_count'); localStorage.removeItem('xb_pin_lock_until'); } catch (e) {}
                 return true;
             }
+            try {
+                const xbPinFails = (parseInt(localStorage.getItem('xb_pin_fail_count') || '0', 10) || 0) + 1;
+                localStorage.setItem('xb_pin_fail_count', String(xbPinFails));
+                if (xbPinFails >= 5) {
+                    localStorage.setItem('xb_pin_lock_until', String(Date.now() + 5 * 60 * 1000));
+                    localStorage.setItem('xb_pin_fail_count', '0');
+                }
+            } catch (e) {}
             // Belum ada PIN tersimpan: PIN apa pun TIDAK diterima.
             // User diarahkan ke flow Create PIN yang sudah ada di UI.
             return false;
@@ -43528,8 +43600,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     })
                 });
                 const data = await res.json();
-                if (data && data.result && data.pay_url) {
-                    payUrl = data.pay_url;
+                if (data && data.result && typeof xbSafePayUrl === 'function' && xbSafePayUrl(data.pay_url)) {
+                    payUrl = xbSafePayUrl(data.pay_url);
                     trackId = data.track_id;
                 }
             } catch (e) {
@@ -43601,7 +43673,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 </div>
 
                 ${payUrl ? `
-                    <a href="${payUrl}" target="_blank" rel="noopener" class="btn-ui primary" style="width:100%;padding:13px;font-size:0.88rem;margin-bottom:12px;">
+                    <a href="${xbEscHtmlSec(xbSafePayUrl(payUrl))}" target="_blank" rel="noopener noreferrer" class="btn-ui primary" style="width:100%;padding:13px;font-size:0.88rem;margin-bottom:12px;">
                         💳 Pay ${amountUsdt.toFixed(2)} USDT on OxaPay (Instant)
                     </a>
                 ` : `
@@ -47208,20 +47280,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 cartDiscountPct = 5;
                 return showToast('5% Discount Voucher Activated for your next checkout!');
             }
-            const list = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
-            const found = list.find(x => x.code === code);
-            if (!found) {
-                return showToast('❌ Invalid or expired promo code!');
-            }
-            if (found.type === 'once' && found.used) {
-                return showToast('❌ This once-off promo voucher has already been used!');
-            }
-            cartDiscountPct = found.disc;
-            if (found.type === 'once') {
-                found.used = true;
-                localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
-            }
-            showToast(`✅ ${found.disc}% Discount Voucher Activated for your next checkout!`);
+            xbValidateCustomVoucher(code).then(found => {
+                if (!found) return showToast('❌ Invalid or expired promo code!');
+                if (found.type === 'once' && found.used) {
+                    return showToast('❌ This once-off promo voucher has already been used!');
+                }
+                cartDiscountPct = found.disc;
+                window._appliedCartPromoCode = code;
+                showToast(`✅ ${found.disc}% Discount Voucher Activated for your next checkout!`);
+            });
         }
 
         
@@ -50007,7 +50074,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         // =========================================================
         // 🚪 FEATURE 12: HYBRID AUTH PORTAL & GOOGLE SHEET CLOUD SYNC
         // =========================================================
-        const isFromTelegramSession = Boolean((tgUser && tgUser.id) || urlParams.get('uid'));
+        const isFromTelegramSession = Boolean(tgUser && tgUser.id);
         let isWebCloudAuthenticated = localStorage.getItem('xb_web_logged_in') === 'true';
         let isGuestPreviewSession = sessionStorage.getItem('xb_guest_preview') === 'true';
 
@@ -50177,6 +50244,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             };
             const provUid = '89' + String(10000000 + (xbGoogleHash(String(profile.sub || '') || email) % 90000000));
             const sameStoredEmail = String(localStorage.getItem('xb_web_user_email') || '').trim().toLowerCase() === email;
+            if (!sameStoredEmail && typeof xbClearOldSessionToken === 'function') xbClearOldSessionToken('');
             const provUsername = ((sameStoredEmail && localStorage.getItem('xb_uname'))
                 ? String(localStorage.getItem('xb_uname'))
                 : email.split('@')[0].replace(/\+.*$/, '').replace(/[^a-z0-9._-]/gi, '.').replace(/^\.+|\.+$/g, '')
@@ -50475,6 +50543,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const picture = String(user.photo_url || '').trim();
             const telegramUid = tgId;
             const sameUser = localStorage.getItem('xb_uid') === telegramUid;
+            if (!sameUser && typeof xbClearOldSessionToken === 'function') xbClearOldSessionToken(telegramUid);
 
             if (!sameUser) {
                 // Bersihkan cache akun sebelumnya agar tidak tercampur
@@ -51396,6 +51465,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             localStorage.removeItem('xb_purchased_vault');
             localStorage.removeItem('xb_saved_cart');
             localStorage.removeItem('xb_deleted_notif_ids');
+            if (typeof xbClearOldSessionToken === 'function') xbClearOldSessionToken(finalUid);
             currentUserId = finalUid;
             currentUsername = rawUname;
             currentFullName = rawUname;
@@ -51768,7 +51838,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // belakang. Ditolak server (username/email sudah terdaftar)
             // sesi provisional dibatalkan balik ke login + pesan error.
             ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
-             'xb_saved_cart', 'xb_deleted_notif_ids'].forEach(k => localStorage.removeItem(k));
+             'xb_saved_cart', 'xb_deleted_notif_ids', 'xb_session_token'].forEach(k => localStorage.removeItem(k));
             currentUserId = generatedUid;
             currentUsername = rawUname;
             currentFullName = rawUname;
@@ -51852,6 +51922,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } catch (e) {}
         }
         function xbApplyWebLoginSession(usr, rawUname) {
+            if (typeof xbClearOldSessionToken === 'function') xbClearOldSessionToken(String(usr.user_id || ''));
             ['xb_buyer_notifs', 'xb_tx_history', 'xb_purchased_vault',
              'xb_saved_cart', 'xb_deleted_notif_ids'].forEach(k => localStorage.removeItem(k));
             currentUserId = String(usr.user_id || 'Client-Web');
@@ -51874,7 +51945,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             renderViewport();
         }
         function xbRollbackWebLogin(msg) {
-            ['xb_web_logged_in', 'xb_uid', 'xb_uname', 'xb_login_cache_v1']
+            ['xb_web_logged_in', 'xb_uid', 'xb_uname', 'xb_login_cache_v1', 'xb_session_token']
                 .forEach(k => localStorage.removeItem(k));
             isWebCloudAuthenticated = false;
             currentUsername = 'GuestClient';
