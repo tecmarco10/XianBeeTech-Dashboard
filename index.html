@@ -25795,7 +25795,14 @@ function renderXbExBody(forceFull = false) {
 
         function buildDesktopPlatformHeroEl(cfg) {
             const hero = document.createElement('div');
-            hero.className = 'xb-hero-plat-card is-mp-hero xb-pc-only-hero';
+            hero.className = 'xb-hero-plat-card is-mp-hero xb-pc-only-hero' + (cfg.mergedStats ? ' xb-gabung4' : '');
+            if (cfg.mergedVars) hero.style.cssText = cfg.mergedVars;
+            const mergedHtml = cfg.mergedStats ? `
+                <div class="xb-gabung4-sub">Premium Aged Account • Secure Login • Ready to Use</div>
+                <div class="xb-gabung4-divider"><span>◆ ${String(cfg.mergedColTitle || '').toUpperCase()} ◆</span></div>
+                <div class="xb-gabung4-stats">
+                    ${cfg.mergedStats.map((st, i) => `<div class="xb-gabung4-stat"><small>${st[0]}</small><b style="color:${[cfg.accent || '#7dd3fc', '#4ade80', cfg.mergedS3Color || '#f472b6', '#fbbf24'][i]}">${st[1]}</b></div>`).join('')}
+                </div>` : '';
             const iconBoxStyle = cfg.accent
                 ? `color:${cfg.accent};border-color:${cfg.border || 'var(--ex-hairline)'};`
                 : '';
@@ -25805,8 +25812,9 @@ function renderXbExBody(forceFull = false) {
                     <span class="xb-hero-plat-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cfg.title}</span>
                     <span class="xb-hero-plat-logo" style="${iconBoxStyle}">${cfg.iconSvg}</span>
                 </div>
-                <div class="xb-hero-plat-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cfg.subtitle}</div>
-                <div class="xb-hero-mp-bottom">
+                <div class="xb-hero-plat-sub xb-gabung4-sub-pc" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cfg.subtitle}</div>
+                ${mergedHtml}
+                <div class="xb-hero-mp-bottom xb-gabung4-badges">
                     <div class="xb-hero-mp-center">
                         <div class="xb-hero-plat-meta">
                             <span class="xb-mp-prim-pill">${cfg.badge || 'VERIFIED'}</span>
@@ -25820,7 +25828,7 @@ function renderXbExBody(forceFull = false) {
 
         function buildDesktopVipCollectionEl(cfg) {
             const col = document.createElement('div');
-            col.className = 'xb-ex-collection xb-pc-only-col';
+            col.className = 'xb-ex-collection xb-pc-only-col' + (cfg.mergedHp ? ' xb-gabung4-col' : '');
             col.innerHTML = `
                 <div class="xb-ex-col-head">
                     <div class="xb-ex-col-brand full">
@@ -25912,13 +25920,21 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     iconSvg: heroBrandSvg,
                     accent: heroBrandAccent,
                     border: heroBrandBorder,
-                    badge: 'VERIFIED'
+                    badge: 'VERIFIED',
+                    mergedColTitle: `XianBee ${heroBrandName} Collection`,
+                    mergedVars: `--mp-acc:${heroBrandAccent};--mp-border:${heroBrandBorder};--mp-glow:${plat.glow};--mp-bg1:${plat.bg1};--mp-bg2:${plat.bg2};--mp-light:${plat.light};`,
+                    mergedStats: [
+                        ['FLOOR', fmtPrice(floorUsdt)],
+                        ['LISTED', String(scopedPlatAccs.length)],
+                        ['MODE', 'Hybrid'],
+                        ['DELIVERY', 'Instant']
+                    ]
                 }));
             }
 
             // 1B. RIGHT 50% COLLECTION BANNER (XIANBEE [BRAND] COLLECTION + LOGO ASLI)
             const colBanner = document.createElement('div');
-            colBanner.className = 'xb-ex-collection mp-themed';
+            colBanner.className = 'xb-ex-collection mp-themed xb-gabung4-col';
             colBanner.style.cssText = `--mp-acc:${heroBrandAccent};--mp-border:${heroBrandBorder};--mp-glow:${plat.glow};--mp-bg1:${plat.bg1};--mp-bg2:${plat.bg2};--mp-light:${plat.light};`;
             colBanner.innerHTML = `
                 <div class="xb-ex-col-head">
@@ -26966,7 +26982,16 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         iconSvg: vipSvg,
                         accent: vipAcc,
                         border: vipBorder,
-                        badge: isProApps ? 'PREMIUM' : 'AUTOMATED'
+                        badge: isProApps ? 'PREMIUM' : 'AUTOMATED',
+                        mergedColTitle: `XianBee ${vipBrandName} Collection`,
+                        mergedVars: `--mp-acc:${vipAcc};--mp-border:${vipBorder};--mp-glow:${vipAcc}40;--mp-bg1:#0a0b1d;--mp-bg2:#1e1b4b;--mp-light:#e0e7ff;`,
+                        mergedS3Color: '#c084fc',
+                        mergedStats: [
+                            ['FLOOR', fmtPrice(vipFloorUsd)],
+                            ['READY', vipCacheArr.length > 0 ? String(vipReadyArr.length) : (isProApps ? 'Live API' : 'Auto')],
+                            ['TIERS', isProApps ? 'Pro & AI' : (vipMeta && vipMeta.group ? vipMeta.group.name : 'Direct ID')],
+                            ['DELIVERY', 'Instant']
+                        ]
                     }));
                     topBento.appendChild(buildDesktopVipCollectionEl({
                         colTitle: `XianBee ${vipBrandName} Collection`,
@@ -26976,6 +27001,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         iconSvg: vipSvg,
                         accent: vipAcc,
                         border: vipBorder,
+                        mergedHp: true,
                         s1k: 'FLOOR',    s1v: fmtPrice(vipFloorUsd),
                         s2k: 'READY',    s2v: vipCacheArr.length > 0 ? String(vipReadyArr.length) : (isProApps ? 'Live API' : 'Auto'),
                         s3k: 'TIERS',    s3v: isProApps ? 'Pro & AI' : (vipMeta && vipMeta.group ? vipMeta.group.name : 'Direct ID'),
@@ -55470,6 +55496,102 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             font-size: clamp(0.50rem, 2.2vw, 0.56rem) !important;
             letter-spacing: -0.1px;
             max-width: 100%;
+        }
+    }
+</style>
+
+<style id="xbGabung4Hp">
+    /* Gabung 4 (contoh disetujui Abie): khusus HP, kategori selain GitHub
+       marketplace + collection jadi 1 panel, keterangan Premium,
+       VERIFIED/ACTIVE di panel gabungan dihapus. PC & GitHub tidak berubah. */
+    .xb-gabung4-sub, .xb-gabung4-divider, .xb-gabung4-stats { display: none; }
+    @media (max-width: 959px) {
+        body .xb-hero-plat-card.xb-gabung4 {
+            display: flex !important;
+            padding: 16px 14px !important;
+            gap: 0 !important;
+            min-height: 0 !important;
+            border-radius: 16px !important;
+            border: 1px solid var(--mp-border, rgba(244,114,182,0.45)) !important;
+            background:
+                linear-gradient(rgba(125,211,252,0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(125,211,252,0.05) 1px, transparent 1px),
+                linear-gradient(135deg, var(--mp-bg1, #1e1b4b) 0%, var(--mp-bg2, #2e1065) 55%, #111827 100%) !important;
+            background-size: 22px 22px, 22px 22px, cover !important;
+            box-shadow: 0 10px 28px rgba(0,0,0,0.45) !important;
+            margin-bottom: 6px !important;
+        }
+        body .xb-hero-plat-card.xb-gabung4 .xb-hero-plat-top {
+            grid-template-columns: 42px minmax(0, 1fr) 42px !important;
+            gap: 10px !important;
+        }
+        body .xb-hero-plat-card.xb-gabung4 .xb-hero-plat-logo {
+            width: 42px !important; height: 42px !important;
+            border-radius: 11px !important;
+            background: #0b1124 !important;
+            border: 1px solid var(--mp-border, rgba(56,189,248,0.55)) !important;
+        }
+        body .xb-hero-plat-card.xb-gabung4 .xb-hero-plat-logo svg {
+            width: 24px !important; height: 24px !important;
+        }
+        body .xb-hero-plat-card.xb-gabung4 .xb-hero-plat-title {
+            font-size: 18px !important; font-weight: 900 !important; line-height: 1.2 !important;
+        }
+        body .xb-hero-plat-card.xb-gabung4 .xb-gabung4-sub-pc,
+        body .xb-hero-plat-card.xb-gabung4 .xb-hero-mp-bottom.xb-gabung4-badges {
+            display: none !important;
+        }
+        .xb-gabung4-sub {
+            display: block; width: 100%; text-align: center;
+            color: #cbd5e1; font-size: 11.5px; line-height: 1.45;
+            margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .xb-gabung4-divider {
+            display: flex; align-items: center; gap: 10px;
+            width: 100%; margin: 15px 0 3px;
+        }
+        .xb-gabung4-divider:before, .xb-gabung4-divider:after {
+            content: ""; flex: 1; height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(125,211,252,0.55));
+        }
+        .xb-gabung4-divider:after {
+            background: linear-gradient(90deg, rgba(125,211,252,0.55), transparent);
+        }
+        .xb-gabung4-divider span {
+            font-size: 10px; font-weight: 900; letter-spacing: 0.8px;
+            color: #7dd3fc; white-space: nowrap;
+        }
+        .xb-gabung4-stats {
+            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px; width: 100%; margin-top: 13px;
+        }
+        .xb-gabung4-stat {
+            background: rgba(5,7,14,0.55);
+            border: 1px solid rgba(148,163,184,0.28);
+            border-radius: 10px; padding: 9px 2px 8px;
+            text-align: center; min-width: 0;
+        }
+        .xb-gabung4-stat small {
+            display: block; color: #94a3b8; font-size: 8px;
+            font-weight: 800; letter-spacing: 0.7px;
+        }
+        .xb-gabung4-stat b {
+            display: block; font-size: 12px; margin-top: 4px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        body .xb-ex-collection.xb-gabung4-col { display: none !important; }
+        [data-theme="platinum"] body .xb-hero-plat-card.xb-gabung4,
+        body[data-theme="platinum"] .xb-hero-plat-card.xb-gabung4 {
+            background: linear-gradient(145deg, #ffffff 0%, var(--mp-light, #eff6ff) 100%) !important;
+            box-shadow: 0 8px 22px rgba(15,23,42,0.08) !important;
+        }
+        body[data-theme="platinum"] .xb-gabung4-sub { color: #475569; }
+        body[data-theme="platinum"] .xb-gabung4-stat { background: rgba(255,255,255,0.75); }
+        @media (max-width: 370px) {
+            body .xb-hero-plat-card.xb-gabung4 .xb-hero-plat-title { font-size: 15px !important; }
+            .xb-gabung4-sub { font-size: 10.5px; }
+            .xb-gabung4-divider span { font-size: 9px; letter-spacing: 0.5px; }
+            .xb-gabung4-stat b { font-size: 11px; }
         }
     }
 </style>
