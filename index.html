@@ -24131,13 +24131,13 @@ function renderXbExBody(forceFull = false) {
             } else if (brandErr || rawList.length === 0) {
                 listBodyHtml = `
                     <div style="text-align:center;padding:28px 12px;margin:auto;">
-                        <div style="font-size:0.74rem;font-weight:800;color:#f87171;margin-bottom:10px;">${escVipHtml(brandErr ? xbHumanVipError(brandErr) : 'Belum ada paket aktif untuk ' + meta.name + '.')}</div>
+                        <div style="font-size:0.74rem;font-weight:800;color:#f87171;margin-bottom:10px;">${escVipHtml(brandErr ? xbHumanVipError(brandErr) : ((window.currentLang || 'EN') === 'ID' ? 'Belum ada paket aktif untuk ' + meta.name + '.' : 'No active packages available for ' + meta.name + '.'))}</div>
                         <button type="button" class="btn-ui primary" style="padding:8px 16px;font-size:0.70rem;" onclick="xbFetchVipBrand('${st.kategori}', '${st.brand}', { force: true, silent: false })">↻ Reload Catalog</button>
                     </div>
                 `;
             } else {
                 const cardsHtml = filteredList.length === 0
-                    ? `<div style="grid-column:1/-1;text-align:center;padding:20px;font-size:0.7rem;color:var(--text-muted);">Tidak ada paket yang cocok dengan filter saat ini.</div>`
+                    ? `<div style="grid-column:1/-1;text-align:center;padding:20px;font-size:0.7rem;color:var(--text-muted);">${(window.currentLang || 'EN') === 'ID' ? 'Tidak ada paket yang cocok dengan filter saat ini.' : 'No packages match the current filter.'}</div>`
                     : filteredList.map(item => {
                         const isAct = sel && sel.sku === item.sku;
                         const subPrice = currentCurrency === 'IDR'
@@ -24411,7 +24411,7 @@ function renderXbExBody(forceFull = false) {
             const sel = st.selectedSku;
 
             if (filtered.length === 0) {
-                box.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;font-size:0.70rem;color:var(--text-muted);">Tidak ada paket yang cocok dengan filter saat ini.</div>`;
+                box.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;font-size:0.70rem;color:var(--text-muted);">${(window.currentLang || 'EN') === 'ID' ? 'Tidak ada paket yang cocok dengan filter saat ini.' : 'No packages match the current filter.'}</div>`;
                 return;
             }
             box.innerHTML = filtered.map(item => {
@@ -25504,8 +25504,23 @@ function renderXbExBody(forceFull = false) {
         // Error teknis mentah (SyntaxError/DOCTYPE dari upstream) tidak boleh tampil ke user.
         function xbHumanVipError(msg) {
             const m = String(msg || '').trim();
+            const isId = (window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID';
+            const known = {
+                'Katalog sedang gangguan di server penyedia. Tap Reload Catalog untuk coba lagi.': 'Catalog is temporarily unavailable from the provider. Tap Reload Catalog to try again.',
+                'Catalog is temporarily unavailable from the provider. Tap Reload Catalog to try again.': 'Katalog sedang gangguan di server penyedia. Tap Reload Catalog untuk coba lagi.',
+                'Koneksi gagal saat memuat katalog.': 'Connection failed while loading the catalog.',
+                'Connection failed while loading the catalog.': 'Koneksi gagal saat memuat katalog.',
+                'Connection slow while fetching live catalog. Tap \u21bb Sync to retry.': 'Koneksi lambat saat memuat katalog. Tap \u21bb Sync untuk coba lagi.',
+                'Koneksi lambat saat memuat katalog. Tap \u21bb Sync untuk coba lagi.': 'Connection slow while fetching live catalog. Tap \u21bb Sync to retry.'
+            };
             if (!m || /SyntaxError|DOCTYPE|Unexpected token|is not valid JSON|Relay error|Failed to fetch|NetworkError/i.test(m)) {
-                return 'Katalog sedang gangguan di server penyedia. Tap Reload Catalog untuk coba lagi.';
+                return isId
+                    ? 'Katalog sedang gangguan di server penyedia. Tap Reload Catalog untuk coba lagi.'
+                    : 'Catalog is temporarily unavailable from the provider. Tap Reload Catalog to try again.';
+            }
+            if (known[m]) {
+                const isIdMsg = /Katalog|Koneksi/.test(m);
+                return (isId === isIdMsg) ? m : known[m];
             }
             return m;
         }
@@ -25539,7 +25554,7 @@ function renderXbExBody(forceFull = false) {
                     </div>
                     <div style="position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:5px;">
                         <span style="font-size:0.70rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;">${xbShortDigitalVaultTitle(plat, vault)}</span>
-                        <span class="xb-ex-year-tag sm">${vault.tag}</span>
+                        <span class="xb-ex-year-tag sm">${xbIsHpWidth() && vault.tag === 'KYC VERIFIED' ? 'VERIFIED' : vault.tag}</span>
                     </div>
                 </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 2px;">
@@ -27629,7 +27644,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const cleanTitle = isYearCard ? ((window.innerWidth || 1280) <= 959 ? 'GitHub' : 'GitHub Account')
                 : (isLegionCard ? yObj.title : ((window.innerWidth || 1280) <= 959 && hpGhShort[yObj.yr] ? hpGhShort[yObj.yr] : yObj.title.replace(/^GitHub\s+/i, '')));
             const tier = resolveGithubCatalogTier(yObj.yr, list);
-            const specBadgeMap = { EliteDev: 'ELITE', Followers: '50+ Followers', Arctic: '2020', Contrib: '200K+', '6Badge': '6★', StudentPack: 'PRO', Legion640: '640', Legion800: '800' };
+            const specBadgeMap = { EliteDev: 'ELITE', Followers: ((window.innerWidth || 1280) <= 959 ? '50+' : '50+ Followers'), Arctic: '2020', Contrib: '200K+', '6Badge': '6★', StudentPack: 'PRO', Legion640: '640', Legion800: '800' };
             const rightTag = isYearCard ? yObj.yr : (specBadgeMap[yObj.yr] || yObj.icon || 'PRO');
             const stockColor = hasStock ? '#34d399' : '#94a3b8';
             const customGhLogo = (typeof getSavedStoreLogoCfg === 'function') ? getSavedStoreLogoCfg('github') : null;
@@ -51759,7 +51774,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['Buy Now / Configure', 'Beli Sekarang / Atur'],
 
             // VIP-Reseller (ID -> EN & EN -> ID)
-            ['Ganti', 'Change'],
+            ['Change', 'Ganti'],
             ['TUJUAN / TARGET', 'TARGET / DESTINATION'],
             ['Beli Lagi', 'Buy Again'],
             ['Cek Status & SN', 'Check Status & SN'],
@@ -51775,6 +51790,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['Select a Package Above', 'Pilih Paket di Atas'],
             ['Package Currently Out of Stock', 'Paket Sedang Kosong'],
             ['Reload Catalog', 'Muat Ulang Katalog'],
+            ['Catalog is temporarily unavailable from the provider. Tap Reload Catalog to try again.', 'Katalog sedang gangguan di server penyedia. Tap Reload Catalog untuk coba lagi.'],
+            ['Connection failed while loading the catalog.', 'Koneksi gagal saat memuat katalog.'],
+            ['Connection slow while fetching live catalog. Tap \u21bb Sync to retry.', 'Koneksi lambat saat memuat katalog. Tap \u21bb Sync untuk coba lagi.'],
+            ['No packages match the current filter.', 'Tidak ada paket yang cocok dengan filter saat ini.'],
             ['Stay Here', 'Tetap di Sini'],
             ['SN & Status', 'SN & Status'],
             ['DIRECT SERVER • AUTO SN & RECEIPT', 'SERVER LANGSUNG • SN & STRUK OTOMATIS'],
@@ -55218,5 +55237,81 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         } catch (e) {}
     })();
 </script>
+
+<style id="xbHeaderBesarHp">
+    @media (max-width: 959px) {
+        /* Header HP: kotak lebih besar, lebar search = lebar blok brand,
+           tepi kiri-kanan baris atas dan bawah lurus sejajar, tanpa space kosong besar */
+        .xb-ex-topbar-shell { --xb-hdr-brand-w: 154px; }
+        .xb-ex-row1 { padding: 8px 8px !important; gap: 6px !important; }
+        .xb-ex-row2 { padding: 8px 8px !important; gap: 6px !important; }
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap { flex-grow: 0 !important; flex-shrink: 0 !important; flex-basis: var(--xb-hdr-brand-w) !important; width: var(--xb-hdr-brand-w) !important; min-width: var(--xb-hdr-brand-w) !important; max-width: var(--xb-hdr-brand-w) !important; gap: 7px !important; }
+        .xb-hdr-logo-box { width: 38px !important; height: 38px !important; padding: 3px !important; border-radius: 11px !important; }
+        .xb-hdr-brand-col { flex: 1 1 auto !important; min-width: 0 !important; }
+        .xb-hdr-brand-col .xb-brand-grad { font-size: 0.86rem !important; }
+        .xb-hdr-sub-hp { font-size: 6.2px !important; }
+        .xb-hdr-actions { flex: 1 1 auto !important; gap: 4px !important; min-width: 0 !important; overflow: hidden !important; }
+        .xb-hdr-actions > * { min-width: 0 !important; }
+        .xb-hdr-actions .xb-ex-icon-btn,
+        .xb-hdr-actions .xb-lang-hp,
+        .xb-ex-row2 .xb-ex-search-input,
+        .xb-ex-row2 .xb-ex-icon-btn,
+        .xb-ex-row2 .xb-hdr-chat-btn {
+            height: 40px !important;
+            box-sizing: border-box !important;
+            border-radius: 11px !important;
+        }
+        body .xb-ex-row2 > div.xb-ex-search-wrap {
+            height: 40px !important;
+            flex-grow: 0 !important; flex-shrink: 0 !important; flex-basis: var(--xb-hdr-brand-w) !important;
+            width: var(--xb-hdr-brand-w) !important; min-width: var(--xb-hdr-brand-w) !important; max-width: var(--xb-hdr-brand-w) !important;
+            min-width: 0 !important;
+        }
+        .xb-ex-row2 .xb-ex-search-input { font-size: 0.72rem !important; width: 100% !important; padding: 0 8px 0 30px !important; }
+        .xb-hdr-actions .xb-ex-icon-btn.bal { flex: 1.3 1 0 !important; min-width: 0 !important; padding: 0 7px !important; gap: 4px !important; justify-content: center !important; }
+        .xb-hdr-actions button[onclick*="toggleCurrency"] { flex: 0.9 1 0 !important; min-width: 0 !important; padding: 0 6px !important; justify-content: center !important; }
+        .xb-hdr-actions button[onclick*="toggleTheme"],
+        .xb-hdr-actions #topAdminBtn { flex: 0 0 40px !important; width: 40px !important; padding: 0 !important; justify-content: center !important; }
+        .xb-hdr-actions .xb-lang-hp { flex: 1 1 0 !important; min-width: 0 !important; padding: 3px !important; gap: 3px !important; }
+        .xb-hdr-actions .xb-lang-hp .xb-lang-btn {
+            flex: 1 1 0 !important; height: 32px !important; min-width: 0 !important;
+            padding: 0 4px !important; font-size: 0.62rem !important; border-radius: 8px !important;
+        }
+        .xb-hdr-actions #topBalanceText { max-width: none !important; font-size: 0.68rem !important; }
+        .xb-hdr-actions #currSwitchText { font-size: 0.64rem !important; }
+        .xb-hdr-actions #themeIcon { font-size: 0.9rem !important; }
+        .xb-ex-row2 .xb-ex-icon-btn,
+        .xb-ex-row2 .xb-hdr-chat-btn { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; padding: 0 6px !important; justify-content: center !important; gap: 4px !important; }
+        .xb-ex-row2 .xb-ex-icon-btn.cart { flex: 1.15 1 0 !important; }
+        .xb-hdr-actions { flex-basis: 0 !important; max-width: calc(100% - var(--xb-hdr-brand-w) - 6px) !important; gap: 3px !important; }
+        .xb-hdr-actions > * { overflow: hidden !important; }
+        .xb-hdr-actions .xb-ex-icon-btn.bal { padding: 0 4px !important; gap: 3px !important; }
+        .xb-hdr-actions #topBalanceText { max-width: 38px !important; font-size: 0.58rem !important; }
+        .xb-hdr-actions button[onclick*="toggleCurrency"] { padding: 0 4px !important; }
+        .xb-hdr-actions #currSwitchText { font-size: 0.54rem !important; }
+        .xb-hdr-actions button[onclick*="toggleTheme"],
+        .xb-hdr-actions #topAdminBtn { flex-basis: 32px !important; width: 32px !important; }
+        .xb-hdr-actions .xb-lang-hp { padding: 2px !important; gap: 2px !important; }
+        .xb-hdr-actions .xb-lang-hp .xb-lang-btn { padding: 0 1px !important; font-size: 0.54rem !important; }
+        @media (max-width: 430px) {
+            .xb-ex-topbar-shell { --xb-hdr-brand-w: 146px; }
+            .xb-hdr-logo-box { width: 36px !important; height: 36px !important; }
+            .xb-hdr-brand-col .xb-brand-grad { font-size: 0.82rem !important; }
+            .xb-hdr-sub-hp { font-size: 5.9px !important; }
+            .xb-hdr-actions { gap: 4px !important; }
+            .xb-hdr-actions #topBalanceText { font-size: 0.62rem !important; }
+            .xb-hdr-actions #currSwitchText { font-size: 0.58rem !important; }
+            .xb-hdr-actions button[onclick*="toggleTheme"],
+            .xb-hdr-actions #topAdminBtn { flex-basis: 36px !important; width: 36px !important; }
+            .xb-ex-row2 .xb-ex-search-input { font-size: 0.68rem !important; }
+        }
+        @media (max-width: 370px) {
+            .xb-ex-topbar-shell { --xb-hdr-brand-w: 140px; }
+            .xb-hdr-logo-box { width: 34px !important; height: 34px !important; }
+            .xb-hdr-brand-col .xb-brand-grad { font-size: 0.78rem !important; }
+            .xb-hdr-sub-hp { font-size: 5.6px !important; }
+        }
+    }
+</style>
 </body>
 </html>
