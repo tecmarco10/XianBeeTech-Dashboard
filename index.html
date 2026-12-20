@@ -17132,7 +17132,7 @@
 
                 // Full-View Mode: hide ALL Wallet elements when Exchange is active, show ALL Wallet elements when Wallet is active
                 Array.from(hub.parentElement.children).forEach(el => {
-                    if (el === sw || el === hub) return;
+                    if (el === sw || el === hub || el.id === 'xbWalPanel110') return;
                     if (isEx) el.classList.add('xb-wal-ex-hidden');
                     else el.classList.remove('xb-wal-ex-hidden');
                 });
@@ -20550,8 +20550,34 @@ function renderXbExBody(forceFull = false) {
                 hub.className = 'xb-ex-hub';
                 hub.style.display = 'none';
 
-                target.container.insertBefore(sw, target.container.firstChild);
+                const wp = document.createElement('div');
+                wp.id = 'xbWalPanel110';
+                wp.className = 'xb-wal-panel110';
+                wp.setAttribute('aria-label', 'XianBee Wallet & Exchange');
+                wp.innerHTML = `
+                            <div class="xb-wp110-top">
+                                <span class="xb-wp110-logo"><svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2"><rect x="3" y="6" width="18" height="13" rx="3" fill="rgba(34,211,238,.15)"/><path d="M3 10h18M16.5 15h.01" stroke-linecap="round"/></svg></span>
+                                <span class="xb-wp110-title">XianBee Wallet &amp; Exchange</span>
+                                <span class="xb-wp110-logo"><svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2"><rect x="3" y="6" width="18" height="13" rx="3" fill="rgba(34,211,238,.15)"/><path d="M3 10h18M16.5 15h.01" stroke-linecap="round"/></svg></span>
+                            </div>
+                            <div class="xb-wp110-sub">USDT &amp; IDR BALANCE \u2022 INSTANT DEPOSIT \u2022 SECURE WITHDRAW</div>
+                            <div class="xb-wp110-badges">
+                                <span class="xb-wp110-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 10-7 10L5 12z"/></svg>WALLET RANK</span><span class="xb-wp110-seg"></span>
+                                <span class="xb-wp110-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="M4 12.5l5 5L20 6.5"/></svg>ACTIVE</span><span class="xb-wp110-seg"></span>
+                                <span class="xb-wp110-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>GLOBAL WALLET</span>
+                            </div>
+                            <div class="xb-wp110-coll"><span class="xb-wp110-coll-txt">XianBee Wallet Collection</span><svg class="xb-wp110-check" viewBox="0 0 24 24"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></div>
+                            <div class="xb-wp110-stats">
+                                <div class="xb-wp110-stat"><small>SALDO USDT</small><b id="xbWalPanelUsdt" style="color:#38bdf8;">0.00</b></div>
+                                <div class="xb-wp110-stat"><small>SALDO IDR</small><b id="xbWalPanelIdr" style="color:#34d399;">0 IDR</b></div>
+                                <div class="xb-wp110-stat"><small>DEPOSIT</small><b style="color:#c084fc;">Instant</b></div>
+                                <div class="xb-wp110-stat"><small>WITHDRAW</small><b style="color:#fbbf24;">24/7 Ready</b></div>
+                            </div>`;
+
+                target.container.insertBefore(wp, target.container.firstChild);
+                wp.insertAdjacentElement('afterend', sw);
                 sw.insertAdjacentElement('afterend', hub);
+                if (typeof window.xbUpdateWalPanel110 === 'function') window.xbUpdateWalPanel110();
 
                 applyXbWalletTabVisibility();
                 renderXbExBody(true);
@@ -57639,5 +57665,198 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
     }
 </style>
+
+<style id="xbWalletPanel110Hp">
+    /* Panel Wallet & Exchange 110px Gaya 1 persis GitHub Marketplace/
+       My Assets (contoh disetujui Abie 2026-12-20, judul XianBee Wallet
+       & Exchange). Khusus HP <=959px; PC panel disembunyikan dan tidak
+       berubah. Panel + switcher Wallet|Exchange sticky diam di bawah
+       header saat scroll. Warna kedua kotak switcher disamakan satu
+       keluarga XianBee (permintaan Abie 11.45 WIB): aktif gradasi
+       cyan-ungu-pink menyala, tidak aktif gradasi sama versi redup. */
+    .xb-wal-panel110 { display: none; }
+    @media (max-width: 959px) {
+        body .xb-wal-wrap > .xb-wal-panel110 {
+            display: flex; flex-direction: column; gap: 0 !important;
+            height: 110px !important; min-height: 0 !important; flex-shrink: 0;
+            padding: 5px 10px 2px !important; border-radius: 14px !important;
+            position: sticky !important; top: var(--xb-content-top, 96px) !important;
+            z-index: 46 !important; overflow: hidden !important;
+            border: 2px solid transparent !important;
+            background:
+                linear-gradient(135deg, #22104d 0%, #131a36 55%, #2b0f33 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            box-shadow: 0 0 14px rgba(232,121,249,.45), 0 0 26px rgba(34,211,238,.25), inset 0 0 18px rgba(129,140,248,.18) !important;
+        }
+        body .xb-wal-panel110::before {
+            content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+            background-image:
+                linear-gradient(rgba(148,163,184,.10) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148,163,184,.10) 1px, transparent 1px);
+            background-size: 18px 18px;
+        }
+        /* switcher diam tepat 6px di bawah panel */
+        #xbWalExSwitcher.xb-wal-switcher {
+            top: calc(var(--xb-content-top, 96px) + 116px) !important;
+        }
+        /* latar opak menutup celah 6px panel-switcher saat scroll */
+        #xbWalExSwitcher.xb-wal-switcher::before {
+            inset: -122px -10px -6px !important;
+        }
+        .xb-wp110-top {
+            display: grid; grid-template-columns: 22px minmax(0,1fr) 22px;
+            align-items: center; gap: 8px; width: 100%; flex-shrink: 0;
+            position: relative; z-index: 2;
+        }
+        .xb-wp110-logo {
+            width: 22px; height: 22px; border-radius: 50%;
+            background: #0d1117; border: 1px solid rgba(232,121,249,.8);
+            box-shadow: 0 0 8px rgba(232,121,249,.6);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .xb-wp110-logo svg { width: 14px; height: 14px; display: block; }
+        .xb-wp110-title {
+            font-size: 17.5px; font-weight: 800; letter-spacing: .2px;
+            line-height: 1.1; text-align: center; white-space: nowrap;
+            background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        .xb-wp110-sub {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8.6px; font-weight: 700; letter-spacing: .1px; color: #f0abfc;
+            text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            margin-top: 1px !important; line-height: 1.15; width: 100%; flex-shrink: 0;
+            position: relative; z-index: 2;
+        }
+        .xb-wp110-badges {
+            display: flex; align-items: center; margin-top: 4px !important; height: 15px;
+            flex-shrink: 0; width: 100%; position: relative; z-index: 2;
+        }
+        .xb-wp110-seg {
+            flex: 1 1 auto; height: 1px; margin: 0 8px; border-radius: 1px;
+            background: linear-gradient(90deg,#22d3ee,#a78bfa,#e879f9,#fb7185); opacity: .95;
+            box-shadow: 0 0 6px rgba(232,121,249,.7);
+        }
+        .xb-wp110-badge {
+            display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+            font-size: 6.5px; font-weight: 900; letter-spacing: .7px;
+            padding: 2px 8px; border-radius: 99px; white-space: nowrap; line-height: 1.25;
+            color: #22d3ee; background: rgba(34,211,238,.10);
+            border: 1px solid rgba(34,211,238,.75);
+        }
+        .xb-wp110-badges .xb-wp110-badge:first-child,
+        .xb-wp110-badges .xb-wp110-badge:last-child { min-width: 94px; }
+        .xb-wp110-badge svg { width: 10px; height: 10px; display: block; flex: 0 0 auto; }
+        .xb-wp110-coll {
+            display: flex; align-items: center; justify-content: center; gap: 4px;
+            margin-top: 3px !important; flex-shrink: 0; width: 100%;
+            position: relative; z-index: 2;
+        }
+        .xb-wp110-coll-txt {
+            font-size: 11.5px; font-weight: 800; letter-spacing: .4px;
+            white-space: nowrap; line-height: 1.15;
+            background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        .xb-wp110-check { width: 15px; height: 15px; flex: 0 0 auto; display: block; }
+        .xb-wp110-stats {
+            display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
+            gap: 6px; width: 100%; margin-top: 2px !important; flex-shrink: 0;
+            position: relative; z-index: 2;
+        }
+        .xb-wp110-stat {
+            background: rgba(5,7,14,.55); border: 1px solid rgba(148,163,184,.25);
+            border-radius: 8px; text-align: center; padding: 2px; min-width: 0;
+        }
+        .xb-wp110-stat small {
+            display: block; font-size: 6.5px; font-weight: 800; letter-spacing: .5px;
+            color: #94a3b8; padding-bottom: 1px; margin: 0 4px; line-height: 1.15;
+            border-bottom: 1px solid rgba(125,211,252,.45); white-space: nowrap;
+        }
+        .xb-wp110-stat b {
+            display: block; font-size: 10px; font-weight: 800; white-space: nowrap;
+            margin-top: 1px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis;
+        }
+        /* Warna kotak Wallet & Exchange disamakan: dua-duanya gradasi
+           XianBee cyan-ungu-pink, aktif menyala + border gradasi,
+           tidak aktif versi redup keluarga yang sama. */
+        #xbWalExSwitcher .xb-wal-sw-btn {
+            border: 1.5px solid rgba(167,139,250,.55) !important;
+            background: linear-gradient(135deg, rgba(34,211,238,.14) 0%, rgba(129,140,248,.14) 52%, rgba(232,121,249,.14) 100%) !important;
+            color: #c4b5fd !important;
+            box-shadow: inset 0 0 10px rgba(129,140,248,.12) !important;
+        }
+        #xbWalExSwitcher .xb-wal-sw-btn .sw-sub { color: rgba(196,181,253,.75) !important; }
+        #xbWalExSwitcher .xb-wal-sw-btn.active {
+            border: 1.8px solid transparent !important;
+            background:
+                linear-gradient(135deg, #164e63 0%, #4c1d95 55%, #831843 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 12px rgba(232,121,249,.50), 0 0 18px rgba(34,211,238,.30), inset 0 0 10px rgba(129,140,248,.25) !important;
+        }
+        #xbWalExSwitcher .xb-wal-sw-btn.active .sw-sub { color: rgba(240,171,252,.92) !important; }
+        body[data-theme="platinum"] .xb-wal-panel110 {
+            background: linear-gradient(145deg, #ffffff 0%, #eff6ff 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            box-shadow: 0 8px 22px rgba(15,23,42,.08) !important;
+        }
+        body[data-theme="platinum"] .xb-wp110-sub { color: #c026d3; }
+        body[data-theme="platinum"] .xb-wp110-stat { background: rgba(255,255,255,.75); }
+        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn {
+            border-color: rgba(124,58,237,.40) !important;
+            background: linear-gradient(135deg, rgba(34,211,238,.12) 0%, rgba(129,140,248,.12) 52%, rgba(232,121,249,.12) 100%) !important;
+            color: #6d28d9 !important;
+            box-shadow: none !important;
+        }
+        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn .sw-sub { color: rgba(109,40,217,.70) !important; }
+        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn.active {
+            border: 1.8px solid transparent !important;
+            background:
+                linear-gradient(135deg, #ecfeff 0%, #f5f3ff 55%, #fdf2f8 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            color: #0f172a !important;
+            box-shadow: 0 0 8px rgba(232,121,249,.35) !important;
+        }
+        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn.active .sw-sub { color: #a21caf !important; }
+        @media (max-width: 370px) {
+            .xb-wp110-title { font-size: 15.5px; }
+            .xb-wp110-sub { font-size: 7.8px; }
+            .xb-wp110-coll-txt { font-size: 10.5px; }
+            .xb-wp110-check { width: 14px; height: 14px; }
+            .xb-wp110-stat b { font-size: 8.6px; }
+            .xb-wp110-badges { margin-top: 6px; }
+            .xb-wp110-badge { font-size: 6px; padding: 2px 6px; letter-spacing: .5px; }
+            .xb-wp110-badges .xb-wp110-badge:first-child,
+            .xb-wp110-badges .xb-wp110-badge:last-child { min-width: 88px; }
+        }
+    }
+</style>
+<script>
+    // Statistik panel Wallet & Exchange HP dari saldo asli user.
+    (function () {
+        function fmtIdr(v) {
+            if (v >= 1000000) return (v / 1000000).toFixed(2) + 'M IDR';
+            if (v >= 1000) return (v / 1000).toFixed(1) + 'K IDR';
+            return Math.round(v).toLocaleString('id-ID') + ' IDR';
+        }
+        window.xbUpdateWalPanel110 = function () {
+            try {
+                var u = document.getElementById('xbWalPanelUsdt');
+                var i = document.getElementById('xbWalPanelIdr');
+                if (!u || !i) return;
+                var hidden = false, bal = 0, rate = 16250;
+                try { hidden = (typeof isWalletBalanceHidden !== 'undefined') && !!isWalletBalanceHidden; } catch (e) {}
+                try { if (typeof userBalanceUsdt !== 'undefined' && !isNaN(Number(userBalanceUsdt))) bal = Math.max(0, Number(userBalanceUsdt)); } catch (e) {}
+                try { if (typeof liveUsdtIdrRate !== 'undefined' && Number(liveUsdtIdrRate) > 0) rate = Number(liveUsdtIdrRate); } catch (e) {}
+                var usdtTxt = hidden ? '\u2022\u2022\u2022\u2022\u2022\u2022' : bal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var idrTxt = hidden ? '\u2022\u2022\u2022\u2022\u2022\u2022' : fmtIdr(bal * rate);
+                if (u.textContent !== usdtTxt) u.textContent = usdtTxt;
+                if (i.textContent !== idrTxt) i.textContent = idrTxt;
+            } catch (e) {}
+        };
+        setInterval(function () { window.xbUpdateWalPanel110(); }, 1000);
+    })();
+</script>
 </body>
 </html>
