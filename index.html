@@ -17404,6 +17404,7 @@ const XB_EX_BANK_THEMES = {
                             <div id="xbExAdmMgrTitle" style="font-size:0.82rem;font-weight:800;color:var(--text-primary);">⚙️ Manage Coins &amp; Networks</div>
                             <button type="button" onclick="closeXbExModal(); renderXbExBody(true);" style="border:none;background:transparent;color:var(--text-muted);font-size:1rem;cursor:pointer;">✕</button>
                         </div>
+                        <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
                         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
                             <button type="button" class="xb-ex-pre-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);" onclick="xbExAdminApplyPreset('all')">✓ All ON</button>
@@ -20238,6 +20239,7 @@ function renderXbExBody(forceFull = false) {
                             <div style="font-size:0.84rem;font-weight:900;color:var(--text-primary);">🔔 Notification Test Lab (25)</div>
                             <button type="button" onclick="_xbNotifLabState.abort=true; closeXbExModal();" style="border:none;background:transparent;color:var(--text-muted);font-size:1rem;cursor:pointer;">✕</button>
                         </div>
+                        <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
                         <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;color:#34d399;background:rgba(16,185,129,0.1);border:1px solid rgba(52,211,153,0.4);border-radius:8px;padding:6px 8px;line-height:1.35;">
                             🛡️ <b>SAFE DM-ONLY MODE:</b> 24-char ━ standard. Tidak pernah bocor ke Channel/Grup publik atau buyer.
@@ -36497,6 +36499,10 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 sync: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`
             };
 
+            const xbCcHp = window.innerWidth <= 959;
+            const xbCcThemeLocked = Boolean(window._xbGlobalThemeCfg && window._xbGlobalThemeCfg.locked);
+            const xbCcCoinOn = (typeof getXbExEnabledCoins === 'function') ? getXbExEnabledCoins().length : 0;
+            const xbCcCoinTot = (typeof XB_EX_COINS !== 'undefined' && Array.isArray(XB_EX_COINS)) ? XB_EX_COINS.length : 0;
             const bentoTabMap = {
                 studios: [
                     {
@@ -36534,7 +36540,17 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         badge: '2FA Auto',
                         badgeColor: '#34d399',
                         action: "execAdminCmd('open_creator_studio')"
-                    }
+                    },
+                    ...(xbCcHp ? [{
+                        icon: svgIco.flash,
+                        accent: '#fbbf24',
+                        title: 'GitHub Flash Sale',
+                        sub: isFlashOn ? `Live \u2022 ${activeFlashCount} Active Deal${activeFlashCount === 1 ? '' : 's'}` : 'Hidden from Storefront',
+                        badge: isFlashOn ? '\u25cf LIVE' : '\u25cb HIDDEN',
+                        badgeColor: isFlashOn ? '#34d399' : '#f87171',
+                        span2: true,
+                        action: "execAdminCmd('manage_flash_stock')"
+                    }] : [])
                 ],
                 store: [
                     {
@@ -36606,6 +36622,113 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 ]
             };
 
+            if (xbCcHp) {
+                bentoTabMap.store = [
+                    {
+                        icon: svgIco.voucher,
+                        accent: '#c084fc',
+                        title: 'Promo Voucher',
+                        sub: 'Create & manage discount codes',
+                        badge: 'PROMO',
+                        badgeColor: '#fbbf24',
+                        action: "execAdminCmd('manage_vouchers')"
+                    },
+                    {
+                        icon: svgIco.flash,
+                        accent: '#fbbf24',
+                        title: 'GitHub Flash Sale',
+                        sub: isFlashOn ? `Live \u2022 ${activeFlashCount} Active Deal${activeFlashCount === 1 ? '' : 's'}` : 'Hidden from Storefront',
+                        badge: isFlashOn ? '\u25cf LIVE' : '\u25cb HIDDEN',
+                        badgeColor: isFlashOn ? '#34d399' : '#f87171',
+                        action: "execAdminCmd('manage_flash_stock')"
+                    },
+                    {
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+                        accent: '#34d399',
+                        title: 'Store Categories',
+                        sub: 'Social Media, CEX, Pro Apps, Boost',
+                        badge: `${getStoreBoxVisActiveCount()}/8 ACTIVE`,
+                        badgeColor: '#38bdf8',
+                        action: "execAdminCmd('manage_box_visibility')"
+                    },
+                    {
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v12M15.5 9.2c-.7-1-2-1.5-3.5-1.5-2 0-3.4 1-3.4 2.4 0 3.4 7 1.8 7 4.6 0 1.4-1.6 2.4-3.6 2.4-1.6 0-3-.6-3.7-1.7"/></svg>`,
+                        accent: '#fbbf24',
+                        title: 'Exchange Coins',
+                        sub: 'Coins & networks yang aktif',
+                        badge: `${xbCcCoinOn}/${xbCcCoinTot} ON`,
+                        badgeColor: '#34d399',
+                        action: "if(typeof xbExOpenCoinsFromStoreCat==='function') xbExOpenCoinsFromStoreCat()"
+                    },
+                    {
+                        icon: svgIco.chart,
+                        accent: '#38bdf8',
+                        title: 'Sales Telemetry',
+                        sub: 'Daily, Weekly & All-Time',
+                        badge: '\u25cf Live',
+                        badgeColor: '#38bdf8',
+                        span2: true,
+                        action: 'openStoreGlobal3DTelemetry()'
+                    }
+                ];
+                bentoTabMap.system = [
+                    {
+                        icon: svgIco.bell,
+                        accent: '#38bdf8',
+                        title: 'Admin Alert Logs',
+                        sub: 'Orders, Offers & Proofs',
+                        badge: `${adminNotifs.length} Logs`,
+                        badgeColor: adminNotifs.length > 0 ? '#fbbf24' : '#94a3b8',
+                        action: "execAdminCmd('open_admin_notifs')"
+                    },
+                    {
+                        icon: svgIco.sync,
+                        accent: '#34d399',
+                        title: 'Sync Stock & Pool',
+                        sub: 'Pull Sheet1 + PAT_Age_Audit',
+                        badge: `${totalLiveAccounts} / ${poolCnt}`,
+                        badgeColor: '#34d399',
+                        action: "execAdminCmd('sync_gsheet'); if(typeof syncActivePatPoolCount==='function') syncActivePatPoolCount(false);"
+                    },
+                    {
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>`,
+                        accent: '#38bdf8',
+                        title: 'Test TG Push',
+                        sub: 'Kirim tes ke Admin DM & Channel',
+                        badge: 'TEST',
+                        badgeColor: '#38bdf8',
+                        action: "execAdminCmd('test_tg_push')"
+                    },
+                    {
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>`,
+                        accent: '#c084fc',
+                        title: 'Test Balance',
+                        sub: 'Set saldo USDT untuk pengujian',
+                        badge: 'TEST',
+                        badgeColor: '#c084fc',
+                        action: "execAdminCmd('set_test_bal')"
+                    },
+                    {
+                        icon: svgIco.bell,
+                        accent: '#fb7185',
+                        title: 'Notif Test Lab',
+                        sub: 'Semua 25 jenis notifikasi',
+                        badge: '25 TEST',
+                        badgeColor: '#fb7185',
+                        action: "if(typeof openXbNotifTestLab==='function') openXbNotifTestLab()"
+                    },
+                    {
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`,
+                        accent: '#f472b6',
+                        title: 'Theme Studio',
+                        sub: 'Tema global & lock tema pembeli',
+                        badge: xbCcThemeLocked ? 'LOCK ON' : 'LOCK OFF',
+                        badgeColor: xbCcThemeLocked ? '#fb7185' : '#34d399',
+                        action: "execAdminCmd('manage_global_theme')"
+                    }
+                ];
+            }
+
             let mainPanelHtml = '';
             if (_adminActiveSubTab === 'boost_ops') {
                 mainPanelHtml = `
@@ -36640,7 +36763,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             } else {
                 const activeCards = bentoTabMap[_adminActiveSubTab] || bentoTabMap.studios;
                 const cardsHtml = activeCards.map(item => `
-                    <button type="button" class="xb-bento-card ${item.span2 ? 'span-2' : ''}" onclick="${item.action}">
+                    <button type="button" class="xb-bento-card ${item.span2 ? 'span-2' : ''}" style="--xb-cc-accent:${item.accent}" onclick="${item.action}">
                         <div class="xb-bento-top">
                             <span class="xb-bento-ico" style="color:${item.accent};border-color:${item.accent}55;">${item.icon}</span>
                             <span class="xb-bento-pill" style="color:${item.badgeColor};border-color:${item.badgeColor}66;">${item.badge}</span>
@@ -36649,9 +36772,10 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             <div class="xb-bento-title">${item.title}</div>
                             <div class="xb-bento-sub">${item.sub}</div>
                         </div>
+                        <span class="xb-cc-card-go"><span>${window.currentLang === 'ID' ? 'KLIK UNTUK BUKA' : 'CLICK TO OPEN'}</span><span class="xb-cc-chev">\u203a</span></span>
                     </button>
                 `).join('');
-                const sysDevToolsHtml = _adminActiveSubTab === 'system' ? `
+                const sysDevToolsHtml = (_adminActiveSubTab === 'system' && !xbCcHp) ? `
                     <div class="xb-adm-dev-row">
                         <button type="button" class="xb-adm-dev-btn" onclick="execAdminCmd('test_tg_push')">📡 Test TG Push</button>
                         <button type="button" class="xb-adm-dev-btn" onclick="execAdminCmd('set_test_bal')">💳 Test Balance</button>
@@ -36661,23 +36785,33 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             }
 
             container.innerHTML = `
-                <div class="xb-adm-wrap">
+                <div class="xb-adm-wrap xb-cc-tab-${_adminActiveSubTab}">
                     <!-- 1. ASSET EXCHANGE ADMIN CONSOLE (PC ENGINE PILL + 4 KPI) -->
                     <div class="xb-adm-console">
                         <div class="xb-adm-top">
+                            <button type="button" class="xb-cc-gear" onclick="ensureAdminSecret(true); renderViewport();" title="Admin Key" aria-label="Admin Key"><svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
                             <div class="xb-adm-brand">
                                 <span class="xb-adm-pulse"></span>
                                 <h3 class="xb-adm-title">COMMAND CENTER</h3>
+                                <span class="xb-cc-panel-title">Command Center</span>
                             </div>
                             <div class="xb-adm-actions">
                                 <button type="button" id="admPcStatusPill" class="xb-adm-pc-pill ${pcOnline ? 'on' : 'off'}" onclick="if(typeof pingAdminPcBridgeBadge==='function') pingAdminPcBridgeBadge(true)" title="Ping Local PC Bridge">
-                                    <span>${pcOnline ? '● PC ON' : '○ PC OFF'}</span>
+                                    <span class="xb-cc-pc-old">${pcOnline ? '● PC ON' : '○ PC OFF'}</span><span class="xb-cc-pc-hp">● ${pcOnline ? 'PC ON' : 'PC OFF'}</span>
                                 </button>
                                 <button type="button" class="xb-adm-mini-btn" onclick="execAdminCmd('open_admin_notifs')">🔔 ${adminNotifs.length}</button>
                                 <button type="button" class="xb-adm-mini-btn" style="color:${getAdminSecret()?'#34d399':'#fbbf24'};" onclick="ensureAdminSecret(true); renderViewport();">🔑 Key</button>
 <button type="button" class="xb-adm-mini-btn" onclick="openStoreGlobal3DTelemetry()">📊 Sales</button>
                             </div>
+                            <button type="button" class="xb-cc-gear" onclick="ensureAdminSecret(true); renderViewport();" title="Admin Key" aria-label="Admin Key"><svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
                         </div>
+                        <div class="xb-cc-panel-sub">STORE OPS \u2022 BOOST ENGINE \u2022 SYSTEM CONTROL</div>
+                        <div class="xb-cc-panel-badges" aria-hidden="true">
+                            <span class="xb-cc-panel-badge xb-cc-panel-badge-pc">\u25cf PC OFF</span><span class="xb-cc-panel-seg"></span>
+                            <span class="xb-cc-panel-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="M4 12.5l5 5L20 6.5"/></svg>ACTIVE</span><span class="xb-cc-panel-seg"></span>
+                            <span class="xb-cc-panel-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>GLOBAL OPS</span>
+                        </div>
+                        <div class="xb-cc-panel-label">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></div>
                         <div class="xb-adm-kpi-row">
                             <div class="xb-adm-kpi">
                                 <div class="xb-adm-kpi-lbl">Store Stock</div>
@@ -36691,16 +36825,17 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                 <div class="xb-adm-kpi-lbl">Boost Queue</div>
                                 <div id="admKpiBoostQ" class="xb-adm-kpi-val" style="color:#c084fc;">${activeQueueCnt}</div>
                             </div>
-                            <div class="xb-adm-kpi">
+                            <div class="xb-adm-kpi xb-cc-kpi-alerts">
                                 <div class="xb-adm-kpi-lbl">Alerts</div>
                                 <div class="xb-adm-kpi-val" style="color:#fbbf24;">${adminNotifs.length}</div>
+                                <button type="button" class="xb-cc-kpi-hit" onclick="execAdminCmd('open_admin_notifs')" aria-label="Admin Alert Logs"></button>
                             </div>
                         </div>
                     </div>
 
                     <!-- 2. SEGMENTED 4-TAB BAR -->
                     <div class="xb-adm-tabs">
-                        <button type="button" class="xb-adm-tab ${_adminActiveSubTab === 'boost_ops' ? 'active' : ''}" onclick="switchAdminCockpitTab('boost_ops')">⚡ Boost Ops</button>
+                        <button type="button" class="xb-adm-tab ${_adminActiveSubTab === 'boost_ops' ? 'active' : ''}" onclick="switchAdminCockpitTab('boost_ops')"><span class="xb-cc-tab-ico">⚡</span>Boost Ops</button>
                         <button type="button" class="xb-adm-tab ${_adminActiveSubTab === 'studios' ? 'active' : ''}" onclick="switchAdminCockpitTab('studios')">Studios</button>
                         <button type="button" class="xb-adm-tab ${_adminActiveSubTab === 'store' ? 'active' : ''}" onclick="switchAdminCockpitTab('store')">Store</button>
                         <button type="button" class="xb-adm-tab ${_adminActiveSubTab === 'system' ? 'active' : ''}" onclick="switchAdminCockpitTab('system')">System</button>
@@ -36818,7 +36953,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 window._admPcBridgeOnline = false;
                 if (pill) {
                     pill.className = 'xb-adm-pc-pill off';
-                    pill.innerHTML = '<span>○ PC OFF</span>';
+                    pill.innerHTML = '<span class="xb-cc-pc-old">○ PC OFF</span><span class="xb-cc-pc-hp">● PC OFF</span>';
                 }
                 if (notify) showToast('🔴 Jalankan pc_bridge.py di PC — koneksi akan tersambung otomatis!');
                 return false;
@@ -36837,7 +36972,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 window._admPcBridgeOnline = true;
                 if (pill) {
                     pill.className = 'xb-adm-pc-pill on';
-                    pill.innerHTML = `<span>● PC ON${data.boost_running ? ' • BOOST' : ''}</span>`;
+                    pill.innerHTML = `<span class="xb-cc-pc-old">● PC ON${data.boost_running ? ' • BOOST' : ''}</span><span class="xb-cc-pc-hp">● PC ON${data.boost_running ? ' • BOOST' : ''}</span>`;
                 }
                 if (notify) showToast('🟢 Local PC Bridge ONLINE (Auto-Connected)!');
                 return true;
@@ -36852,7 +36987,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 window._admPcBridgeOnline = false;
                 if (pill) {
                     pill.className = 'xb-adm-pc-pill off';
-                    pill.innerHTML = '<span>○ PC OFF</span>';
+                    pill.innerHTML = '<span class="xb-cc-pc-old">○ PC OFF</span><span class="xb-cc-pc-hp">● PC OFF</span>';
                 }
                 if (notify) showToast('🔴 PC Bridge OFFLINE. Jalankan pc_bridge.py di PC untuk auto-connect.');
                 return false;
@@ -38916,6 +39051,7 @@ let _ghAgeCheckerResults = [];
                     </div>
                     <button type="button" class="xb-ex-mclose" onclick="closeModal('paymentGatewayModal')">✕</button>
                 </div>
+                <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">
                     <button type="button" class="xb-adm-mini-btn" style="justify-content:center;padding:7px;font-size:0.62rem;color:#34d399;border-color:rgba(52,211,153,0.45);" onclick="setAllAdminStoreBoxVis(true)">👁️ Show All (8/8)</button>
@@ -42660,6 +42796,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 <p style="font-size:0.76rem;color:var(--text-secondary);margin:0 0 14px 0;">
                     Create discount codes, set percentage discount, and configure whether the voucher is <b>Once-off (Sekali Pakai)</b> or <b>Reusable (Bisa Dipakai Terus)</b>.
                 </p>
+                <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
                 <div id="adminVouchersListBox" style="margin-bottom:14px;"></div>
 
@@ -42846,6 +42983,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 <p style="font-size:0.76rem;color:var(--text-secondary);margin:0 0 12px 0;">
                     Search your live stock by <code>@username</code> or <code>year (e.g. 2012, 2026)</code>, set a Flash Sale price & duration hours. Items automatically vanish once sold or expired!
                 </p>
+                <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
                 <div id="adminActiveFlashListBox" style="margin-bottom:12px;"></div>
 
@@ -54694,6 +54832,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     </div>
                     <button type="button" class="xb-ex-mclose" onclick="closeModal('paymentGatewayModal')">✕</button>
                 </div>
+                <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
                 <div class="xb-th-grid" style="margin-bottom:10px;">
                     ${XB_THEME_CATALOG.map(t => {
@@ -58023,6 +58162,321 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             .xb-pp110-badges { margin-top: 6px; }
             .xb-pp110-badge { font-size: 6px; padding: 2px 6px; letter-spacing: .5px; }
             .xb-pp110-badges .xb-pp110-badge:first-child, .xb-pp110-badges .xb-pp110-badge:last-child { min-width: 88px; }
+        }
+    }
+</style>
+
+<style id="xbCommandCenterBaruHp">
+    /* Rombak Command Center (keputusan Abie 2026-12-20 14.40 WIB):
+       panel 110px + Studios/Store/System + modal gaya contoh;
+       Boost Ops struktur lama, hanya warna kotak diselaraskan.
+       Khusus HP <=959px; PC tidak berubah. */
+    .xb-cc-gear, .xb-cc-panel-title, .xb-cc-panel-sub, .xb-cc-panel-badges,
+    .xb-cc-panel-label, .xb-cc-card-go, .xb-cc-kpi-hit, .xb-cc-pc-hp,
+    .xb-cc-modal-brand { display: none; }
+    @media (max-width: 959px) {
+        body .xb-adm-wrap { gap: 6px !important; }
+        body .xb-adm-wrap, body .xb-adm-wrap button { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+
+        /* Panel atas 110px persis panel GitHub Marketplace */
+        body .xb-adm-console {
+            height: 110px !important; min-height: 110px !important; flex-shrink: 0;
+            display: flex; flex-direction: column; padding: 5px 10px 2px !important;
+            border-radius: 14px !important; border: 2px solid transparent !important;
+            background:
+                linear-gradient(135deg, #22104d 0%, #131a36 55%, #2b0f33 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            box-shadow: 0 0 14px rgba(232,121,249,.45), 0 0 26px rgba(34,211,238,.25), inset 0 0 18px rgba(129,140,248,.18) !important;
+        }
+        body .xb-adm-console::before {
+            inset: 0 !important; left: 0 !important; right: 0 !important; height: auto !important;
+            background-image:
+                linear-gradient(rgba(148,163,184,.10) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148,163,184,.10) 1px, transparent 1px) !important;
+            background-size: 18px 18px; z-index: 0;
+        }
+        body .xb-adm-top {
+            display: grid !important; grid-template-columns: 22px minmax(0,1fr) 22px;
+            align-items: center; gap: 8px; padding: 0 !important; border-bottom: none !important;
+            position: relative; z-index: 2; flex-shrink: 0;
+        }
+        body .xb-cc-gear {
+            display: flex; width: 22px; height: 22px; border-radius: 50%; padding: 0;
+            background: #0d1117; border: 1px solid rgba(232,121,249,.8);
+            box-shadow: 0 0 8px rgba(232,121,249,.6);
+            align-items: center; justify-content: center; cursor: pointer;
+        }
+        body .xb-cc-gear svg { width: 14px; height: 14px; display: block; }
+        body .xb-adm-brand { justify-content: center; min-width: 0; }
+        body .xb-adm-pulse, body .xb-adm-title, body .xb-adm-actions .xb-adm-mini-btn,
+        body .xb-cc-pc-old, body .xb-cc-tab-ico { display: none !important; }
+        body .xb-cc-panel-title {
+            display: block; font-size: 17.5px; font-weight: 800; letter-spacing: .2px;
+            line-height: 1.1; text-align: center; white-space: nowrap;
+            background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        body .xb-adm-actions { display: contents !important; }
+        body .xb-cc-pc-hp { display: inline; }
+        body .xb-adm-console #admPcStatusPill {
+            position: absolute; left: 10px; top: 42px; z-index: 3;
+            width: 94px; height: 15px; padding: 0 8px !important;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-family: 'Plus Jakarta Sans', sans-serif; font-size: 6.5px; font-weight: 800;
+            letter-spacing: .7px; line-height: 1.25; border-radius: 99px; white-space: nowrap;
+        }
+        body .xb-adm-console #admPcStatusPill.off {
+            color: #fda4af !important; border: 1px solid rgba(251,113,133,.8) !important;
+            background: rgba(251,113,133,.12) !important;
+        }
+        body .xb-adm-console #admPcStatusPill.on {
+            color: #34d399 !important; border: 1px solid rgba(52,211,153,.75) !important;
+            background: rgba(52,211,153,.10) !important;
+        }
+        body .xb-cc-panel-sub {
+            display: block; font-family: 'JetBrains Mono', monospace; font-size: 8.6px;
+            font-weight: 700; letter-spacing: .1px; color: #f0abfc; text-align: center;
+            white-space: nowrap; margin-top: 1px; line-height: 1.15; position: relative; z-index: 2;
+        }
+        body .xb-cc-panel-badges {
+            display: flex; align-items: center; margin-top: 4px; height: 15px;
+            flex-shrink: 0; position: relative; z-index: 2; width: 100%;
+        }
+        body .xb-cc-panel-seg {
+            flex: 1 1 auto; height: 1px; margin: 0 8px; min-width: 6px; border-radius: 1px;
+            background: linear-gradient(90deg, #22d3ee, #a78bfa, #e879f9, #fb7185);
+            opacity: .95; box-shadow: 0 0 6px rgba(232,121,249,.7);
+        }
+        body .xb-cc-panel-badge {
+            display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+            font-size: 6.5px; font-weight: 800; letter-spacing: .7px; padding: 2px 8px;
+            border-radius: 99px; white-space: nowrap; line-height: 1.25; color: #22d3ee;
+            border: 1px solid rgba(34,211,238,.75); background: rgba(34,211,238,.10);
+        }
+        body .xb-cc-panel-badge svg { width: 10px; height: 10px; display: block; }
+        body .xb-cc-panel-badge:first-child, body .xb-cc-panel-badge:last-child { min-width: 94px; }
+        body .xb-cc-panel-badge-pc { visibility: hidden; }
+        body .xb-cc-panel-label {
+            display: flex; align-items: center; justify-content: center; gap: 4px;
+            margin-top: 3px; flex-shrink: 0; position: relative; z-index: 2;
+            font-size: 11.5px; font-weight: 800; letter-spacing: .4px; line-height: 1.15; white-space: nowrap;
+            background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        body .xb-cc-check { width: 15px; height: 15px; flex: 0 0 auto; display: block; }
+        body .xb-adm-kpi-row {
+            display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px;
+            margin-top: 2px; position: relative; z-index: 2; background: transparent !important;
+        }
+        body .xb-adm-kpi {
+            position: relative; background: rgba(5,7,14,.55) !important;
+            border: 1px solid rgba(148,163,184,.25) !important; border-radius: 8px;
+            text-align: center; padding: 2px !important; min-width: 0;
+        }
+        body .xb-adm-kpi-lbl {
+            font-family: 'Plus Jakarta Sans', sans-serif; font-size: 6.5px; font-weight: 800;
+            letter-spacing: .5px; color: #94a3b8; text-transform: uppercase;
+            padding-bottom: 1px; margin: 0 4px; line-height: 1.15;
+            border-bottom: 1px solid rgba(125,211,252,.45); white-space: nowrap;
+        }
+        body .xb-adm-kpi-val {
+            font-family: 'Plus Jakarta Sans', sans-serif; font-size: 10px; font-weight: 800;
+            white-space: nowrap; margin-top: 1px; line-height: 1.15;
+        }
+        body .xb-cc-kpi-hit {
+            display: block; position: absolute; inset: 0; width: 100%; height: 100%;
+            background: transparent; border: 0; padding: 0; cursor: pointer; z-index: 2;
+        }
+
+        /* Tab persis contoh */
+        body .xb-adm-tabs {
+            gap: 6px !important; padding: 6px !important; border-radius: 12px !important;
+            border: 1px solid rgba(148,163,184,.28) !important;
+            background: rgba(13,18,36,.92) !important;
+        }
+        body .xb-adm-tab {
+            height: 38px; padding: 0 2px !important; border-radius: 9px !important;
+            font-size: 11.5px !important; font-weight: 800; color: #94a3b8 !important;
+        }
+        body .xb-adm-tab.active {
+            background: linear-gradient(90deg, #0891b2, #7c3aed, #db2777) !important;
+            color: #fff !important; border-color: transparent !important;
+            box-shadow: 0 0 12px rgba(192,38,211,.45) !important;
+        }
+
+        /* Kartu Studios/Store/System: satu kotak satu fungsi */
+        body .xb-bento-grid { gap: 6px !important; }
+        body .xb-bento-card {
+            min-height: 142px !important; padding: 12px !important; border-radius: 14px !important;
+            gap: 0 !important; justify-content: flex-start !important;
+            border: 1px solid rgba(148,163,184,.30) !important;
+            background: linear-gradient(150deg, rgba(34,16,77,.92), rgba(13,18,36,.96) 60%, rgba(43,15,51,.92)) !important;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 1px color-mix(in srgb, var(--xb-cc-accent, #22d3ee) 18%, transparent) !important;
+        }
+        body .xb-bento-card::before {
+            left: 0 !important; right: 0 !important; height: 2px !important;
+            background: linear-gradient(90deg, transparent, var(--xb-cc-accent, #22d3ee), #e879f9, transparent) !important;
+            opacity: .75;
+        }
+        body .xb-bento-card.span-2 { min-height: 112px !important; }
+        body .xb-bento-top { align-items: flex-start !important; margin-bottom: 9px; }
+        body .xb-bento-ico {
+            width: 38px !important; height: 38px !important; border-radius: 11px !important;
+            background: rgba(34,211,238,.10) !important;
+        }
+        body .xb-bento-ico svg { width: 20px !important; height: 20px !important; }
+        body .xb-bento-pill {
+            font-family: 'Plus Jakarta Sans', sans-serif; font-size: 8.5px !important;
+            font-weight: 800; letter-spacing: .5px; padding: 3px 8px !important; line-height: 1.3 !important;
+            background: rgba(5,7,14,.45) !important;
+        }
+        body .xb-bento-title { font-size: 13.5px !important; line-height: 1.25 !important; white-space: normal !important; }
+        body .xb-bento-sub {
+            font-size: 10px !important; line-height: 1.45 !important; color: #94a3b8 !important;
+            margin-top: 3px; white-space: normal !important;
+        }
+        body .xb-cc-card-go {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-top: auto; padding-top: 10px; width: 100%;
+            font-size: 9px; font-weight: 800; letter-spacing: .6px; color: #7dd3fc;
+        }
+        body .xb-cc-chev { font-size: 15px; line-height: 1; }
+
+        /* Flash global hanya di Boost Ops (tab lain sudah ada kartunya) */
+        body .xb-adm-wrap:not(.xb-cc-tab-boost_ops) .xb-adm-flash-bar { display: none !important; }
+
+        /* Boost Ops: struktur lama, sentuhan warna sejalan tab lain */
+        body .xb-ops-bar, body .xb-ops-qcard, body .xb-vb-card, body .xb-adm-flash-bar {
+            border-radius: 14px !important;
+            border: 1px solid rgba(148,163,184,.30) !important;
+            background: linear-gradient(150deg, rgba(34,16,77,.92), rgba(13,18,36,.96) 60%, rgba(43,15,51,.92)) !important;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 14px rgba(124,58,237,.22) !important;
+        }
+        body .xb-ops-bar::before, body .xb-ops-qcard::before, body .xb-vb-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, transparent, #22d3ee, #e879f9, transparent);
+            opacity: .75; pointer-events: none;
+        }
+        body .xb-adm-wrap .xb-adm-dev-btn {
+            border-radius: 12px !important; border: 1px solid rgba(148,163,184,.30) !important;
+            background: linear-gradient(150deg, rgba(34,16,77,.92), rgba(13,18,36,.96) 60%, rgba(43,15,51,.92)) !important;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.12) !important;
+        }
+        body .xb-ops-qfill { background: linear-gradient(90deg, #0891b2, #a78bfa, #f472b6) !important; }
+        body .xb-ops-queue-list { gap: 6px !important; }
+
+        /* Modal Voucher/Flash/Categories/Theme/Coins/Notif gaya panel */
+        body #paymentGatewayModal:has(#adminVouchersListBox),
+        body #paymentGatewayModal:has(#adminFlashSearchInput),
+        body #paymentGatewayModal:has(#xbExStoreCatCoinsBtn),
+        body #paymentGatewayModal:has(#btnSaveGlobalTheme),
+        body #xbExModalRoot:has(#xbExAdmMgrTitle),
+        body #xbExModalRoot:has(#xbLabSendBatchBtn) {
+            padding: 10px !important; align-items: flex-end !important;
+        }
+        body #paymentGatewayModal:has(#adminVouchersListBox) > #paymentGatewayBody,
+        body #paymentGatewayModal:has(#adminFlashSearchInput) > #paymentGatewayBody,
+        body #paymentGatewayModal:has(#xbExStoreCatCoinsBtn) > #paymentGatewayBody,
+        body #paymentGatewayModal:has(#btnSaveGlobalTheme) > #paymentGatewayBody,
+        body #xbExModalRoot:has(#xbExAdmMgrTitle) .xb-ex-modal-box,
+        body #xbExModalRoot:has(#xbLabSendBatchBtn) .xb-ex-modal-box {
+            width: 100% !important; max-width: 100% !important; max-height: 88dvh !important;
+            overflow-y: auto !important; border-radius: 16px !important;
+            padding: 14px 12px 12px !important; position: relative;
+            border: 2px solid transparent !important;
+            background:
+                linear-gradient(160deg, #1b0f42 0%, #10162e 55%, #260f30 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            box-shadow: 0 0 22px rgba(232,121,249,.35) !important;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        body .xb-cc-modal-brand {
+            display: flex; align-items: center; gap: 8px; margin: 0 0 11px;
+        }
+        body .xb-cc-modal-seg {
+            flex: 1 1 auto; height: 1px; min-width: 6px; border-radius: 1px;
+            background: linear-gradient(90deg, #22d3ee, #a78bfa, #e879f9, #fb7185);
+            opacity: .95; box-shadow: 0 0 6px rgba(232,121,249,.7);
+        }
+        body .xb-cc-modal-coll {
+            display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+            font-size: 11.5px; font-weight: 800; letter-spacing: .4px; line-height: 1.15;
+            background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        body #paymentGatewayModal:has(#adminVouchersListBox) .form-input,
+        body #paymentGatewayModal:has(#adminFlashSearchInput) .form-input,
+        body #xbExModalRoot:has(#xbExAdmMgrTitle) .xb-ex-input {
+            height: 46px; border-radius: 11px !important; padding: 0 12px !important;
+            border: 1px solid rgba(148,163,184,.4) !important; background: rgba(5,7,14,.5) !important;
+            font-size: 13px !important; font-weight: 700;
+        }
+        body #paymentGatewayModal:has(#adminVouchersListBox) .btn-ui.primary,
+        body #paymentGatewayModal:has(#xbExStoreCatCoinsBtn) .btn-ui.primary,
+        body #paymentGatewayModal:has(#btnSaveGlobalTheme) .btn-ui.primary,
+        body #xbExModalRoot:has(#xbExAdmMgrTitle) .btn-ui.primary,
+        body #xbExModalRoot:has(#xbLabSendBatchBtn) .btn-ui.primary {
+            min-height: 48px; border: 0 !important; border-radius: 12px !important;
+            font-size: 13px !important; font-weight: 800; color: #fff !important;
+            background: linear-gradient(90deg, #0891b2, #7c3aed, #db2777) !important;
+            box-shadow: 0 0 14px rgba(192,38,211,.4) !important;
+        }
+        body #paymentGatewayModal:has(#adminVouchersListBox) .cred-field-row,
+        body #paymentGatewayModal:has(#adminFlashSearchInput) .cred-field-row,
+        body #paymentGatewayModal:has(#xbExStoreCatCoinsBtn) .xb-wal-card,
+        body #paymentGatewayModal:has(#btnSaveGlobalTheme) .xb-wal-card {
+            border-radius: 12px !important; border: 1px solid rgba(148,163,184,.30) !important;
+            background: rgba(5,7,14,.45) !important;
+        }
+
+        /* Tema putih */
+        :is(html,body)[data-theme="platinum"] .xb-adm-console {
+            background: linear-gradient(145deg, #ffffff 0%, #eff6ff 100%) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            box-shadow: 0 8px 22px rgba(15,23,42,.08) !important;
+        }
+        :is(html,body)[data-theme="platinum"] .xb-cc-gear { background: #fff; }
+        :is(html,body)[data-theme="platinum"] .xb-cc-panel-sub { color: #c026d3; }
+        :is(html,body)[data-theme="platinum"] .xb-adm-kpi { background: rgba(255,255,255,.75) !important; }
+        :is(html,body)[data-theme="platinum"] .xb-adm-tabs { background: #fff !important; }
+        :is(html,body)[data-theme="platinum"] .xb-bento-card,
+        :is(html,body)[data-theme="platinum"] .xb-ops-bar,
+        :is(html,body)[data-theme="platinum"] .xb-ops-qcard,
+        :is(html,body)[data-theme="platinum"] .xb-vb-card,
+        :is(html,body)[data-theme="platinum"] .xb-adm-flash-bar,
+        :is(html,body)[data-theme="platinum"] .xb-adm-wrap .xb-adm-dev-btn {
+            background: linear-gradient(150deg, #ffffff, #eff6ff) !important;
+            border-color: rgba(100,116,139,.35) !important; color: #0f172a !important;
+        }
+        :is(html,body)[data-theme="platinum"] .xb-bento-title { color: #0f172a !important; }
+        :is(html,body)[data-theme="platinum"] .xb-bento-pill { background: rgba(255,255,255,.8) !important; }
+        :is(html,body)[data-theme="platinum"] .xb-bento-sub { color: #64748b !important; }
+        :is(html,body)[data-theme="platinum"] .xb-cc-card-go { color: #0284c7; }
+        :is(html,body)[data-theme="platinum"] #paymentGatewayModal:has(#adminVouchersListBox) > #paymentGatewayBody,
+        :is(html,body)[data-theme="platinum"] #paymentGatewayModal:has(#adminFlashSearchInput) > #paymentGatewayBody,
+        :is(html,body)[data-theme="platinum"] #paymentGatewayModal:has(#xbExStoreCatCoinsBtn) > #paymentGatewayBody,
+        :is(html,body)[data-theme="platinum"] #paymentGatewayModal:has(#btnSaveGlobalTheme) > #paymentGatewayBody,
+        :is(html,body)[data-theme="platinum"] #xbExModalRoot:has(#xbExAdmMgrTitle) .xb-ex-modal-box,
+        :is(html,body)[data-theme="platinum"] #xbExModalRoot:has(#xbLabSendBatchBtn) .xb-ex-modal-box {
+            background: linear-gradient(160deg, #ffffff, #eff6ff) padding-box,
+                linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
+            color: #0f172a !important;
+        }
+
+        @media (max-width: 370px) {
+            body .xb-cc-panel-title { font-size: 15.5px; }
+            body .xb-cc-panel-sub { font-size: 7.8px; }
+            body .xb-cc-panel-label { font-size: 10.5px; }
+            body .xb-cc-check { width: 14px; height: 14px; }
+            body .xb-adm-kpi-val { font-size: 8.6px; }
+            body .xb-cc-panel-badges { margin-top: 6px; }
+            body .xb-cc-panel-badge { font-size: 6px; padding: 2px 6px; letter-spacing: .5px; }
+            body .xb-cc-panel-badge:first-child, body .xb-cc-panel-badge:last-child { min-width: 88px; }
+            body .xb-adm-console #admPcStatusPill { width: 88px; top: 44px; font-size: 6px; letter-spacing: .5px; }
+            body .xb-adm-tab { font-size: 9.5px !important; }
+            body .xb-bento-title { font-size: 12.5px !important; }
+            body .xb-bento-sub { font-size: 9.5px !important; }
+            body .xb-bento-pill { font-size: 7.5px !important; padding: 3px 6px !important; }
         }
     }
 </style>
