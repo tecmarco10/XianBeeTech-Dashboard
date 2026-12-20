@@ -2146,6 +2146,10 @@
         /* =========================================================
            ✨ SMOOTH SWIPE & SLIDE TRANSITION EFFECTS
            ========================================================= */
+        /* Tukar tab Telegram: tanpa fade/animasi, seketika. */
+        ::view-transition-old(root),
+        ::view-transition-new(root) { animation: none !important; }
+
         #mainViewport {
             transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
             will-change: transform, opacity;
@@ -20515,6 +20519,10 @@ function renderXbExBody(forceFull = false) {
             }
 
             function mountXbExchangeInWallet() {
+                // Kedip tab Wallet (Abie 2026-12-20): panel+switcher dulu
+                // dipasang MutationObserver+rAF sesudah render, jadi 1 frame
+                // Wallet tampil tanpa panel lalu konten melompat turun.
+                // Sekarang renderViewport memanggil mount ini sinkron.
                 const existingSw = document.getElementById('xbWalExSwitcher');
                 if (existingSw && document.body.contains(existingSw)) {
                     applyXbWalletTabVisibility();
@@ -20582,6 +20590,8 @@ function renderXbExBody(forceFull = false) {
                 applyXbWalletTabVisibility();
                 renderXbExBody(true);
             }
+
+            window.mountXbExchangeInWallet = mountXbExchangeInWallet;
 
             (function initXbExWalletAutoMount() {
                 let tickLock = false;
@@ -27634,6 +27644,37 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         }
 
         function switchTab(tabName) {
+            // Kedip pindah tab khusus Telegram Mini App (Abie 2026-12-20;
+            // di web biasa aman): raster WebView Telegram tertinggal
+            // sepersekian detik, panel baru sempat kosong/bertumpuk.
+            // View Transition tanpa animasi membekukan halaman lama
+            // sampai halaman baru siap digambar, lalu tukar seketika
+            // seperti Boost. Hanya HP + Telegram; web/PC tidak diubah.
+            // Swipe gesture sudah punya animasi sendiri, dilewati.
+            const _vpEl = document.getElementById('mainViewport');
+            const _inTg = Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+            if (_inTg && window._xbTabTransitioning) { window._xbTabPending = tabName; return; }
+            if (_inTg && (window.innerWidth || 1280) <= 959 &&
+                typeof document.startViewTransition === 'function' &&
+                !window._xbTabTransitioning &&
+                !(_vpEl && (_vpEl.classList.contains('page-slide-left') || _vpEl.classList.contains('page-slide-right')))) {
+                window._xbTabTransitioning = true;
+                try {
+                    const _vt = document.startViewTransition(() => { xbSwitchTabNow(tabName); });
+                    const _done = () => {
+                        window._xbTabTransitioning = false;
+                        const _pend = window._xbTabPending; window._xbTabPending = null;
+                        if (_pend && _pend !== tabName) switchTab(_pend);
+                    };
+                    if (_vt && _vt.finished && _vt.finished.then) _vt.finished.then(_done, _done);
+                    else _done();
+                    return;
+                } catch (e) { window._xbTabTransitioning = false; }
+            }
+            xbSwitchTabNow(tabName);
+        }
+
+        function xbSwitchTabNow(tabName) {
             if (tabName === 'github') tabName = 'home';
             if (tabName === 'catalog') tabName = 'boost';
             activeTab = tabName;
@@ -28318,6 +28359,9 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 } else {
                     renderWalletTab(vp);
                 }
+                // Panel+switcher dipasang sinkron sebelum paint pertama,
+                // bukan menunggu MutationObserver+rAF (kedip 1 frame).
+                if (typeof window.mountXbExchangeInWallet === 'function') window.mountXbExchangeInWallet();
                 return;
             }
 
