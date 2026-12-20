@@ -21060,6 +21060,50 @@ function renderXbExBody(forceFull = false) {
             }
             return v;
         }
+        // ===== BATCH 29C: DATA LOKAL / ARSIP =====
+        // Server menyimpan arsip utuh (chunked, Batch27); slice lokal
+        // lama (notif 50/tx 40/admin 50/vault 100) memotong tampilan.
+        // Cap lokal dinaikkan jauh di atas arsip wajar; render tetap
+        // dibatasi terpisah (notif 200, ledger 50) agar DOM ringan.
+        const XB_ARCHIVE_CAP = 1000;
+        function xbVaultKey(e) {
+            if (!e || typeof e !== 'object') return '';
+            const inv = String(e.invoice || '').trim().toLowerCase();
+            const plat = String(e.platform || 'github').trim().toLowerCase();
+            const user = String(e.username || '').trim().toLowerCase();
+            if (!user && !inv) return '';
+            return inv + '|' + plat + '|' + user;
+        }
+        // Merge vault per item (bukan lebih-panjang-menang): item cloud
+        // dan lokal digabung per kunci invoice|platform|username,
+        // versi ber-ts lebih baru menang, tombstone (map/array kunci
+        // terhapus) membuang item dari kedua sisi agar penghapusan/
+        // rotasi tidak hidup lagi dari salinan lama.
+        function xbMergeVaultLists(cloudList, localList, tombstones) {
+            const tomb = {};
+            const addTomb = (t) => {
+                if (!t) return;
+                if (typeof t === 'string') { tomb[t] = 1; return; }
+                if (Array.isArray(t)) { t.forEach(addTomb); return; }
+                if (typeof t === 'object') Object.keys(t).forEach(k => { if (t[k]) tomb[k] = 1; });
+            };
+            addTomb(tombstones);
+            const byKey = new Map();
+            const put = (e) => {
+                const k = xbVaultKey(e);
+                if (!k || tomb[k]) return;
+                const prev = byKey.get(k);
+                if (!prev) { byKey.set(k, e); return; }
+                const tsNew = Number(e.ts || e.updated_ts || 0) || 0;
+                const tsPrev = Number(prev.ts || prev.updated_ts || 0) || 0;
+                if (tsNew > tsPrev) byKey.set(k, e);
+            };
+            (Array.isArray(cloudList) ? cloudList : []).forEach(put);
+            (Array.isArray(localList) ? localList : []).forEach(put);
+            return Array.from(byKey.values()).slice(0, XB_ARCHIVE_CAP);
+        }
+        window.xbVaultKey = xbVaultKey;
+        window.xbMergeVaultLists = xbMergeVaultLists;
         function xbClearOldSessionToken(nextUid) {
             try {
                 const prevUid = String(localStorage.getItem('xb_uid') || '');
@@ -21824,11 +21868,11 @@ function renderXbExBody(forceFull = false) {
                             sync_key: sKey,
                             user_id: cleanTargetUid,
                             username: cleanTargetUname,
-                            cart: Array.isArray(existingState.cart) ? existingState.cart : [],
+                            cart: xbStripStockCreds(Array.isArray(existingState.cart) ? existingState.cart : []),
                             cart_ts: parseInt(existingState.cart_ts || 0),
-                            buyer_notifs: bNotifs.slice(0, 50),
+                            buyer_notifs: bNotifs.slice(0, XB_ARCHIVE_CAP),
                             vault: Array.isArray(existingState.vault) ? existingState.vault : [],
-                            tx_history: txList.slice(0, 40),
+                            tx_history: txList.slice(0, XB_ARCHIVE_CAP),
                             balance: parseFloat(newBalUsdt.toFixed(2)),
                             bal_ts: nowTs
                         })
@@ -21871,10 +21915,10 @@ function renderXbExBody(forceFull = false) {
                     user_id: String(currentUserId),
                     username: String(currentUsername),
                     is_admin: isAdmin,
-                    cart: localCart,
+                    cart: xbStripStockCreds(localCart),
                     cart_ts: localCartTs,
-                    buyer_notifs: localBuyerNotifs,
-                    admin_notifs: isAdmin ? localAdminNotifs : [],
+                    buyer_notifs: xbStripStockCreds(localBuyerNotifs),
+                    admin_notifs: isAdmin ? xbStripStockCreds(localAdminNotifs) : [],
                     resolved_actions: isAdmin ? localResolved : {},
                     vault: localVault,
                     tx_history: localTx
@@ -21895,7 +21939,7 @@ function renderXbExBody(forceFull = false) {
                     const us = data.user_state;
                     const cloudCartTs = parseInt(us.cart_ts || 0);
                     if (cloudCartTs > localCartTs && Array.isArray(us.cart)) {
-                        cart = us.cart;
+                        cart = xbStripStockCreds(us.cart);
                         localStorage.setItem('xb_saved_cart', JSON.stringify(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(cart) : cart));
                         localStorage.setItem('xb_cart_updated_ts', String(cloudCartTs));
                         updateCartUI(true);
@@ -21921,11 +21965,20 @@ function renderXbExBody(forceFull = false) {
                             seenIds.add(item.id);
                             mergedNotifs.push(item);
                         }
-                        localStorage.setItem('xb_buyer_notifs', JSON.stringify(mergedNotifs.slice(0, 50)));
+                        localStorage.setItem('xb_buyer_notifs', JSON.stringify(mergedNotifs.slice(0, XB_ARCHIVE_CAP)));
                     }
 
-                    if (Array.isArray(us.vault) && us.vault.length > localVault.length) {
-                        localStorage.setItem('xb_purchased_vault', JSON.stringify(us.vault));
+                    if (Array.isArray(us.vault)) {
+                        let localVaultTomb = {};
+                        try { localVaultTomb = JSON.parse(localStorage.getItem('xb_deleted_vault_keys') || '{}'); } catch (e) {}
+                        const cloudVaultTomb = us.deleted_vault_keys || us.vault_tombstones || null;
+                        if (cloudVaultTomb && typeof cloudVaultTomb === 'object' && !Array.isArray(cloudVaultTomb)) {
+                            Object.assign(localVaultTomb, cloudVaultTomb);
+                            try { localStorage.setItem('xb_deleted_vault_keys', JSON.stringify(localVaultTomb)); } catch (e) {}
+                        }
+                        const mergedVault = xbMergeVaultLists(us.vault, localVault,
+                            [localVaultTomb, cloudVaultTomb]);
+                        localStorage.setItem('xb_purchased_vault', JSON.stringify(mergedVault));
                     }
 
                     if (Array.isArray(us.tx_history)) {
@@ -21937,7 +21990,7 @@ function renderXbExBody(forceFull = false) {
                             seenTx.add(k);
                             mergedTx.push(tx);
                         }
-                        localStorage.setItem('xb_tx_history', JSON.stringify(mergedTx.slice(0, 40)));
+                        localStorage.setItem('xb_tx_history', JSON.stringify(mergedTx.slice(0, XB_ARCHIVE_CAP)));
                     }
 
                     // Ambil Saldo Resmi dari Sheet2 (Master Wallet Ledger)
@@ -21987,7 +22040,7 @@ function renderXbExBody(forceFull = false) {
                             seenAdmIds.add(item.id);
                             mergedAdmNotifs.push(item);
                         }
-                        localStorage.setItem('xb_admin_notifs', JSON.stringify(mergedAdmNotifs.slice(0, 50)));
+                        localStorage.setItem('xb_admin_notifs', JSON.stringify(mergedAdmNotifs.slice(0, XB_ARCHIVE_CAP)));
                     }
                 }
 
@@ -22402,7 +22455,7 @@ function renderXbExBody(forceFull = false) {
                 localStorage.setItem('xb_pinned_stock_alert', JSON.stringify(newObj));
                 list = list.filter(x => !(x && x.meta && x.meta.type === 'stock_alert') && x.id !== 'PINNED-STOCK-ALERT');
                 list.unshift(newObj);
-                localStorage.setItem(storageKey, JSON.stringify(list.slice(0, 50)));
+                localStorage.setItem(storageKey, JSON.stringify(list.slice(0, XB_ARCHIVE_CAP)));
                 updateNotifBadgeCount();
                 scheduleCloudStatePush({ global_pinned_stock_alert: newObj });
                 return newId;
@@ -22413,10 +22466,10 @@ function renderXbExBody(forceFull = false) {
                 const pinnedItems = list.filter(x => isPinnedNotifItem(x));
                 const normalItems = list.filter(x => !isPinnedNotifItem(x));
                 normalItems.unshift(newObj);
-                list = [...pinnedItems, ...normalItems].slice(0, 50);
+                list = [...pinnedItems, ...normalItems].slice(0, XB_ARCHIVE_CAP);
             } else {
                 list.unshift(newObj);
-                list = list.slice(0, 50);
+                list = list.slice(0, XB_ARCHIVE_CAP);
             }
 
             localStorage.setItem(storageKey, JSON.stringify(list));
@@ -22621,7 +22674,7 @@ function renderXbExBody(forceFull = false) {
                 return;
             }
             const isAdmin = ADMIN_IDS.includes(String(currentUserId));
-            container.innerHTML = list.map((n, idx) => {
+            container.innerHTML = list.slice(0, 200).map((n, idx) => {
                 let actionBtnsHtml = '';
                 let imgPreviewHtml = '';
                 const isPinned = isPinnedNotifItem(n);
@@ -31151,6 +31204,11 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         repos: acc.repos || acc.metric2 || 0,
                         priceUsdt: parseFloat(item.usdt || 0).toFixed(2)
                     };
+                    entry.ts = Date.now();
+                    const _vk = xbVaultKey(entry);
+                    for (let _vi = vault.length - 1; _vi >= 0; _vi--) {
+                        if (_vk && xbVaultKey(vault[_vi]) === _vk) vault.splice(_vi, 1);
+                    }
                     vault.unshift(entry);
                     unlockedAccounts.push(entry);
 
@@ -31172,7 +31230,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 }
             });
 
-            localStorage.setItem('xb_purchased_vault', JSON.stringify(vault.slice(0, 100)));
+            localStorage.setItem('xb_purchased_vault', JSON.stringify(vault.slice(0, XB_ARCHIVE_CAP)));
             return unlockedAccounts;
         }
 
@@ -32983,7 +33041,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 const txList = JSON.parse(localStorage.getItem('xb_tx_history') || '[]');
                 if (!txList.some(t => t && t.invoice === receiptTxObj.invoice)) {
                     txList.unshift(receiptTxObj);
-                    localStorage.setItem('xb_tx_history', JSON.stringify(txList.slice(0, 40)));
+                    localStorage.setItem('xb_tx_history', JSON.stringify(txList.slice(0, XB_ARCHIVE_CAP)));
                 }
 
                 const recents = JSON.parse(localStorage.getItem('xb_p2p_recent_contacts') || '[]').filter(u => u.toLowerCase() !== cleanRecUname.toLowerCase());
@@ -33013,7 +33071,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     const bNotifs = JSON.parse(localStorage.getItem('xb_buyer_notifs') || '[]');
                     if (!bNotifs.some(n => n && n.id === data.sender_notif.id)) {
                         bNotifs.unshift(data.sender_notif);
-                        localStorage.setItem('xb_buyer_notifs', JSON.stringify(bNotifs.slice(0, 50)));
+                        localStorage.setItem('xb_buyer_notifs', JSON.stringify(bNotifs.slice(0, XB_ARCHIVE_CAP)));
                     }
                     updateNotifBadgeCount();
                 } else {
@@ -33558,7 +33616,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         // Helper to save, resume, or remove Pending Top-Up / Order Invoices when modal is closed
         function savePendingTopUpInvoice(invObj) {
             const list = JSON.parse(localStorage.getItem('xb_pending_invoices') || '[]').filter(x => x.invId !== invObj.invId);
-            list.unshift(Object.assign({}, invObj, { savedAt: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WIB' }));
+            list.unshift(Object.assign({}, xbStripStockCreds(invObj), { savedAt: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WIB' }));
             localStorage.setItem('xb_pending_invoices', JSON.stringify(list.slice(0, 10)));
             if (activeTab === 'wallet') renderViewport();
         }
@@ -43274,6 +43332,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const nowDispDate = new Date().toLocaleString('en-US', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
                     unlockedAccounts.forEach(entry => {
                         entry.date = nowDispDate;
+                        entry.ts = Date.now();
+                        const _vk2 = xbVaultKey(entry);
+                        for (let _vi2 = vaultArr.length - 1; _vi2 >= 0; _vi2--) {
+                            if (_vk2 && xbVaultKey(vaultArr[_vi2]) === _vk2) vaultArr.splice(_vi2, 1);
+                        }
                         vaultArr.unshift(entry);
                         const uLow = String(entry.username || '').toLowerCase();
                         if (String(entry.platform || 'github') === 'github') {
@@ -43288,7 +43351,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             });
                         }
                     });
-                    localStorage.setItem('xb_purchased_vault', JSON.stringify(vaultArr.slice(0, 100)));
+                    localStorage.setItem('xb_purchased_vault', JSON.stringify(vaultArr.slice(0, XB_ARCHIVE_CAP)));
                 }
 
                 if (isFromCart) { cart = []; cartDiscountPct = 0; updateCartUI(); }
@@ -43434,6 +43497,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function processPaymentFlow(itemsList, totalUsdt, method, isFromCart = false) {
+            // builderPat tidak pernah persist (cart/cloud/pending);
+            // item builder mode PAT tanpa PAT di memori (cart dimuat
+            // ulang / perangkat lain) harus isi ulang PAT dulu,
+            // jangan checkout dengan PAT kosong.
+            const _patMissing = (Array.isArray(itemsList) ? itemsList : []).some(it =>
+                it && it.isBuilder && /^Temp PAT/i.test(String(it.target || '')) && !String(it.builderPat || '').trim());
+            if (_patMissing) {
+                showToast('⚠️ PAT builder tidak tersimpan demi keamanan. Buka Boost Builder dan masukkan PAT lagi untuk checkout.');
+                return;
+            }
             const invId = window.xbNewInvoiceId('INV-XIAN');
             const summaryTitle = itemsList.map(x => x.title).join(' + ');
             const targetStr = itemsList.map(x => x.target).join(', ');
@@ -43779,7 +43852,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 targetStr: targetStr,
                 amountUsdt: amountUsdt,
                 isTopup: isTopup,
-                pendingItems: pendingItems,
+                pendingItems: xbStripStockCreds(pendingItems),
                 proofDataUrl: dataUrl,
                 tgMsgIds: tgMsgIdsMap
             };
@@ -44159,6 +44232,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             const nowDisp = new Date().toLocaleString('en-US', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
                             srvUnlocked.forEach(entry => {
                                 entry.date = nowDisp;
+                                entry.ts = Date.now();
+                                const _vk3 = xbVaultKey(entry);
+                                for (let _vi3 = vaultArr.length - 1; _vi3 >= 0; _vi3--) {
+                                    if (_vk3 && xbVaultKey(vaultArr[_vi3]) === _vk3) vaultArr.splice(_vi3, 1);
+                                }
                                 vaultArr.unshift(entry);
                                 const uLow = String(entry.username || '').toLowerCase();
                                 if (String(entry.platform || 'github') === 'github') {
@@ -44168,7 +44246,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                                     });
                                 }
                             });
-                            localStorage.setItem('xb_purchased_vault', JSON.stringify(vaultArr.slice(0, 100)));
+                            localStorage.setItem('xb_purchased_vault', JSON.stringify(vaultArr.slice(0, XB_ARCHIVE_CAP)));
                         } else {
                             unlocked = savePurchasedAccountsToWebVault(pItems, invId);
                         }
@@ -44245,7 +44323,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 method: method,
                 date: new Date().toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })
             });
-            localStorage.setItem('xb_tx_history', JSON.stringify(list.slice(0, 40)));
+            localStorage.setItem('xb_tx_history', JSON.stringify(list.slice(0, XB_ARCHIVE_CAP)));
         }
 
         // =========================================================
@@ -46348,6 +46426,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     }
                     rawPatVal = pRaw;
                     displayTarget = `Temp PAT (${pRaw.slice(0, 7)}...${pRaw.slice(-4)}) • Revokable`;
+                    // PAT hanya hidup di item order memori untuk checkout
+                    // ini; input/state dibersihkan agar tidak tertinggal.
+                    b.patInput = '';
+                    const _patInpEl = document.getElementById('bldrPatInp');
+                    if (_patInpEl) _patInpEl.value = '';
                 } else {
                     const sRef = String(b.storeRef || '').trim();
                     if (sRef.length < 3) {
@@ -52510,8 +52593,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             user_id: String(currentUserId),
                             username: currentUsername,
                             balance: parseFloat(userBalanceUsdt.toFixed(2)),
-                            vault: fullVault.slice(0, 50),
-                            tx_history: fullTx.slice(0, 30)
+                            vault: fullVault.slice(0, XB_ARCHIVE_CAP),
+                            tx_history: fullTx.slice(0, XB_ARCHIVE_CAP)
                         })
                     });
                 } catch (e) {}
