@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://oauth.telegram.org https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https: wss:; frame-src https://accounts.google.com https://www.google.com https://oauth.telegram.org https://telegram.org; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com https://oauth.telegram.org">
     <script>
     /* Audit 2026-12-18: cache xb_* yang korup (JSON rusak) sebelumnya
        membunuh script utama (cart/activeTab tidak terdefinisi, dashboard
@@ -15993,7 +15995,12 @@
                 const botParams = new URLSearchParams(window.location.search);
                 const botUid = String(botParams.get('uid') || '').trim();
                 const xbHasTgInitData = Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
-                if (/^\d+$/.test(botUid) && inMiniApp && xbHasTgInitData) {
+                let xbInitDataUid = '';
+                try {
+                    const _idUser = new URLSearchParams(window.Telegram.WebApp.initData).get('user');
+                    if (_idUser) xbInitDataUid = String(JSON.parse(_idUser).id || '');
+                } catch (e) {}
+                if (/^\d+$/.test(botUid) && inMiniApp && xbHasTgInitData && botUid === xbInitDataUid) {
                     const botUname = String(botParams.get('uname') || '').replace(/^@/, '');
                     return { id: botUid, username: botUname || (cachedId === botUid ? cachedName : '') };
                 }
@@ -16460,6 +16467,9 @@
                 sessionStorage.removeItem('xb_guest_preview');
                 localStorage.removeItem('xb_web_user_email');
                 localStorage.removeItem('xb_web_pwd_hash');
+                sessionStorage.removeItem('xb_admin_secret');
+                localStorage.removeItem('xb_admin_secret');
+                try { cartDiscountPct = 0; window._appliedCartPromoCode = ''; } catch (e) {}
 
                 if (inTg) {
                     // Telegram Mode: sign out hanya untuk tampilan
@@ -16492,11 +16502,23 @@
                     const wipeKeys = [
                         'xb_tg_disconnected', 'xb_session_token', 'xb_uid', 'xb_uname', 'xb_fullname',
                         'xb_avatar', 'xb_auth_provider', 'xb_bot_pin_hash', 'xb_user_pin', 'xb_saved_pin', 'xb_has_pin',
-                        'xb_bal_usdt', 'xb_bal_updated_ts', 'xb_balance_usdt',
-                        'xb_tx_history', 'xb_purchased_vault', 'xb_saved_cart',
-                        'xb_cart_updated_ts', 'xb_buyer_notifs', 'xb_admin_notifs'
+                        'xb_bal_usdt', 'xb_bal_updated_ts', 'xb_balance_usdt', 'xb_wallet_balance',
+                        'xb_tx_history', 'xb_purchased_vault', 'xb_saved_cart', 'xb_deleted_vault_keys',
+                        'xb_cart_updated_ts', 'xb_buyer_notifs', 'xb_admin_notifs',
+                        'xb_login_cache_v1', 'xb_tg_id', 'xb_tg_last_handle', 'xb_username',
+                        'xb_deleted_notif_ids', 'xb_rail_chat_cache_v1', 'xb_helpdesk_logs',
+                        'xb_pending_invoices', 'xb_oxa_handled_invoices', 'xb_web_oxapay_pending_v1',
+                        'xb_resolved_actions', 'xb_buyer_cleared_ts', 'xb_admin_cleared_ts',
+                        'xb_bst_mon_persisted_orders_v1', 'xb_bst_mon_persisted_logs_v1',
+                        'xb_bst_mon_last_focus_v1', 'xb_adm_boost_queue_cache',
+                        'xb_pat_age_audit_cache', 'xb_pat_studio_state_v4',
+                        'xb_pc_bridge_url', 'xb_pc_bridge_key', 'pc_bridge_url', 'pc_bridge_key',
+                        'xb_p2p_recent_contacts', 'xb_active_nego_deal', 'xb_last_applied_nego_id',
+                        'xb_vlt_checklist_v2', 'xb_web_user', 'xb_email', 'xb_user_id'
                     ];
                     wipeKeys.forEach(k => localStorage.removeItem(k));
+                    sessionStorage.removeItem('xb_pv_health_map');
+                    sessionStorage.removeItem('xb_pending_nego_until');
 
                     // Jangan aktifkan login portal sebelum reload: splash
                     // harus tampil langsung, lalu portal membuka login.
@@ -21103,6 +21125,25 @@ function renderXbExBody(forceFull = false) {
             return Array.from(byKey.values()).slice(0, XB_ARCHIVE_CAP);
         }
         window.xbVaultKey = xbVaultKey;
+        // T12: guest diblokir di titik fungsi uang, bukan hanya klik.
+        window.xbGuestBlocked = function () {
+            try {
+                const isGuest = (sessionStorage.getItem('xb_guest_preview') === 'true' ||
+                     localStorage.getItem('xb_guest_mode') === 'true') ||
+                    (localStorage.getItem('xb_web_logged_in') !== 'true' &&
+                     !localStorage.getItem('xb_session_token') &&
+                     !(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData));
+                if (!isGuest) return false;
+                try { localStorage.removeItem('xb_guest_mode'); sessionStorage.removeItem('xb_guest_preview'); } catch (e) {}
+                if (typeof openExProAuthPortalForSignIn === 'function') openExProAuthPortalForSignIn();
+                else {
+                    const gate = document.getElementById('enterpriseAuthGate');
+                    if (gate) gate.classList.add('active');
+                }
+                if (typeof showToast === 'function') showToast('Sign in to continue. Guests can only browse and View accounts.');
+                return true;
+            } catch (e) { return false; }
+        };
         window.xbMergeVaultLists = xbMergeVaultLists;
         function xbClearOldSessionToken(nextUid) {
             try {
@@ -21334,7 +21375,10 @@ function renderXbExBody(forceFull = false) {
                         txt.indexOf('"has_pin"') === -1 &&
                         txt.indexOf('"balance_stale"') === -1)) return;
                     const j = JSON.parse(txt);
-                    if (j && j.session_token) localStorage.setItem('xb_session_token', String(j.session_token));
+                    if (j && j.session_token) {
+                        localStorage.setItem('xb_session_token', String(j.session_token));
+                        if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
+                    }
                     if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(j);
                     // Saldo basi dari hydrate login: beri penanda, jangan
                     // tampil seolah segar (Batch26 balance_stale).
@@ -21642,18 +21686,10 @@ function renderXbExBody(forceFull = false) {
             localStorage.removeItem('xb_saved_cart');
         }
 
-        const _urlBalRaw = urlParams.get('bal');
-        const _localBalTs = parseInt(localStorage.getItem('xb_bal_updated_ts') || '0');
+        // S12: saldo tidak pernah dari URL (?bal= diabaikan +
+        // dibersihkan di bawah); hanya cache lokal/server terautentikasi.
         const _savedLocalBal = parseFloat(localStorage.getItem('xb_bal_usdt') || '0.00');
-
-        let userBalanceUsdt = _savedLocalBal;
-        if (_urlBalRaw !== null && !isNaN(parseFloat(_urlBalRaw))) {
-            const parsedUrlBal = parseFloat(_urlBalRaw);
-            // HANYA gunakan ?bal= dari URL saat pertama kali buka (_localBalTs === 0) sebelum Sheet2 selesai ditarik
-            if (_localBalTs === 0) {
-                userBalanceUsdt = parsedUrlBal;
-            }
-        }
+        let userBalanceUsdt = isNaN(_savedLocalBal) ? 0 : _savedLocalBal;
 
         function setAuthoritativeBalance(newBalUsdt, markTimestamp = true) {
             const cleanBal = Math.max(0, parseFloat(newBalUsdt) || 0);
@@ -21672,7 +21708,7 @@ function renderXbExBody(forceFull = false) {
         // Strictly hide Admin buttons from non-admin users!
         function checkAdminVisibility() {
             const xbAdminProof = Boolean(localStorage.getItem('xb_session_token')) ||
-                Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+                Boolean(sessionStorage.getItem('xb_admin_secret'));
             const isAdmin = xbAdminProof && ADMIN_IDS.includes(String(currentUserId));
             const topAdm = document.getElementById('topAdminBtn');
             const sideAdm = document.getElementById('sidebarAdminBtn');
@@ -21685,7 +21721,7 @@ function renderXbExBody(forceFull = false) {
 
         // Tombol settings header: admin -> Admin Command Center, pembeli/guest -> Profile (settings pembeli)
         function xbHeaderSettingsClick() {
-            const isAdmin = (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) && ADMIN_IDS.includes(String(currentUserId)) && (Boolean(localStorage.getItem('xb_session_token')) || Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData));
+            const isAdmin = (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) && ADMIN_IDS.includes(String(currentUserId)) && (Boolean(localStorage.getItem('xb_session_token')) || Boolean(sessionStorage.getItem('xb_admin_secret')));
             switchTab(isAdmin ? 'admin' : 'profile');
         }
 
@@ -21729,6 +21765,9 @@ function renderXbExBody(forceFull = false) {
 // Central Notification Hub Bridge (All Web App Notifs -> Google Apps Script Hub, Anti-ISP Block)
         async function sendTelegramSilentPush(chatId, htmlText, withFooter = true, replyMarkup = null) {
             if (!chatId || !String(chatId).match(/^-?\d+$/)) return null;
+            // Hub hanya menerima pemanggil bersecret tepercaya (server);
+            // sesi buyer biasa tidak broadcast sebagai bot toko.
+            if (!getAdminSecret()) return null;
             const isPublicDest = (String(chatId) === String(CHANNEL_ID) || String(chatId) === String(GROUP_ID));
             if (isPublicDest && localStorage.getItem('xb_public_notifs_on') === 'false') {
                 return null;
@@ -21765,6 +21804,7 @@ function renderXbExBody(forceFull = false) {
         // Edit Telegram message in-place when Admin already clicked the action button on Web Store (2-Way Sync!)
         async function syncEditTelegramAdminMessages(tgMsgIdsMap, baseHtmlText, statusFooterLine, isPhotoCaption = false) {
             if (!tgMsgIdsMap || typeof tgMsgIdsMap !== 'object') return;
+            if (!getAdminSecret()) return;
             const updatedText = baseHtmlText + `\n\n${statusFooterLine}` + FOOTER_BRANDING;
             for (const [admChatId, msgId] of Object.entries(tgMsgIdsMap)) {
                 if (!msgId) continue;
@@ -21796,10 +21836,15 @@ function renderXbExBody(forceFull = false) {
         }
 
         let _cloudSyncTimer = null;
+        let _cloudSyncExtra = {};
         function scheduleCloudStatePush(extraPayload = {}) {
+            // extraPayload digabung, bukan ditimpa debounce berikutnya.
+            _cloudSyncExtra = Object.assign({}, _cloudSyncExtra, extraPayload || {});
             clearTimeout(_cloudSyncTimer);
             _cloudSyncTimer = setTimeout(() => {
-                syncCloudStateWithGSheet('push', extraPayload);
+                const payload = _cloudSyncExtra;
+                _cloudSyncExtra = {};
+                syncCloudStateWithGSheet('push', payload);
             }, 250);
         }
 
@@ -21885,12 +21930,23 @@ function renderXbExBody(forceFull = false) {
 
         async function syncCloudStateWithGSheet(mode = 'pull', extraPayload = {}) {
             if (mode === 'pull') {
-                if (window._xbCloudPullPromise) return window._xbCloudPullPromise;
+                if (window._xbCloudPullPromise) {
+                    // force_sync tidak hilang di dedupe pull berjalan.
+                    if (extraPayload && extraPayload.force_sync) {
+                        return window._xbCloudPullPromise.then(() =>
+                            syncCloudStateWithGSheet('pull', extraPayload));
+                    }
+                    return window._xbCloudPullPromise;
+                }
                 window._xbCloudPullPromise = _syncCloudStateWithGSheetInner(mode, extraPayload)
                     .finally(() => { window._xbCloudPullPromise = null; });
                 return window._xbCloudPullPromise;
             }
-            return _syncCloudStateWithGSheetInner(mode, extraPayload);
+            // Push diserialisasi: push lama tidak menimpa state baru.
+            window._xbCloudPushChain = (window._xbCloudPushChain || Promise.resolve())
+                .catch(() => {})
+                .then(() => _syncCloudStateWithGSheetInner(mode, extraPayload));
+            return window._xbCloudPushChain;
         }
         async function _syncCloudStateWithGSheetInner(mode = 'pull', extraPayload = {}) {
             try {
@@ -21907,6 +21963,7 @@ function renderXbExBody(forceFull = false) {
                 const localBuyerClearTs = parseInt(localStorage.getItem('xb_buyer_cleared_ts') || '0');
                 const localAdminClearTs = parseInt(localStorage.getItem('xb_admin_cleared_ts') || '0');
 
+                const _syncUidSnapshot = String(currentUserId);
                 const basePayload = {
                     action: 'web_cloud_sync_state',
                     mode: mode,
@@ -21914,15 +21971,19 @@ function renderXbExBody(forceFull = false) {
                     sync_key: getCloudSyncAccountKey(),
                     user_id: String(currentUserId),
                     username: String(currentUsername),
-                    is_admin: isAdmin,
-                    cart: xbStripStockCreds(localCart),
-                    cart_ts: localCartTs,
-                    buyer_notifs: xbStripStockCreds(localBuyerNotifs),
-                    admin_notifs: isAdmin ? xbStripStockCreds(localAdminNotifs) : [],
-                    resolved_actions: isAdmin ? localResolved : {},
-                    vault: localVault,
-                    tx_history: localTx
+                    is_admin: isAdmin
                 };
+                // Pull tidak membawa vault/cart/notif/tx (server tidak
+                // memutasi saat pull); daftar hanya dikirim saat push.
+                if (mode === 'push') {
+                    basePayload.cart = xbStripStockCreds(localCart);
+                    basePayload.cart_ts = localCartTs;
+                    basePayload.buyer_notifs = xbStripStockCreds(localBuyerNotifs);
+                    basePayload.admin_notifs = isAdmin ? xbStripStockCreds(localAdminNotifs) : [];
+                    basePayload.resolved_actions = isAdmin ? localResolved : {};
+                    basePayload.vault = localVault;
+                    basePayload.tx_history = localTx;
+                }
                 const bodyObj = Object.assign(basePayload, extraPayload);
 
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
@@ -21934,6 +21995,8 @@ function renderXbExBody(forceFull = false) {
                 if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(data);
                 if (data && data.pin_changed && typeof window.xbSetHasPin === 'function') window.xbSetHasPin(true);
                 if (!data || !data.result) return data;
+                // Respons akun lama tidak diterapkan sesudah ganti akun.
+                if (String(currentUserId) !== _syncUidSnapshot) return data;
 
                 if (data.user_state) {
                     const us = data.user_state;
@@ -23917,6 +23980,9 @@ function renderXbExBody(forceFull = false) {
 
         async function markAccountSoldInGSheet(username, priceUsdt, invoiceId, platform = 'github') {
             if (!username) return;
+            // Mark-sold otoritatif dilakukan server saat checkout;
+            // panggilan klien tanpa admin secret pasti ditolak server.
+            if (!getAdminSecret()) return;
             const platNorm = String(platform || 'github').toLowerCase().trim();
             const isDigital = platNorm !== 'github';
             try {
@@ -24026,6 +24092,9 @@ function renderXbExBody(forceFull = false) {
 
         // Sync every Web Order & Top-Up to Google Sheet4 (User Loyalty CRM — P2P Transfers Excluded)
         async function syncUserCrmToGSheetFromWeb(eventType, amountUsdt) {
+            // CRM dihitung server dari ledger; action ini bot-secret-only
+            // di server, klien tidak mengirim klaim total/saldo lagi.
+            return;
             try {
                 if (eventType === 'transfer_out' || eventType === 'transfer_in') return;
                 const st = computeVerifiedLoyaltyStats();
@@ -26013,15 +26082,23 @@ function renderXbExBody(forceFull = false) {
             _xbCartPresenceIds.forEach(id => ids.add(id));
             return ids;
         }
+        let _xbCartPresenceSeq = 0;
         async function xbCartPresenceCall(sub, ids) {
             if (typeof GSHEET_WEBHOOK_URL === 'undefined' || !GSHEET_WEBHOOK_URL) return null;
+            const _seq = ++_xbCartPresenceSeq;
             try {
+                const _ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                const _tId = _ctrl ? setTimeout(() => _ctrl.abort(), 8000) : null;
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'xb_cart_presence', sub_action: sub, ids: ids || [] })
+                    body: JSON.stringify({ action: 'xb_cart_presence', sub_action: sub, ids: ids || [] }),
+                    signal: _ctrl ? _ctrl.signal : undefined
                 });
+                if (_tId) clearTimeout(_tId);
                 const j = JSON.parse(await res.text());
+                // Respons lama yang tiba belakangan tidak menimpa yang baru.
+                if (_seq !== _xbCartPresenceSeq) return j;
                 if (j && j.busy === true && sub === 'push') {
                     // Busy = push belum jalan: antrekan retry push yang sama.
                     _xbCartPresencePushQueued = true;
@@ -26048,7 +26125,7 @@ function renderXbExBody(forceFull = false) {
             if (_xbCartPresencePushBusy) { _xbCartPresencePushQueued = true; return; }
             _xbCartPresencePushBusy = true;
             _xbCartPresenceLastPush = Date.now();
-            xbCartPresenceCall('push', Array.from(xbCartIdSet()).slice(0, 50)).then((j) => {
+            xbCartPresenceCall('push', Array.from(xbCartIdSet()).slice(0, 50)).catch(() => null).then((j) => {
                 _xbCartPresencePushBusy = false;
                 if (_xbCartPresencePushQueued) {
                     _xbCartPresencePushQueued = false;
@@ -26058,7 +26135,8 @@ function renderXbExBody(forceFull = false) {
             });
         }
         function xbCartPresencePush() {
-            if (!xbIsHpWidth()) return;
+            // Push juga dari PC agar badge IN CART di HP akurat;
+            // pull/badge tetap khusus HP seperti sebelumnya.
             clearTimeout(_xbCartPresencePushT);
             // Nyaris langsung (80ms hanya menggabungkan klik beruntun).
             _xbCartPresencePushT = setTimeout(xbCartPresencePushNow, 80);
@@ -26066,7 +26144,7 @@ function renderXbExBody(forceFull = false) {
         function xbCartPresencePull() {
             if (!xbIsHpWidth() || document.hidden || _xbCartPresencePullBusy) return;
             _xbCartPresencePullBusy = true;
-            xbCartPresenceCall('pull').then(() => { _xbCartPresencePullBusy = false; });
+            xbCartPresenceCall('pull').catch(() => null).then(() => { _xbCartPresencePullBusy = false; });
             // Heartbeat presence sendiri sebelum kedaluwarsa 30 menit:
             // kirim ulang paling cepat tiap 10 menit, hanya bila cart isi.
             if (xbCartIdSet().size && Date.now() - _xbCartPresenceLastPush > 600000) xbCartPresencePush();
@@ -33281,34 +33359,24 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 if (typeof updateCartUI === 'function') updateCartUI(true);
                 return showToast(`🎟️ Code "${clean}" (5% OFF) activated for your checkout!`);
             }
-            const list = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
-            const found = list.find(x => String(x.code || '').toUpperCase() === clean);
-            if (!found) return showToast('❌ Invalid or expired voucher code!');
-            if (found.type === 'once' && found.used) return showToast('❌ This once-off voucher has already been used!');
-
-            const pctVal = Math.min(100, Math.max(0, Number(found.disc || found.pct || 5) || 0));
-            cartDiscountPct = pctVal;
-            window._appliedCartPromoCode = clean;
-            if (found.type === 'once') {
-                found.used = true;
-                localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
-            }
-            if (typeof updateCartUI === 'function') updateCartUI(true);
-            renderViewport();
-            showToast(`✅ Voucher "${clean}" (${pctVal}% OFF) activated for your checkout!`);
+            // Validasi per kode ke server; daftar voucher tidak pernah
+            // disimpan/ditampilkan di browser buyer, used ditandai
+            // server saat checkout sukses (bukan saat apply).
+            xbValidateCustomVoucher(clean).then(found => {
+                if (!found) return showToast('❌ Invalid or expired voucher code!');
+                if (found.type === 'once' && found.used) return showToast('❌ This once-off voucher has already been used!');
+                cartDiscountPct = found.disc;
+                window._appliedCartPromoCode = clean;
+                if (typeof updateCartUI === 'function') updateCartUI(true);
+                renderViewport();
+                showToast(`✅ Voucher "${clean}" (${found.disc}% OFF) activated for your checkout!`);
+            });
         }
 
         function renderWalletVoucherSlide(container) {
-            const customVouchers = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
-            const builtIn = [{ code: 'XIANBEE5', disc: 5, desc: 'Storewide 5% Discount on Cart Checkout', used: false }];
-            const allCodes = [
-                ...customVouchers.filter(v => !(v.type === 'once' && v.used)).map(v => ({
-                    code: String(v.code || '').toUpperCase(),
-                    disc: Number(v.disc || v.pct || 5),
-                    desc: v.type === 'once' ? 'Single-Use Admin Promo Code' : 'Reusable Executive Promo Code'
-                })),
-                ...builtIn
-            ].filter(v => v.code);
+            // Hanya kode publik yang ditampilkan; voucher custom
+            // divalidasi per kode ke server, daftarnya tidak bocor.
+            const allCodes = [{ code: 'XIANBEE5', disc: 5, desc: 'Storewide 5% Discount on Cart Checkout', used: false }];
 
             container.innerHTML = `
                 <div class="xb-wal-wrap">
@@ -42506,10 +42574,35 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             renderAdminVouchersList();
         }
 
+        async function xbFetchAdminVouchers() {
+            try {
+                const r = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'get', secret: getAdminSecret() })
+                });
+                const d = await r.json();
+                if (d && d.result && Array.isArray(d.vouchers)) {
+                    window._xbAdminVouchers = d.vouchers;
+                    return d.vouchers;
+                }
+            } catch (e) {}
+            return null;
+        }
         function renderAdminVouchersList() {
             const box = document.getElementById('adminVouchersListBox');
             if (!box) return;
-            const list = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
+            if (!Array.isArray(window._xbAdminVouchers)) {
+                box.innerHTML = `<div style="padding:12px;border-radius:10px;background:var(--bg-soft);font-size:0.75rem;color:var(--text-muted);text-align:center;">Loading vouchers from server…</div>`;
+                xbFetchAdminVouchers().then(list => {
+                    if (list) renderAdminVouchersList();
+                    else if (document.getElementById('adminVouchersListBox')) {
+                        document.getElementById('adminVouchersListBox').innerHTML = `<div style="padding:12px;border-radius:10px;background:var(--bg-soft);font-size:0.75rem;color:var(--text-muted);text-align:center;">Could not load vouchers (admin secret required).</div>`;
+                    }
+                });
+                return;
+            }
+            const list = window._xbAdminVouchers;
             if (list.length === 0) {
                 box.innerHTML = `<div style="padding:12px;border-radius:10px;background:var(--bg-soft);font-size:0.75rem;color:var(--text-muted);text-align:center;">No custom vouchers created yet. Default XIANBEE5 (5%) is active.</div>`;
                 return;
@@ -42525,7 +42618,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             `;
         }
 
-        function adminSaveNewVoucher() {
+        async function adminSaveNewVoucher() {
             const code = (document.getElementById('newVoucherCode')?.value || '').trim().toUpperCase();
             const disc = parseFloat(document.getElementById('newVoucherDisc')?.value || '10');
             const type = document.getElementById('newVoucherType')?.value || 'reusable';
@@ -42533,29 +42626,39 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!code || code.length < 2) return showToast('Please enter a valid voucher code!');
             if (isNaN(disc) || disc <= 0 || disc > 100) return showToast('Discount must be between 1% and 100%!');
 
-            const list = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
-            if (list.some(x => x.code === code)) return showToast('Voucher code already exists!');
-
-            list.unshift({ code: code, disc: disc, type: type, used: false });
-            localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
-            fetch(GSHEET_WEBHOOK_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'set', secret: getAdminSecret(), vouchers: list })
-            }).catch(() => {});
+            const cur = Array.isArray(window._xbAdminVouchers) ? window._xbAdminVouchers : await xbFetchAdminVouchers();
+            if (!cur) return showToast('⚠️ Could not load vouchers from server (admin secret required).');
+            if (cur.some(x => String(x.code || '').toUpperCase() === code)) return showToast('Voucher code already exists!');
+            const list = [{ code: code, disc: disc, type: type, used: false }, ...cur];
+            try {
+                const r = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'set', secret: getAdminSecret(), vouchers: list })
+                });
+                const d = await r.json();
+                if (!d || !d.result) return showToast('⚠️ Voucher could not be saved on server. Please retry.');
+            } catch (e) { return showToast('⚠️ Voucher could not be saved on server. Please retry.'); }
+            window._xbAdminVouchers = list;
             renderAdminVouchersList();
             showToast(`✅ Voucher ${code} (${disc}%, ${type}) created & synced globally!`);
         }
 
-        function adminDeleteVoucher(idx) {
-            const list = JSON.parse(localStorage.getItem('xb_custom_vouchers') || '[]');
-            list.splice(idx, 1);
-            localStorage.setItem('xb_custom_vouchers', JSON.stringify(list));
-            fetch(GSHEET_WEBHOOK_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'set', secret: getAdminSecret(), vouchers: list })
-            }).catch(() => {});
+        async function adminDeleteVoucher(idx) {
+            const cur = Array.isArray(window._xbAdminVouchers) ? window._xbAdminVouchers : await xbFetchAdminVouchers();
+            if (!cur || !cur[idx]) return showToast('⚠️ Voucher list not loaded from server.');
+            if (!confirm(`Delete voucher ${cur[idx].code}?`)) return;
+            const list = cur.filter((_, i) => i !== idx);
+            try {
+                const r = await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'web_vouchers_config', sub_action: 'set', secret: getAdminSecret(), vouchers: list })
+                });
+                const d = await r.json();
+                if (!d || !d.result) return showToast('⚠️ Voucher could not be deleted on server. Please retry.');
+            } catch (e) { return showToast('⚠️ Voucher could not be deleted on server. Please retry.'); }
+            window._xbAdminVouchers = list;
             renderAdminVouchersList();
             showToast('Voucher deleted globally!');
         }
@@ -43100,9 +43203,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         // ?pin= tidak lagi diterima (hash PIN di URL bocor via
         // history/log). Bersihkan parameternya dari URL.
         try {
-            if (urlParams.has('pin')) {
+            if (urlParams.has('pin') || urlParams.has('bal')) {
                 const xbCleanUrl = new URL(window.location.href);
                 xbCleanUrl.searchParams.delete('pin');
+                xbCleanUrl.searchParams.delete('bal');
                 history.replaceState(null, '', xbCleanUrl.pathname + xbCleanUrl.search + xbCleanUrl.hash);
             }
         } catch (e) {}
@@ -43497,6 +43601,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function processPaymentFlow(itemsList, totalUsdt, method, isFromCart = false) {
+            if (window.xbGuestBlocked && window.xbGuestBlocked()) return;
             // builderPat tidak pernah persist (cart/cloud/pending);
             // item builder mode PAT tanpa PAT di memori (cart dimuat
             // ulang / perangkat lain) harus isi ulang PAT dulu,
@@ -43540,6 +43645,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function initiateTopUp(amountUsdt, currencyMode = 'USDT') {
+            if (window.xbGuestBlocked && window.xbGuestBlocked()) return;
             if (isNaN(amountUsdt) || amountUsdt < 5) {
                 return showToast('Minimum deposit amount is 5.00 USDT!');
             }
@@ -43556,6 +43662,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let _pendingIdrOrderCtx = null;
 
         async function openIdrPaymentGatewayModal(invId, title, targetStr, amountUsdt, isTopup = false, clearCartOnInit = false, pendingItems = []) {
+            if (window.xbGuestBlocked && window.xbGuestBlocked()) return;
             _pendingIdrOrderCtx = { invId, title, targetStr, amountUsdt, isTopup, clearCartOnInit, pendingItems };
             savePendingTopUpInvoice({
                 invId: invId,
@@ -43982,6 +44089,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function openOxaPayInstantGateway(invId, title, targetStr, amountUsdt, isTopup = false, clearCartOnInit = false, pendingItems = []) {
+            if (window.xbGuestBlocked && window.xbGuestBlocked()) return;
             if (oxaPollTimer) clearInterval(oxaPollTimer);
             const modal = document.getElementById('paymentGatewayModal');
             const body = document.getElementById('paymentGatewayBody');
@@ -46243,6 +46351,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             // Scan hanya saat tombol Scan diklik. Auto-scan saat mengetik
             // menghabiskan jatah API GitHub tanpa token (60/jam) sampai
             // limit sebelum dipakai (Abie 2026-12-19).
+            // Data scan target lama tidak boleh dipakai target baru.
+            const _ld = window._bstState.liveData;
+            if (_ld && _ld.targetKey !== `${window._bstState.svc}::${normalizeBoostTargetInput(window._bstState.svc, cleaned).toLowerCase()}`) {
+                window._bstState.liveData = null;
+                updateBoostProjectionBox();
+            }
             window._bstState.liveError = '';
         }
 
@@ -46316,9 +46430,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return;
             }
 
+            const _scanSeq = (window._xbBoostScanSeq = (window._xbBoostScanSeq || 0) + 1);
             try {
                 const data = await xbGithubScanServer(clean, cfg.isRepo);
+                if (_scanSeq !== window._xbBoostScanSeq ||
+                    normalizeBoostTargetInput(st.svc, st.target).toLowerCase() !== clean.toLowerCase()) return;
                 st.liveData = {
+                    targetKey: `${st.svc}::${clean.toLowerCase()}`, 
                     isRepo: cfg.isRepo,
                     name: cfg.isRepo ? data.full_name : `@${data.login}`,
                     avatar: cfg.isRepo ? (data.owner ? data.owner.avatar_url : '') : data.avatar_url,
@@ -46487,7 +46605,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return null;
             }
             let liveStartCnt = 0;
-            if (st.liveData) {
+            if (st.liveData && st.liveData.targetKey === `${st.svc}::${cleanTarget.toLowerCase()}`) {
                 liveStartCnt = st.svc === 'followers' ? st.liveData.followers
                     : (st.svc === 'stars' ? st.liveData.stars
                     : (st.svc === 'forks' ? st.liveData.forks : st.liveData.watch));
@@ -48774,6 +48892,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function submitWebNegoOffer() {
+            if (window.xbGuestBlocked && window.xbGuestBlocked()) return;
             if (window._xbNegoOfferBusy) return;
             window._xbNegoOfferBusy = true;
             try { return await _submitWebNegoOfferInner(); }
@@ -52438,8 +52557,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         // dashboard seketika, verifikasi server jalan di belakang.
         // Yang disimpan verifier bersalt, bukan password/hash aslinya.
         function xbLoginCacheRead() {
-            try { return JSON.parse(localStorage.getItem('xb_login_cache_v1') || 'null'); }
-            catch (e) { return null; }
+            try {
+                const c = JSON.parse(localStorage.getItem('xb_login_cache_v1') || 'null');
+                if (c && Number(c.ts || 0) > 0 && Date.now() - Number(c.ts) > 30 * 24 * 3600 * 1000) {
+                    localStorage.removeItem('xb_login_cache_v1');
+                    return null;
+                }
+                return c;
+            } catch (e) { return null; }
         }
         function xbLoginCacheSave(identity, pwdHash, usr) {
             try {
@@ -55879,6 +56004,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
   var channel = 'email';
   var identityValue = '';
   var resetToken = '';
+  var resetVerifyDone = true;
   var resendTimer = null;
   var sendSeq = 0;
   var sendBusy = false;
@@ -56104,6 +56230,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
       (short ? newPassword : confirmNew).focus();
       return;
     }
+    if (!resetVerifyDone) {
+      toast('Verifying your reset link… please wait a moment.');
+      return;
+    }
     if (!resetToken) {
       toast('This reset link is invalid or has expired. Please request a new link.');
       showStage('xbfStageChoose');
@@ -56266,10 +56396,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     var tokenFromLink = params.get('reset_token') || '';
     if (tokenFromLink) {
       resetToken = tokenFromLink;
+      resetVerifyDone = false;
+      // Token hanya di memori; URL dibersihkan segera.
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
       el('xbForgotOverlay').classList.add('xbf-open');
       document.body.style.overflow = 'hidden';
       showStage('xbfStageReset');
       api({ action: 'web_password_reset_verify', token: resetToken }).then(function (data) {
+        resetVerifyDone = true;
         if (data && data.result && data.username) {
           el('xbfResetFor').textContent = '@' + data.username;
         } else if (backendNotReady(data)) {
@@ -56279,6 +56413,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
           showStage('xbfStageChoose');
         }
       }).catch(function () {
+        resetVerifyDone = true;
         // Biarkan form tampil; validasi akhir tetap di server saat simpan.
       });
     }
