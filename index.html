@@ -19330,6 +19330,22 @@ function renderXbExBody(forceFull = false) {
                         body: JSON.stringify(payload)
                     });
                     const d = await res.json();
+                    if (d && window.xbOrderPendingKind(d)) {
+                        // Payout ambigu: saldo ter-hold, JANGAN auto order
+                        // baru / klaim tidak terpotong. Invoice sama tetap
+                        // tersimpan untuk rekonsiliasi admin.
+                        if (d.new_balance !== undefined) xbExSyncLocalBalance(d.new_balance);
+                        root.innerHTML = `
+                            <div class="xb-ex-modal-box" style="text-align:center;">
+                                <div style="font-size:1.4rem;">⏳</div>
+                                <div style="font-size:0.84rem;font-weight:800;color:#fbbf24;">PENDING_RECONCILIATION</div>
+                                <div style="font-size:0.66rem;color:var(--text-secondary);">${escXbEx(window.xbStatusText('exchangeRecon'))}</div>
+                                <div style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:#38bdf8;margin-top:4px;">${escXbEx(d.invoice_id || invId)}</div>
+                                <button type="button" class="btn-ui primary" style="width:100%;height:38px;border-radius:10px;" onclick="closeXbExModal()">Close</button>
+                            </div>
+                        `;
+                        return;
+                    }
                     if (!d || !d.result) {
                         if (d && (d.pin_required || /security pin/i.test(String(d.error || '')))) {
                             openXbExPinConfirmModal(ord);
@@ -19354,6 +19370,7 @@ function renderXbExBody(forceFull = false) {
 
                     const isSent = d.payout_status === 'SENT';
                     const isRef  = d.payout_status === 'PENDING_REFUND';
+                    const isRecon = d.payout_status === 'PENDING_RECONCILIATION';
                     if (isRef && Number(d.refund_delay_sec || 0) > 0) {
                         setTimeout(xbExCheckPendingRefundsNow, (Number(d.refund_delay_sec) + 4) * 1000);
                     }
@@ -19363,7 +19380,7 @@ function renderXbExBody(forceFull = false) {
                             <div style="text-align:center;">
                                 <div style="font-size:1.6rem;">${isSent ? '✅' : (isRef ? '⏳' : '🇮🇩')}</div>
                                 <div style="font-size:0.86rem;font-weight:900;color:${isSent ? '#34d399' : (isRef ? '#fbbf24' : '#38bdf8')};">
-                                    ${isSent ? 'Payout Sent Successfully!' : (isRef ? 'Order Queued (Auto-Refund Guard)' : 'Convert IDR Submitted!')}
+                                    ${isSent ? 'Payout Sent Successfully!' : (isRef ? 'Order Queued (Auto-Refund Guard)' : (isRecon ? 'Payout Being Verified (Pending)' : 'Convert IDR Submitted!'))}
                                 </div>
                             </div>
                             <div class="xb-ex-quote-box">
@@ -19374,7 +19391,7 @@ function renderXbExBody(forceFull = false) {
                                 <div class="xb-ex-qrow"><span>New Balance</span><b>$${Number(d.new_balance || 0).toFixed(2)} USDT</b></div>
                             </div>
                             <div style="font-family:'JetBrains Mono',monospace;font-size:0.56rem;color:var(--text-secondary);text-align:center;line-height:1.4;">
-                                ${escXbEx(d.message)}
+                                ${escXbEx(isRecon ? window.xbStatusText('exchangeRecon') : d.message)}
                             </div>
                             <button type="button" class="btn-ui primary" style="width:100%;height:39px;border-radius:10px;font-size:0.74rem;" onclick="closeXbExModal(); renderXbExBody(true);">✓ Done</button>
                         </div>
@@ -19384,7 +19401,7 @@ function renderXbExBody(forceFull = false) {
                         <div class="xb-ex-modal-box" style="text-align:center;">
                             <div style="font-size:1.4rem;">⚠️</div>
                             <div style="font-size:0.82rem;font-weight:800;color:#fbbf24;">Network Error</div>
-                            <div style="font-size:0.65rem;color:var(--text-secondary);">Unable to connect to Exchange Server. Please try again.</div>
+                            <div style="font-size:0.65rem;color:var(--text-secondary);">${escXbEx(window.xbStatusText('networkUnknown'))}</div>
                             <button type="button" class="btn-ui primary" style="width:100%;height:38px;border-radius:10px;" onclick="openXbExPinConfirmModal(window._xbExState.pendingOrder)">Retry</button>
                         </div>
                     `;
@@ -19650,6 +19667,12 @@ function renderXbExBody(forceFull = false) {
                                     </div>
                                 `;
                             }
+                        } else if (st === 'manual_review' || d.manual_review === true) {
+                            // Mismatch nominal/currency: berhenti polling,
+                            // JANGAN kredit lokal / hapus pending diam-diam.
+                            xbWebDepStopPoll();
+                            if (stEl) { stEl.innerText = '⏳ MANUAL REVIEW'; stEl.style.color = '#fbbf24'; }
+                            if (typeof showToast === 'function') showToast(window.xbStatusText('depositManual'));
                         } else if (st === 'expired' || st === 'failed') {
                             xbWebDepStopPoll();
                             xbWebDepSavePending(null);
@@ -19800,7 +19823,13 @@ function renderXbExBody(forceFull = false) {
                         return;
                     }
                     const o = d.order;
-                    if (o.status !== 'PENDING') {
+                    if (o.status === 'COMPLETING' || o.status === 'REJECTING') {
+                        // Status antara: aksi yang sama boleh dilanjutkan,
+                        // bukan dianggap selesai.
+                        if (typeof showToast === 'function') {
+                            showToast(window.xbStatusText(o.status === 'COMPLETING' ? 'idrCompleting' : 'idrRejecting'));
+                        }
+                    } else if (o.status !== 'PENDING') {
                         root.innerHTML = `<div class="xb-ex-modal-box" style="text-align:center;"><div style="color:#34d399;font-weight:800;">ℹ️ Order ${escXbEx(invId)} sudah berstatus ${escXbEx(o.status)}</div><button type="button" class="btn-ui primary" style="width:100%;height:38px;" onclick="closeXbExModal()">Tutup</button></div>`;
                         return;
                     }
@@ -19856,11 +19885,18 @@ function renderXbExBody(forceFull = false) {
                     const d = await r.json();
                     if (d && d.result) {
                         closeXbExModal();
-                        if (typeof showToast === 'function') showToast('✅ Bukti transfer terkirim ke DM Bot Pembeli!');
+                        if (typeof showToast === 'function') showToast(d.already ? window.xbStatusText('alreadyDone') : '✅ Bukti transfer terkirim ke DM Bot Pembeli!');
                         try { if (typeof pullWebCloudSyncState === 'function') pullWebCloudSyncState(true); } catch (e) {}
                     } else {
+                        // PROOF_REQUIRED / PROOF_DELIVERY_FAILED: tetap di
+                        // modal agar bukti bisa dipilih/dikirim ulang.
                         if (btn) { btn.disabled = false; btn.innerText = '📤 Kirim Bukti ke DM Pembeli & Selesai'; }
-                        if (typeof showToast === 'function') showToast('❌ ' + ((d && d.error) || 'Gagal menyelesaikan order.'));
+                        const _code = String((d && (d.code || d.error_code)) || '');
+                        if (typeof showToast === 'function') {
+                            showToast(_code === 'PROOF_REQUIRED' ? window.xbStatusText('proofRequired')
+                                : _code === 'PROOF_DELIVERY_FAILED' ? window.xbStatusText('proofFailed')
+                                : '❌ ' + ((d && d.error) || 'Gagal menyelesaikan order.'));
+                        }
                     }
                 } catch (e) {
                     if (btn) { btn.disabled = false; btn.innerText = '📤 Kirim Bukti ke DM Pembeli & Selesai'; }
@@ -19887,10 +19923,15 @@ function renderXbExBody(forceFull = false) {
                     });
                     const d = await r.json();
                     if (d && d.result) {
-                        if (typeof showToast === 'function') showToast('↩️ Order ditolak & saldo pembeli telah dikembalikan!');
+                        if (typeof showToast === 'function') showToast(d.already ? window.xbStatusText('alreadyDone') : '↩️ Order ditolak & saldo pembeli telah dikembalikan!');
                         try { if (typeof pullWebCloudSyncState === 'function') pullWebCloudSyncState(true); } catch (e) {}
                     } else {
-                        if (typeof showToast === 'function') showToast('❌ ' + ((d && d.error) || 'Gagal refund.'));
+                        const _code = String((d && (d.code || d.error_code)) || '');
+                        if (typeof showToast === 'function') {
+                            showToast((_code === 'REFUND_PENDING' || (d && d.status === 'REJECTING'))
+                                ? window.xbStatusText('refundPending')
+                                : '❌ ' + ((d && d.error) || 'Gagal refund.'));
+                        }
                     }
                 } catch (e) {
                     if (typeof showToast === 'function') showToast('⚠️ Gagal koneksi ke server.');
@@ -21135,6 +21176,93 @@ function renderXbExBody(forceFull = false) {
             }
             return (data && data.error) ? String(data.error) : 'Invalid username or password!';
         };
+        // ===== BATCH 29B: STATUS JUJUR (pending/manual/stale) =====
+        // Teks status ID/EN; pasangan persisnya juga masuk kamus i18n
+        // di bawah agar MutationObserver/showToast konsisten.
+        window.xbStatusText = function (key, arg) {
+            const isId = ((window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID');
+            const T = {
+                pendingHold: ['⏳ Order is being verified. Your balance is on hold — do not place a new order. Retry only with the same invoice.',
+                    '⏳ Pesanan sedang diverifikasi. Saldo kamu ter-hold — jangan order ulang. Coba lagi hanya dengan invoice yang sama.'],
+                manualReview: ['⏳ Order needs manual review. Your balance is on hold — do not place a new order. Admin will verify it.',
+                    '⏳ Pesanan perlu peninjauan manual. Saldo kamu ter-hold — jangan order ulang. Admin akan memverifikasinya.'],
+                refunded: ['↩️ Order was rejected by the provider and your balance was refunded.',
+                    '↩️ Pesanan ditolak penyedia dan saldo kamu sudah dikembalikan.'],
+                duplicate: ['ℹ️ This order was already processed — no double charge.',
+                    'ℹ️ Pesanan ini sudah diproses — tidak ada potongan dobel.'],
+                shortfall: ['⚠️ Order processed, but the final price was higher than your remaining balance. Shortfall ${x} needs manual review.',
+                    '⚠️ Pesanan diproses, tetapi harga final lebih tinggi dari sisa saldo kamu. Kekurangan ${x} perlu peninjauan manual.'],
+                minQty: ['⚠️ Quantity is below the minimum for this service (min {x}).',
+                    '⚠️ Jumlah di bawah minimum layanan ini (min {x}).'],
+                maxQty: ['⚠️ Quantity exceeds the maximum for this service (max {x}).',
+                    '⚠️ Jumlah melebihi maksimum layanan ini (maks {x}).'],
+                depositManual: ['⏳ Deposit needs manual review. It has NOT been credited yet — admin will verify it. Please do not pay again.',
+                    '⏳ Deposit perlu peninjauan manual. Saldo BELUM masuk — admin akan memverifikasinya. Jangan bayar lagi ya.'],
+                exchangeRecon: ['⏳ Payout is being verified. Your balance is on hold — do not place a new exchange order. Admin will check it.',
+                    '⏳ Payout sedang diverifikasi. Saldo kamu ter-hold — jangan buat order exchange baru. Admin akan memeriksanya.'],
+                checkoutBg: ['✅ Order confirmed. Stock marking will follow in the background — your order is valid.',
+                    '✅ Pesanan terkonfirmasi. Penandaan stok menyusul di latar belakang — pesanan kamu sah.'],
+                boostSlotFailed: ['⏳ Boost order paid, but its slot is not recorded yet (pending/manual). Boost is NOT active yet — admin will record the slot.',
+                    '⏳ Order boost terbayar, tetapi slotnya belum tercatat (pending/manual). Boost BELUM aktif — admin akan mencatat slotnya.'],
+                boostLogPending: ['⏳ Boost order is being recorded (pending). It is not active yet — please wait, do not order again.',
+                    '⏳ Order boost sedang dicatat (pending). Belum aktif — tunggu sebentar, jangan order lagi.'],
+                boostSlotNotOwned: ['⏳ Boost slot could not be verified for your account (pending/manual). Boost is NOT active yet — admin will check it.',
+                    '⏳ Slot boost belum terverifikasi untuk akun kamu (pending/manual). Boost BELUM aktif — admin akan memeriksanya.'],
+                boostInvalid: ['⚠️ Boost order data was rejected (invalid). Boost is NOT active — please check the target/quantity or contact admin.',
+                    '⚠️ Data order boost ditolak (tidak valid). Boost TIDAK aktif — cek target/jumlah atau hubungi admin.'],
+                idrCompleting: ['⏳ This IDR order is mid-completion (COMPLETING). You can continue sending the proof.',
+                    '⏳ Order IDR ini sedang diselesaikan (COMPLETING). Kamu bisa lanjut mengirim bukti.'],
+                idrRejecting: ['⏳ This IDR order is mid-refund (REJECTING). You can continue the reject/refund.',
+                    '⏳ Order IDR ini sedang direfund (REJECTING). Kamu bisa lanjut menolak/refund.'],
+                proofRequired: ['⚠️ Transfer proof is required before this order can be completed.',
+                    '⚠️ Bukti transfer wajib ada sebelum order ini bisa diselesaikan.'],
+                proofFailed: ['⚠️ Proof could not be delivered to the buyer. Order stays open — please send the proof again.',
+                    '⚠️ Bukti gagal terkirim ke pembeli. Order tetap terbuka — kirim ulang buktinya ya.'],
+                refundPending: ['⏳ Refund is still pending (REFUND_PENDING) — not final yet. Please retry the reject to continue.',
+                    '⏳ Refund masih pending (REFUND_PENDING) — belum final. Ulangi reject untuk melanjutkan.'],
+                alreadyDone: ['ℹ️ This order was already processed — no duplicate action.',
+                    'ℹ️ Order ini sudah diproses — tidak ada aksi dobel.'],
+                otpBusy: ['⏳ Server is busy. Retrying to send your code…',
+                    '⏳ Server sedang sibuk. Mencoba lagi mengirim kodemu…'],
+                otpCooldown: ['⏳ Please wait {x} before requesting a new code.',
+                    '⏳ Tunggu {x} sebelum meminta kode baru ya.'],
+                negoBusy: ['⏳ Offer could not be saved yet (server busy). Retrying the same offer…',
+                    '⏳ Offer belum tersimpan (server sibuk). Mencoba lagi offer yang sama…'],
+                scanRate: ['⏳ Scan is rate-limited. Please try again shortly — this is not a 404.',
+                    '⏳ Scan kena batas permintaan. Coba lagi sebentar ya — ini bukan 404.'],
+                balanceStale: ['⚠️ Balance shown may be stale (server could not refresh it). Please refresh before ordering.',
+                    '⚠️ Saldo yang tampil mungkin basi (server gagal menyegarkannya). Refresh dulu sebelum order ya.'],
+                catalogStale: ['⚠️ Catalog shown may be stale (provider unavailable). Prices/stock may have changed.',
+                    '⚠️ Katalog yang tampil mungkin basi (penyedia gangguan). Harga/stok bisa sudah berubah.'],
+                networkUnknown: ['⚠️ Connection problem — the order may already be on hold. Do not place a new order; retry only with the same invoice.',
+                    '⚠️ Koneksi bermasalah — pesanan mungkin sudah ter-hold. Jangan order baru; coba lagi hanya dengan invoice yang sama.']
+            };
+            let out = (T[key] || ['', ''])[isId ? 1 : 0];
+            if (arg !== undefined && arg !== null) out = out.split('{x}').join(String(arg));
+            return out;
+        };
+        // Klasifikasi respons order provider: '' | pending | manual.
+        window.xbOrderPendingKind = function (d) {
+            if (!d || typeof d !== 'object') return '';
+            const code = String(d.code || d.error_code || '');
+            const st = String(d.status || d.payout_status || '');
+            if (d.manual_review === true || code === 'ORDER_MANUAL_REVIEW' || st === 'manual_review') return 'manual';
+            if (d.pending === true || code === 'ORDER_PENDING_RECONCILIATION' ||
+                code === 'PENDING_RECONCILIATION' || st === 'PENDING_RECONCILIATION' ||
+                st === 'ORDER_PENDING_RECONCILIATION') return 'pending';
+            return '';
+        };
+        window._xbStaleToastAt = {};
+        window.xbNoteStale = function (kind) {
+            try {
+                const now = Date.now();
+                if (now - Number(window._xbStaleToastAt[kind] || 0) < 60000) return;
+                window._xbStaleToastAt[kind] = now;
+                if (typeof showToast === 'function') {
+                    showToast(window.xbStatusText(kind === 'balance' ? 'balanceStale' : 'catalogStale'));
+                }
+            } catch (e) {}
+        };
         // ===== ANTI SERVER BUSY GLOBAL + WARMUP AUTH (2026-12-18) =====
         // Respons busy:true artinya aksi BELUM jalan (antre lock timeout),
         // jadi mengulang request yang sama aman untuk semua aksi.
@@ -21159,10 +21287,17 @@ function renderXbExBody(forceFull = false) {
             function xbCaptureSession(txt) {
                 try {
                     if (!txt || (txt.indexOf('"session_token"') === -1 &&
-                        txt.indexOf('"has_pin"') === -1)) return;
+                        txt.indexOf('"has_pin"') === -1 &&
+                        txt.indexOf('"balance_stale"') === -1)) return;
                     const j = JSON.parse(txt);
                     if (j && j.session_token) localStorage.setItem('xb_session_token', String(j.session_token));
                     if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(j);
+                    // Saldo basi dari hydrate login: beri penanda, jangan
+                    // tampil seolah segar (Batch26 balance_stale).
+                    if (j && (j.balance_stale === true ||
+                        (j.user_state && j.user_state.balance_stale === true) ||
+                        (j.user && j.user.balance_stale === true)) &&
+                        typeof window.xbNoteStale === 'function') window.xbNoteStale('balance');
                 } catch (e) {}
             }
             window.xbTelegramInitDataRaw = function () {
@@ -23084,7 +23219,9 @@ function renderXbExBody(forceFull = false) {
                     `━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `📡 <b>Status:</b> 🟢 <b>ACTIVE (Live Tracker)</b>`
                 );
-                pushInWebNotification('buyer', '🚀 BOOST ORDER ACTIVATED (WEB)', buyerBoostMsg);
+                // Notif "aktif" HANYA sesudah log_boost_order terkonfirmasi
+                // server (lihat xbLogBoostOrderWithRetry di bawah); sebelum
+                // itu statusnya pending, bukan aktif.
 
                 const adminBoostMsg = (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -23101,33 +23238,73 @@ function renderXbExBody(forceFull = false) {
                     `━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `✅ <i>Status: Order dispatched via Web Store.</i>`
                 );
-                pushInWebNotification('admin', '🕵️ SECRET ADMIN LOG (BOOST WEB)', adminBoostMsg);
-
-                // 3 Telegram pushes (Buyer Activated, Secret Admin Log, Public Processing) are fired server-side by Apps Script
-                try {
-                    const startVal = parseInt(itm.startCount || 0, 10) || 0;
-                    fetch(GSHEET_WEBHOOK_URL, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
-                            action: 'log_boost_order',
-                            invoice_id: invId,
-                            buyer_uid: String(currentUserId),
-                            buyer_name: String(currentFullName || currentUsername || 'Client'),
-                            buyer_username: `${dispUser} (${currentUserId}) [WEB]`,
-                            payment_method: String(paymentMethodLabel || 'Balance'),
-                            target_url: targetUrl,
-                            target_clean: cleanTarget,
-                            service_type: svcNorm,
-                            speed_track: spdRaw,
-                            qty: itm.qty,
-                            start_count: startVal,
-                            target_count: startVal + parseInt(itm.qty || 0, 10),
-                            price_usd: totalUsdt,
-                            queue_status: 'QUEUED'
-                        })
-                    });
-                } catch (e) {}
+                // 3 Telegram pushes (Buyer Activated, Secret Admin Log, Public Processing) are fired server-side by Apps Script.
+                // A5: await respons + retry invoice SAMA saat jaringan
+                // gagal/BOOST_LOG_PENDING (backoff terbatas). duplicate =
+                // sukses tanpa notif dobel. Slot tidak milik/invalid =
+                // pending/manual, jangan klaim boost aktif.
+                const startVal = parseInt(itm.startCount || 0, 10) || 0;
+                const boostLogPayload = {
+                    action: 'log_boost_order',
+                    invoice_id: invId,
+                    buyer_uid: String(currentUserId),
+                    buyer_name: String(currentFullName || currentUsername || 'Client'),
+                    buyer_username: `${dispUser} (${currentUserId}) [WEB]`,
+                    payment_method: String(paymentMethodLabel || 'Balance'),
+                    target_url: targetUrl,
+                    target_clean: cleanTarget,
+                    service_type: svcNorm,
+                    speed_track: spdRaw,
+                    qty: itm.qty,
+                    start_count: startVal,
+                    target_count: startVal + parseInt(itm.qty || 0, 10),
+                    price_usd: totalUsdt,
+                    queue_status: 'QUEUED'
+                };
+                window._xbBoostLogDone = window._xbBoostLogDone || {};
+                (async () => {
+                    const delays = [800, 1600, 3200, 5000];
+                    for (let attempt = 0; ; attempt++) {
+                        let d = null;
+                        try {
+                            const res = await fetch(GSHEET_WEBHOOK_URL, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify(boostLogPayload)
+                            });
+                            d = await res.json();
+                        } catch (eNet) { d = null; }
+                        const code = String((d && (d.code || d.error_code)) || '');
+                        if (d && (d.result || d.duplicate === true)) {
+                            if (!window._xbBoostLogDone[invId]) {
+                                window._xbBoostLogDone[invId] = true;
+                                if (d.duplicate !== true) {
+                                    pushInWebNotification('buyer', '🚀 BOOST ORDER ACTIVATED (WEB)', buyerBoostMsg);
+                                    pushInWebNotification('admin', '🕵️ SECRET ADMIN LOG (BOOST WEB)', adminBoostMsg);
+                                }
+                            }
+                            return;
+                        }
+                        if (code === 'BOOST_SLOT_NOT_OWNED' || code === 'BOOST_ORDER_INVALID') {
+                            pushInWebNotification('buyer', '⏳ BOOST ORDER PENDING (WEB)',
+                                window.xbStatusText(code === 'BOOST_SLOT_NOT_OWNED' ? 'boostSlotNotOwned' : 'boostInvalid') +
+                                '\nInvoice: ' + invId);
+                            if (typeof showToast === 'function') {
+                                showToast(window.xbStatusText(code === 'BOOST_SLOT_NOT_OWNED' ? 'boostSlotNotOwned' : 'boostInvalid'));
+                            }
+                            return;
+                        }
+                        // Jaringan gagal / BOOST_LOG_PENDING / busy: retry
+                        // invoice yang sama, slot tidak dibakar ulang.
+                        if (attempt >= delays.length) {
+                            pushInWebNotification('buyer', '⏳ BOOST ORDER PENDING (WEB)',
+                                window.xbStatusText('boostLogPending') + '\nInvoice: ' + invId);
+                            if (typeof showToast === 'function') showToast(window.xbStatusText('boostLogPending'));
+                            return;
+                        }
+                        await new Promise(r => setTimeout(r, delays[attempt]));
+                    }
+                })();
 
             } else if (itemsList.length === 1) {
                 const singleItem = itemsList[0];
@@ -24081,12 +24258,14 @@ function renderXbExBody(forceFull = false) {
                 const json = await res.json();
                 if (json && json.result && Array.isArray(json.services)) {
                     st.cache[cacheKey] = json.services;
+                    st._stale = json.stale === true;
+                    if (st._stale) window.xbNoteStale('catalog');
                     if (json.services.length > 0) {
                         st.selectedSku = json.services.find(x => x.is_ready) || json.services[0];
                     } else {
                         st.selectedSku = null;
                     }
-                    if (forceRefresh) showToast(`✅ Synced ${json.services.length} live packages!`);
+                    if (forceRefresh && !st._stale) showToast(`✅ Synced ${json.services.length} live packages!`);
                 } else {
                     st.err = xbHumanVipError(json && json.error);
                 }
@@ -24247,7 +24426,11 @@ function renderXbExBody(forceFull = false) {
                     if (json && json.result && Array.isArray(json.services)) {
                         st.cache[cacheKey] = json.services;
                         st._tsMap[cacheKey] = Date.now();
-                        st._errMap[cacheKey] = '';
+                        st._stale = json.stale === true;
+                        // Katalog basi: penanda di area error brand yang
+                        // sudah ada + toast, layout tidak berubah.
+                        st._errMap[cacheKey] = st._stale ? window.xbStatusText('catalogStale') : '';
+                        if (st._stale) window.xbNoteStale('catalog');
                         persistVipCacheToStorage();
                     } else if (!silent) {
                         st._errMap[cacheKey] = xbHumanVipError(json && json.error);
@@ -24809,6 +24992,21 @@ function renderXbExBody(forceFull = false) {
                     })
                 });
                 const json = await res.json();
+                const _vipPend = window.xbOrderPendingKind(json);
+                if ((_vipPend && !(json && json.trx_id)) || (json && json.refunded === true)) {
+                    // Pending/manual: saldo ter-hold, jangan order ulang;
+                    // retry hanya invoice sama (pendingPinOrd dipertahankan).
+                    // Refunded: penolakan eksplisit, saldo kembali.
+                    if (json.new_balance !== undefined && !isNaN(parseFloat(json.new_balance))) {
+                        setAuthoritativeBalance(Math.max(0, Number(parseFloat(json.new_balance).toFixed(2))), true);
+                    }
+                    if (errEl) errEl.innerText = json.refunded === true
+                        ? window.xbStatusText('refunded')
+                        : window.xbStatusText(_vipPend === 'manual' ? 'manualReview' : 'pendingHold');
+                    if (btn) { btn.disabled = false; btn.innerText = '✅ Confirm & Process'; }
+                    st.submitting = false;
+                    return;
+                }
                 if (!json || !json.result || !json.trx_id) {
                     if (errEl) errEl.innerText = (json && json.error) ? json.error : 'Server rejected order. Balance was NOT deducted.';
                     if (btn) { btn.disabled = false; btn.innerText = '✅ Confirm & Process'; }
@@ -24824,7 +25022,16 @@ function renderXbExBody(forceFull = false) {
 
                 const isApps = (ord.kategori === 'apps');
                 const txMethod = isApps ? 'VIP Pro Apps (PIN Verified)' : (ord.kategori === 'games' ? 'VIP Games (No-Cashback)' : 'VIP PPOB (No-Cashback)');
-                recordWebTransaction(invId, `${ord.brandName}: ${ord.product_name}`, `${fullTarget} [Trx #${json.trx_id}]`, ord.sell_usd, 'OUT', txMethod);
+                if (json.duplicate !== true) {
+                    recordWebTransaction(invId, `${ord.brandName}: ${ord.product_name}`, `${fullTarget} [Trx #${json.trx_id}]`, ord.sell_usd, 'OUT', txMethod);
+                }
+                if (Number(json.shortfall_usd || 0) > 0 || json.manual_review === true) {
+                    if (typeof showToast === 'function') {
+                        showToast(Number(json.shortfall_usd || 0) > 0
+                            ? window.xbStatusText('shortfall', Number(json.shortfall_usd).toFixed(2))
+                            : window.xbStatusText('manualReview'));
+                    }
+                }
 
                 // 3. Push Cloud Sync (Only sync Loyalty CRM for Pro Apps; PPOB & Games excluded from 10% cashback)
                 syncCloudStateWithGSheet('push', {
@@ -24879,10 +25086,15 @@ function renderXbExBody(forceFull = false) {
                     `🔸 <b>Modal VIP:</b> Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')} | <b>Profit:</b> <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
                     `🔸 <b>SN:</b> <code>${json.sn || 'Processing'}</code>`
                 );
-                pushInWebNotification('buyer', `⚡ ${ord.brandName.toUpperCase()} (#${json.trx_id})`, buyerMsg);
-                pushInWebNotification('admin', `⚡ VIP ORDER #${json.trx_id} ($${ord.sell_usd.toFixed(2)})`, adminMsg);
-                sendTelegramSilentPush(currentUserId, buyerMsg, true);
-                ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, adminMsg, true));
+                if (json.duplicate !== true) {
+                    pushInWebNotification('buyer', `⚡ ${ord.brandName.toUpperCase()} (#${json.trx_id})`, buyerMsg);
+                    pushInWebNotification('admin', `⚡ VIP ORDER #${json.trx_id} ($${ord.sell_usd.toFixed(2)})`, adminMsg);
+                    sendTelegramSilentPush(currentUserId, buyerMsg, true);
+                    ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, adminMsg, true));
+                } else if (typeof showToast === 'function' &&
+                    !(Number(json.shortfall_usd || 0) > 0 || json.manual_review === true)) {
+                    showToast(window.xbStatusText('duplicate'));
+                }
 
                 // 6. Receipt Modal with SN Copy & Jump to Vault
                 const root = ensureXbExModalRoot();
@@ -24911,7 +25123,7 @@ function renderXbExBody(forceFull = false) {
                 st.pendingPinOrd = null;
                 renderViewport();
             } catch (e) {
-                if (errEl) errEl.innerText = 'Connection error. Balance was NOT deducted.';
+                if (errEl) errEl.innerText = window.xbStatusText('networkUnknown');
                 if (btn) { btn.disabled = false; btn.innerText = '✅ Confirm & Process'; }
             } finally {
                 st.submitting = false;
@@ -25757,8 +25969,18 @@ function renderXbExBody(forceFull = false) {
                     body: JSON.stringify({ action: 'xb_cart_presence', sub_action: sub, ids: ids || [] })
                 });
                 const j = JSON.parse(await res.text());
+                if (j && j.busy === true && sub === 'push') {
+                    // Busy = push belum jalan: antrekan retry push yang sama.
+                    _xbCartPresencePushQueued = true;
+                    return j;
+                }
                 if (j && j.result && Array.isArray(j.ids)) {
                     _xbCartPresenceIds = new Set(j.ids.map(String));
+                    // ID ditolak server (sold/palsu/jasa) tidak boleh
+                    // tampil IN CART dari presence orang lain.
+                    if (Array.isArray(j.rejected)) {
+                        j.rejected.forEach(id => _xbCartPresenceIds.delete(String(id)));
+                    }
                     xbRefreshLiveCartBadges();
                     return j;
                 }
@@ -25773,11 +25995,12 @@ function renderXbExBody(forceFull = false) {
             if (_xbCartPresencePushBusy) { _xbCartPresencePushQueued = true; return; }
             _xbCartPresencePushBusy = true;
             _xbCartPresenceLastPush = Date.now();
-            xbCartPresenceCall('push', Array.from(xbCartIdSet()).slice(0, 50)).then(() => {
+            xbCartPresenceCall('push', Array.from(xbCartIdSet()).slice(0, 50)).then((j) => {
                 _xbCartPresencePushBusy = false;
                 if (_xbCartPresencePushQueued) {
                     _xbCartPresencePushQueued = false;
-                    xbCartPresencePushNow();
+                    if (j && j.busy === true) setTimeout(xbCartPresencePushNow, 1500);
+                    else xbCartPresencePushNow();
                 }
             });
         }
@@ -37211,6 +37434,10 @@ let _ghAgeCheckerResults = [];
                     })
                 });
                 const dGas = await rGas.json();
+                if (dGas && dGas.rate_limited === true) {
+                    // Rate-limit bukan 404/public: coba lagi sebentar.
+                    return { status: 'rate_limited' };
+                }
                 if (dGas && dGas.result) {
                     if (dGas.http_code === 404 || dGas.is_404 === true) {
                         return { status: 'flagged_404' };
@@ -37309,7 +37536,11 @@ let _ghAgeCheckerResults = [];
 
                         // Verifikasi profil publik https://github.com/{username}: jika 404 atau limit dicekik <= 60 -> FLAGGED (bukan ACTIVE)
                         const pubCheck = await verifyGithubUsernamePublicStatus(item.username);
-                        if (pubCheck.status === 'flagged_404' || (!isNaN(rateLimitMax) && rateLimitMax <= 60)) {
+                        if (pubCheck.status === 'rate_limited') {
+                            item.active = false;
+                            item.flagged = false;
+                            item.message = window.xbStatusText('scanRate');
+                        } else if (pubCheck.status === 'flagged_404' || (!isNaN(rateLimitMax) && rateLimitMax <= 60)) {
                             item.active = false;
                             item.flagged = true;
                             item.message = 'Shadowbanned/404';
@@ -43061,6 +43292,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 }
 
                 if (isFromCart) { cart = []; cartDiscountPct = 0; updateCartUI(); }
+                // Order sah walau mark-sold/slot boost menyusul: tampilkan
+                // pending jujur, jangan klaim boost aktif.
+                if (chkData.bg_failed === true && typeof showToast === 'function') {
+                    showToast(window.xbStatusText('checkoutBg'));
+                }
+                if (chkData.boost_slot_failed === true && typeof showToast === 'function') {
+                    showToast(window.xbStatusText('boostSlotFailed'));
+                }
 
                 try {
                     triggerOrderCompletedNotifications(invId, itemsList, finalCharged, 'Balance', unlockedAccounts, true);
@@ -43846,6 +44085,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const st = (info && info.status) ? String(info.status).toLowerCase() : '';
                 const badgeEl = document.getElementById('oxaLiveStatusBadge');
                 if (badgeEl && st) badgeEl.innerText = `(Status: ${st.toUpperCase()})`;
+                if (st === 'manual_review' || (info && info.manual_review === true)) {
+                    // Berhenti polling, jangan kredit lokal.
+                    if (oxaPollTimer) { clearInterval(oxaPollTimer); oxaPollTimer = null; }
+                    if (badgeEl) badgeEl.innerText = '(⏳ MANUAL REVIEW)';
+                    showToast(window.xbStatusText('depositManual'));
+                    return;
+                }
+                if (info && info.boost_slot_failed === true) {
+                    showToast(window.xbStatusText('boostSlotFailed'));
+                }
+                if (info && info.bg_failed === true) {
+                    showToast(window.xbStatusText('checkoutBg'));
+                }
 
                 if (st === 'paid') {
                     // Anti dobel-kredit: tandai invoice sudah diproses SEBELUM kredit,
@@ -46542,12 +46794,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const json = await res.json();
                 if (json && json.result && Array.isArray(json.services)) {
                     st.cacheByPlat[platKey] = json.services;
+                    st._stale = json.stale === true;
+                    if (st._stale) {
+                        st.loadErr = window.xbStatusText('catalogStale');
+                        window.xbNoteStale('catalog');
+                    }
                     const list = getSmmBrandFilteredList(platKey);
                     if (list.length > 0) {
                         st.selectedSvcByPlat[platKey] = list[0];
                         st.qty = list[0].min;
                     }
-                    if (forceRefresh) showToast(`✅ Loaded ${json.services.length} live ${st.brandLabel || XB_SMM_PLATFORMS[platKey].name} services!`);
+                    if (forceRefresh && !st._stale) showToast(`✅ Loaded ${json.services.length} live ${st.brandLabel || XB_SMM_PLATFORMS[platKey].name} services!`);
                 } else {
                     st.loadErr = (json && json.error) ? json.error : 'Failed to load live services.';
                 }
@@ -46790,6 +47047,23 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     })
                 });
                 const json = await res.json();
+                const _smmPend = window.xbOrderPendingKind(json);
+                if ((_smmPend && !(json && json.smm_order_id)) || (json && json.refunded === true) ||
+                    (json && (json.min_qty !== undefined || json.max_qty !== undefined) && !json.result)) {
+                    if (json.new_balance !== undefined && !isNaN(parseFloat(json.new_balance))) {
+                        setAuthoritativeBalance(Math.max(0, Number(parseFloat(json.new_balance).toFixed(2))), true);
+                    }
+                    if (errEl) errEl.innerText = json.refunded === true
+                        ? window.xbStatusText('refunded')
+                        : _smmPend
+                            ? window.xbStatusText(_smmPend === 'manual' ? 'manualReview' : 'pendingHold')
+                            : (Number(ord.qty) < Number(json.min_qty || 0)
+                                ? window.xbStatusText('minQty', json.min_qty)
+                                : window.xbStatusText('maxQty', json.max_qty));
+                    if (btn) { btn.disabled = false; btn.innerText = '✅ Confirm & Dispatch'; }
+                    st.submitting = false;
+                    return;
+                }
                 if (!json || !json.result || !json.smm_order_id) {
                     if (errEl) errEl.innerText = (json && json.error) ? json.error : 'Server rejected order. Balance NOT deducted.';
                     if (btn) { btn.disabled = false; btn.innerText = '✅ Confirm & Dispatch'; }
@@ -46804,7 +47078,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 setAuthoritativeBalance(newBal, true);
 
                 const txTitle = `${ord.platName} Boost: ${ord.svc.name.slice(0, 38)} (${ord.qty} Units)`;
-                recordWebTransaction(invId, txTitle, `${ord.target} [Order #${json.smm_order_id}]`, ord.totalUsdt, 'OUT', 'SMM Boost (PIN Verified)');
+                if (json.duplicate !== true) {
+                    recordWebTransaction(invId, txTitle, `${ord.target} [Order #${json.smm_order_id}]`, ord.totalUsdt, 'OUT', 'SMM Boost (PIN Verified)');
+                }
 
                 // 3. Cloud Sync + Loyalty CRM
                 syncCloudStateWithGSheet('push', {
@@ -46841,10 +47117,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     `🔸 <b>Modal:</b> Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')} | <b>Profit:</b> <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
                     `🔸 <b>Target:</b> <code>${ord.target}</code>`
                 );
-                pushInWebNotification('buyer', `🚀 ${ord.platName.toUpperCase()} BOOST (#${json.smm_order_id})`, buyerNotif);
-                pushInWebNotification('admin', `🚀 SMM ORDER #${json.smm_order_id} ($${ord.totalUsdt.toFixed(2)})`, adminNotif);
-                sendTelegramSilentPush(currentUserId, buyerNotif, true);
-                ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, adminNotif, true));
+                if (json.duplicate !== true) {
+                    pushInWebNotification('buyer', `🚀 ${ord.platName.toUpperCase()} BOOST (#${json.smm_order_id})`, buyerNotif);
+                    pushInWebNotification('admin', `🚀 SMM ORDER #${json.smm_order_id} ($${ord.totalUsdt.toFixed(2)})`, adminNotif);
+                    sendTelegramSilentPush(currentUserId, buyerNotif, true);
+                    ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, adminNotif, true));
+                } else if (typeof showToast === 'function') {
+                    showToast(window.xbStatusText('duplicate'));
+                }
 
                 // 5. Show Receipt Modal with 1-Tap Jump to Vault Active Boosts
                 const root = ensureXbExModalRoot();
@@ -46871,7 +47151,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 st.pendingPinOrd = null;
                 renderViewport();
             } catch (e) {
-                if (errEl) errEl.innerText = 'Connection error. Balance was NOT deducted.';
+                if (errEl) errEl.innerText = window.xbStatusText('networkUnknown');
                 if (btn) { btn.disabled = false; btn.innerText = '✅ Confirm & Dispatch'; }
             } finally {
                 st.submitting = false;
@@ -48522,25 +48802,38 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             attachTgMsgIdsToAdminNotif(notifId, tgMsgIdsMap);
 
             // Register offer di Cloud (Kode.gs) supaya Admin bisa langsung Accept/Decline/Counter di Telegram Bot!
+            // busy = offer belum tersimpan: retry offer yang SAMA terbatas;
+            // penolakan server (mis. di atas harga server) tampil apa adanya.
             try {
-                await fetch(GSHEET_WEBHOOK_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'web_nego_offer',
-                        sub_action: 'create',
-                        nego_id: negoId,
-                        buyer_uid: String(currentUserId || ''),
-                        buyer_uname: String(currentUsername || '').replace(/^@+/, ''),
-                        acc_id: accId,
-                        is_cart_offer: Boolean(_isCartMakeOfferMode),
-                        item_name: cleanItemName,
-                        orig_price: Number(origPrice.toFixed(2)),
-                        offer_usdt: Number(offerUsdt.toFixed(2)),
-                        note: note,
-                        tg_msg_ids: tgMsgIdsMap
-                    })
-                });
+                const _negoPayload = {
+                    action: 'web_nego_offer',
+                    sub_action: 'create',
+                    nego_id: negoId,
+                    buyer_uid: String(currentUserId || ''),
+                    buyer_uname: String(currentUsername || '').replace(/^@+/, ''),
+                    acc_id: accId,
+                    is_cart_offer: Boolean(_isCartMakeOfferMode),
+                    item_name: cleanItemName,
+                    orig_price: Number(origPrice.toFixed(2)),
+                    offer_usdt: Number(offerUsdt.toFixed(2)),
+                    note: note,
+                    tg_msg_ids: tgMsgIdsMap
+                };
+                let _negoData = null;
+                for (let _negoTry = 0; _negoTry < 4; _negoTry++) {
+                    const _negoRes = await fetch(GSHEET_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(_negoPayload)
+                    });
+                    try { _negoData = await _negoRes.json(); } catch (eParse) { _negoData = null; }
+                    if (!(_negoData && _negoData.busy === true)) break;
+                    showToast(window.xbStatusText('negoBusy'));
+                    await new Promise(r => setTimeout(r, 1200 * (_negoTry + 1)));
+                }
+                if (_negoData && _negoData.result === false && _negoData.busy !== true && _negoData.error) {
+                    showToast('⚠️ ' + String(_negoData.error));
+                }
             } catch (eNegoSync) {}
 
             // Aktifkan fast-poll 5 detik agar begitu Admin klik Accept di Bot, harga keranjang pembeli langsung berubah!
@@ -51357,7 +51650,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (code === 'OTP_EXPIRED') return t.codeExpired;
             if (code === 'OTP_WRONG' || code === 'OTP_INVALID') return t.codeWrong;
             if (code === 'OTP_TOO_MANY_ATTEMPTS') return t.tooMany;
-            if (code === 'OTP_COOLDOWN') return t.cooldown;
+            if (code === 'OTP_COOLDOWN') {
+                const ra = Number(data && data.retry_after || 0);
+                return ra > 0 ? window.xbStatusText('otpCooldown', window.xbFmtRetryAfter(ra)) : t.cooldown;
+            }
+            if (code === 'OTP_BUSY' || (data && data.busy === true)) return window.xbStatusText('otpBusy');
             if (code === 'OTP_SEND_FAILED') return t.sendFailed;
             if (data && /unknown action/i.test(String(data.error || ''))) return t.updating;
             return (data && data.error) ? data.error : t.sendFailed;
@@ -51400,8 +51697,38 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         lang: xbOtpLang()
                     })
                 });
-                const data = await res.json();
+                let data = await res.json();
                 if (sendSeq !== xbOtpSendSeq) return; // user sudah ganti email/batal
+                // OTP_BUSY/busy: request belum jalan, retry kirim yang
+                // sama terbatas (wrapper juga retry busy; ini lapis kedua
+                // khusus kode OTP_BUSY dari claim-lock backend).
+                for (let _otpRetry = 0; data && data.result !== true &&
+                     (data.code === 'OTP_BUSY' || data.busy === true) && _otpRetry < 3; _otpRetry++) {
+                    const stB = document.getElementById('xbOtpStatus');
+                    if (stB) { stB.textContent = window.xbStatusText('otpBusy'); stB.className = 'xb-otp-status'; }
+                    await new Promise(r => setTimeout(r, 1200 * (_otpRetry + 1)));
+                    if (sendSeq !== xbOtpSendSeq) return;
+                    const res2 = await fetch(GSHEET_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'web_auth_register_otp_request',
+                            user_id: xbOtpData.uid,
+                            username: xbOtpData.username,
+                            contact: xbOtpData.email,
+                            email: xbOtpData.email,
+                            password: pwd,
+                            pin: '',
+                            lang: xbOtpLang()
+                        })
+                    });
+                    data = await res2.json();
+                    if (sendSeq !== xbOtpSendSeq) return;
+                }
+                if (data && data.code === 'OTP_COOLDOWN' && Number(data.retry_after || 0) > 0) {
+                    xbOtpResendLeft = Math.max(xbOtpResendLeft, Math.ceil(Number(data.retry_after)));
+                    xbOtpUpdateResendLabel();
+                }
                 if (!data || data.result !== true) {
                     if (!isResend) xbOtpShowStep('form');
                     showToast(xbOtpErrText(data));
@@ -52422,6 +52749,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['Package Currently Out of Stock', 'Paket Sedang Kosong'],
             ['Reload Catalog', 'Muat Ulang Katalog'],
             ['Catalog is temporarily unavailable from the provider. Tap Reload Catalog to try again.', 'Katalog sedang gangguan di server penyedia. Tap Reload Catalog untuk coba lagi.'],
+            ['Order is being verified. Your balance is on hold — do not place a new order. Retry only with the same invoice.', 'Pesanan sedang diverifikasi. Saldo kamu ter-hold — jangan order ulang. Coba lagi hanya dengan invoice yang sama.'],
+            ['Order needs manual review. Your balance is on hold — do not place a new order. Admin will verify it.', 'Pesanan perlu peninjauan manual. Saldo kamu ter-hold — jangan order ulang. Admin akan memverifikasinya.'],
+            ['Deposit needs manual review. It has NOT been credited yet — admin will verify it. Please do not pay again.', 'Deposit perlu peninjauan manual. Saldo BELUM masuk — admin akan memverifikasinya. Jangan bayar lagi ya.'],
+            ['Payout is being verified. Your balance is on hold — do not place a new exchange order. Admin will check it.', 'Payout sedang diverifikasi. Saldo kamu ter-hold — jangan buat order exchange baru. Admin akan memeriksanya.'],
+            ['Balance shown may be stale (server could not refresh it). Please refresh before ordering.', 'Saldo yang tampil mungkin basi (server gagal menyegarkannya). Refresh dulu sebelum order ya.'],
+            ['Catalog shown may be stale (provider unavailable). Prices/stock may have changed.', 'Katalog yang tampil mungkin basi (penyedia gangguan). Harga/stok bisa sudah berubah.'],
+            ['Scan is rate-limited. Please try again shortly — this is not a 404.', 'Scan kena batas permintaan. Coba lagi sebentar ya — ini bukan 404.'],
             ['Connection failed while loading the catalog.', 'Koneksi gagal saat memuat katalog.'],
             ['Connection slow while fetching live catalog. Tap \u21bb Sync to retry.', 'Koneksi lambat saat memuat katalog. Tap \u21bb Sync untuk coba lagi.'],
             ['No packages match the current filter.', 'Tidak ada paket yang cocok dengan filter saat ini.'],
