@@ -2149,6 +2149,14 @@
         /* Tukar tab Telegram: tanpa fade/animasi, seketika. */
         ::view-transition-old(root),
         ::view-transition-new(root) { animation: none !important; }
+        /* Snapshot lama disembunyikan: panel/header sticky tidak
+           bertumpuk dengan halaman baru (Abie 2026-12-20). */
+        ::view-transition-old(root) { opacity: 0 !important; }
+        @media (max-width: 959px) {
+            /* Gembok admin di footer Profile: HP admin masuk lewat
+               gear/menu, guest tidak boleh memicu gerbang admin. */
+            .xb-prf-admin-lock { display: none !important; }
+        }
 
         #mainViewport {
             transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
@@ -27658,6 +27666,20 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         }
 
         function switchTab(tabName) {
+            // HP: guest/pembeli tidak boleh memicu gerbang admin
+            // (video Abie 2026-12-20, gembok footer Profile).
+            // Admin login (bukti sesi sama seperti gear) tetap
+            // langsung masuk; PC tidak diubah.
+            if (tabName === 'admin' && (window.innerWidth || 1280) <= 959) {
+                const _xbAdmOk = (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) &&
+                    ADMIN_IDS.includes(String(currentUserId)) &&
+                    (Boolean(localStorage.getItem('xb_session_token')) ||
+                     Boolean(sessionStorage.getItem('xb_admin_secret')));
+                if (!_xbAdmOk) {
+                    if (typeof activeTab !== 'undefined' && activeTab && activeTab !== 'admin') return;
+                    tabName = 'profile';
+                }
+            }
             // Kedip pindah tab HP (Abie 2026-12-20): awalnya khusus
             // Telegram Mini App, ternyata web HP juga kedip. Raster
             // tertinggal sepersekian detik, panel baru sempat
@@ -36449,7 +36471,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     <!-- 4. FOOTER ATTRIBUTION -->
                     <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 4px 0 4px;font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:var(--text-muted);">
                         <span>POWERED BY ABIE HARYATMO</span>
-                        <button type="button" onclick="switchTab('admin')" style="background:transparent;border:none;color:var(--text-muted);opacity:0.4;cursor:pointer;font-size:0.70rem;padding:2px 4px;" title="Admin Access">🔒</button>
+                        <button type="button" class="xb-prf-admin-lock" onclick="switchTab('admin')" style="background:transparent;border:none;color:var(--text-muted);opacity:0.4;cursor:pointer;font-size:0.70rem;padding:2px 4px;" title="Admin Access">🔒</button>
                     </div>
                 </div>
             `;
@@ -49036,34 +49058,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const vp = document.getElementById('mainViewport');
                 if (!vp) return;
 
+                // Tukar seketika seperti tap tab (view transition
+                // tanpa animasi). Animasi slide lama memudarkan
+                // halaman ke kosong dulu = kedip/panel bertumpuk.
                 _isSwipingTab = true;
-                if (xDiff < 0) {
-                    const nextIndex = (currentIndex + 1) % APP_TAB_SEQUENCE.length;
-                    vp.classList.remove('page-slide-left', 'page-slide-right', 'page-slide-in-left', 'page-slide-in-right');
-                    vp.classList.add('page-slide-left');
-                    setTimeout(() => {
-                        switchTab(APP_TAB_SEQUENCE[nextIndex]);
-                        vp.classList.remove('page-slide-left');
-                        vp.classList.add('page-slide-in-left');
-                        setTimeout(() => {
-                            vp.classList.remove('page-slide-in-left');
-                            _isSwipingTab = false;
-                        }, 260);
-                    }, 150);
-                } else {
-                    const prevIndex = (currentIndex - 1 + APP_TAB_SEQUENCE.length) % APP_TAB_SEQUENCE.length;
-                    vp.classList.remove('page-slide-left', 'page-slide-right', 'page-slide-in-left', 'page-slide-in-right');
-                    vp.classList.add('page-slide-right');
-                    setTimeout(() => {
-                        switchTab(APP_TAB_SEQUENCE[prevIndex]);
-                        vp.classList.remove('page-slide-right');
-                        vp.classList.add('page-slide-in-right');
-                        setTimeout(() => {
-                            vp.classList.remove('page-slide-in-right');
-                            _isSwipingTab = false;
-                        }, 260);
-                    }, 150);
-                }
+                switchTab(APP_TAB_SEQUENCE[xDiff < 0 ? (currentIndex + 1) % APP_TAB_SEQUENCE.length
+                                                     : (currentIndex - 1 + APP_TAB_SEQUENCE.length) % APP_TAB_SEQUENCE.length]);
+                setTimeout(() => { _isSwipingTab = false; }, 300);
             }
         }
 
