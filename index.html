@@ -20412,7 +20412,9 @@ function renderXbExBody(forceFull = false) {
                         if (typeof showToast === 'function') {
                             showToast(d.bot_menu_enabled ? '🤖 Telegram Bot Menu: ON (Hybrid)' : '🌐 Telegram Bot Menu: OFF (Web-Only + 2FA)');
                         }
-                        renderXbNotifTestLabModal();
+                        const labBtnNow = document.getElementById('xbBotMenuToggleBtn');
+                        if (labBtnNow && labBtnNow.offsetParent !== null) renderXbNotifTestLabModal();
+                        else if (typeof renderViewport === 'function') renderViewport();
                     }
                 } catch (e) {
                     if (typeof showToast === 'function') showToast('⚠️ Gagal sync status Bot Menu.');
@@ -36501,6 +36503,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
             const xbCcHp = window.innerWidth <= 959;
             const xbCcThemeLocked = Boolean(window._xbGlobalThemeCfg && window._xbGlobalThemeCfg.locked);
+            const xbCcBotOn = window._xbBotMenuEnabled !== false;
             const xbCcCoinOn = (typeof getXbExEnabledCoins === 'function') ? getXbExEnabledCoins().length : 0;
             const xbCcCoinTot = (typeof XB_EX_COINS !== 'undefined' && Array.isArray(XB_EX_COINS)) ? XB_EX_COINS.length : 0;
             const bentoTabMap = {
@@ -36673,6 +36676,17 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 ];
                 bentoTabMap.system = [
                     {
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>`,
+                        accent: '#38bdf8',
+                        title: 'Telegram Bot Menu',
+                        sub: xbCcBotOn ? 'ON \u2022 Hybrid Mode (menu bot + web)' : 'OFF \u2022 Web-Only + Live 2FA',
+                        badge: xbCcBotOn ? '\u25cf BOT ON' : '\u25cb BOT OFF',
+                        badgeColor: xbCcBotOn ? '#34d399' : '#fb7185',
+                        span2: true,
+                        go: window.currentLang === 'ID' ? 'KLIK UNTUK ' + (xbCcBotOn ? 'MATIKAN' : 'NYALAKAN') : 'CLICK TO TURN ' + (xbCcBotOn ? 'OFF' : 'ON'),
+                        action: "if(typeof xbToggleTelegramBotMenuGlobal==='function') xbToggleTelegramBotMenuGlobal()"
+                    },
+                    {
                         icon: svgIco.bell,
                         accent: '#38bdf8',
                         title: 'Admin Alert Logs',
@@ -36772,7 +36786,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             <div class="xb-bento-title">${item.title}</div>
                             <div class="xb-bento-sub">${item.sub}</div>
                         </div>
-                        <span class="xb-cc-card-go"><span>${window.currentLang === 'ID' ? 'KLIK UNTUK BUKA' : 'CLICK TO OPEN'}</span><span class="xb-cc-chev">\u203a</span></span>
+                        <span class="xb-cc-card-go"><span>${item.go || (window.currentLang === 'ID' ? 'KLIK UNTUK BUKA' : 'CLICK TO OPEN')}</span><span class="xb-cc-chev">\u203a</span></span>
                     </button>
                 `).join('');
                 const sysDevToolsHtml = (_adminActiveSubTab === 'system' && !xbCcHp) ? `
@@ -39024,8 +39038,19 @@ let _ghAgeCheckerResults = [];
                 { k: 'bst_webpro', ico: '🌐', name: 'Web & Others Boost', sub: 'Website Traffic & LinkedIn' }
             ];
 
+            const xbCatHp = window.innerWidth <= 959;
             const renderRows = (rows) => rows.map(r => {
                 const isOn = cfg[r.k] !== false;
+                if (xbCatHp) return `
+                    <button type="button" class="xb-cc-cat-row ${isOn ? 'on' : 'off'}" onclick="toggleAdminStoreBoxVis('${r.k}')" aria-label="Toggle ${r.name}">
+                        <span class="xb-cc-cat-ico">${r.ico}</span>
+                        <span class="xb-cc-cat-text">
+                            <span class="xb-cc-cat-name">${r.name}</span>
+                            <span class="xb-cc-cat-sub">${r.sub}</span>
+                        </span>
+                        <span class="xb-prf-toggle-pill ${isOn ? 'on' : ''}"></span>
+                    </button>
+                `;
                 return `
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:10px;background:var(--bg-input);border:1px solid ${isOn ? 'rgba(52,211,153,0.38)' : 'var(--ex-hairline)'};">
                         <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
@@ -39041,6 +39066,7 @@ let _ghAgeCheckerResults = [];
             }).join('');
 
             body.innerHTML = `
+                <div class="xb-cc-cat-wrap">
                 <div class="xb-ex-modal-hdr">
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                         <span class="xb-ex-gh-badge" style="width:30px;height:30px;background:linear-gradient(135deg,#059669,#1d4ed8);border-color:rgba(255,255,255,0.35);">🎛️</span>
@@ -39053,22 +39079,22 @@ let _ghAgeCheckerResults = [];
                 </div>
                 <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">
+                <div class="xb-cc-cat-all" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">
                     <button type="button" class="xb-adm-mini-btn" style="justify-content:center;padding:7px;font-size:0.62rem;color:#34d399;border-color:rgba(52,211,153,0.45);" onclick="setAllAdminStoreBoxVis(true)">👁️ Show All (8/8)</button>
                     <button type="button" class="xb-adm-mini-btn" style="justify-content:center;padding:7px;font-size:0.62rem;color:#fbbf24;border-color:rgba(251,191,36,0.45);" onclick="setAllAdminStoreBoxVis(false)">🙈 GitHub Only</button>
                 </div>
 
-                <div class="xb-wal-card" style="padding:9px 10px;margin-bottom:9px;display:flex;flex-direction:column;gap:6px;">
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:#38bdf8;">🏪 MARKETPLACE BOXES</div>
+                <div class="xb-wal-card xb-cc-cat-sec" style="padding:9px 10px;margin-bottom:9px;display:flex;flex-direction:column;gap:6px;">
+                    <div class="xb-cc-cat-sec-lbl" style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:#38bdf8;">🏪 MARKETPLACE BOXES</div>
                     ${renderRows(mpRows)}
                 </div>
 
-                <div class="xb-wal-card" style="padding:9px 10px;margin-bottom:9px;display:flex;flex-direction:column;gap:6px;">
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:#c084fc;">🚀 BOOST SERVICE BOXES</div>
+                <div class="xb-wal-card xb-cc-cat-sec" style="padding:9px 10px;margin-bottom:9px;display:flex;flex-direction:column;gap:6px;">
+                    <div class="xb-cc-cat-sec-lbl" style="font-family:'JetBrains Mono',monospace;font-size:0.54rem;font-weight:800;color:#c084fc;">🚀 BOOST SERVICE BOXES</div>
                     ${renderRows(bstRows)}
                 </div>
 
-                <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:11px;">
+                ${xbCatHp ? '' : `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:11px;">
                     <button type="button" id="xbExStoreCatCoinsBtn" onclick="xbExOpenCoinsFromStoreCat()" style="width:100%;padding:9px 11px;border-radius:10px;border:1.5px solid rgba(56,189,248,0.5);background:linear-gradient(135deg,rgba(14,30,68,0.92),rgba(37,19,74,0.92));color:#f8fafc;font-family:'JetBrains Mono',monospace;font-size:0.62rem;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;">
                         <span>🪙 Exchange Coins &amp; Networks</span>
                         <span class="xb-ex-sc-badge" style="color:#34d399;flex-shrink:0;">${typeof getXbExEnabledCoins === 'function' ? getXbExEnabledCoins().length : 0}/${Array.isArray(XB_EX_COINS) ? XB_EX_COINS.length : 0} ON ➔</span>
@@ -39077,9 +39103,10 @@ let _ghAgeCheckerResults = [];
                         <span>🔔 Notif Test Lab (All 25)</span>
                         <span style="color:#fb7185;flex-shrink:0;">OPEN ➔</span>
                     </button>
-                </div>
+                </div>`}
 
                 <button type="button" class="btn-ui primary" style="width:100%;padding:10px;font-size:0.74rem;border-radius:10px;" onclick="closeModal('paymentGatewayModal')">✅ Done</button>
+                </div>
             `;
         }
 
@@ -58288,11 +58315,27 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             background: transparent; border: 0; padding: 0; cursor: pointer; z-index: 2;
         }
 
+        /* Panel + tab diam sticky di bawah header seperti Wallet
+           (permintaan Abie 2026-12-20): isi di bawahnya yang scroll.
+           Panel tepat di --xb-content-top (6px di bawah header),
+           tab 6px di bawah panel (110 + 6 = 116). */
+        body .xb-adm-console {
+            position: sticky !important; top: var(--xb-content-top, 96px) !important;
+            z-index: 46 !important;
+        }
         /* Tab persis contoh */
         body .xb-adm-tabs {
+            position: sticky !important;
+            top: calc(var(--xb-content-top, 96px) + 116px) !important;
+            z-index: 45 !important; isolation: isolate;
             gap: 6px !important; padding: 6px !important; border-radius: 12px !important;
             border: 1px solid rgba(148,163,184,.28) !important;
             background: rgba(13,18,36,.92) !important;
+        }
+        /* latar opak menutup celah 6px header-panel-tab saat scroll */
+        body .xb-adm-tabs::before {
+            content: ''; position: absolute; inset: -122px -10px -6px;
+            background: var(--bg-base); z-index: -1; pointer-events: none;
         }
         body .xb-adm-tab {
             height: 38px; padding: 0 2px !important; border-radius: 9px !important;
@@ -58369,6 +58412,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         body #paymentGatewayModal:has(#adminVouchersListBox),
         body #paymentGatewayModal:has(#adminFlashSearchInput),
         body #paymentGatewayModal:has(#xbExStoreCatCoinsBtn),
+        body #paymentGatewayModal:has(.xb-cc-cat-wrap),
         body #paymentGatewayModal:has(#btnSaveGlobalTheme),
         body #xbExModalRoot:has(#xbExAdmMgrTitle),
         body #xbExModalRoot:has(#xbLabSendBatchBtn) {
@@ -58377,6 +58421,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         body #paymentGatewayModal:has(#adminVouchersListBox) > #paymentGatewayBody,
         body #paymentGatewayModal:has(#adminFlashSearchInput) > #paymentGatewayBody,
         body #paymentGatewayModal:has(#xbExStoreCatCoinsBtn) > #paymentGatewayBody,
+        body #paymentGatewayModal:has(.xb-cc-cat-wrap) > #paymentGatewayBody,
         body #paymentGatewayModal:has(#btnSaveGlobalTheme) > #paymentGatewayBody,
         body #xbExModalRoot:has(#xbExAdmMgrTitle) .xb-ex-modal-box,
         body #xbExModalRoot:has(#xbLabSendBatchBtn) .xb-ex-modal-box {
@@ -58413,6 +58458,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
         body #paymentGatewayModal:has(#adminVouchersListBox) .btn-ui.primary,
         body #paymentGatewayModal:has(#xbExStoreCatCoinsBtn) .btn-ui.primary,
+        body #paymentGatewayModal:has(.xb-cc-cat-wrap) .btn-ui.primary,
         body #paymentGatewayModal:has(#btnSaveGlobalTheme) .btn-ui.primary,
         body #xbExModalRoot:has(#xbExAdmMgrTitle) .btn-ui.primary,
         body #xbExModalRoot:has(#xbLabSendBatchBtn) .btn-ui.primary {
@@ -58428,6 +58474,33 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             border-radius: 12px !important; border: 1px solid rgba(148,163,184,.30) !important;
             background: rgba(5,7,14,.45) !important;
         }
+
+
+        /* Store Categories HP: satu kategori satu kotak lega, klik kotaknya langsung */
+        body .xb-cc-cat-sec { background: transparent !important; border: none !important; padding: 0 !important; margin-bottom: 12px !important; gap: 8px !important; }
+        body .xb-cc-cat-sec-lbl { font-size: 10px !important; letter-spacing: .6px; margin: 2px 2px 0; }
+        body .xb-cc-cat-row {
+            display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+            min-height: 58px; padding: 10px 12px; border-radius: 13px; cursor: pointer;
+            border: 1px solid rgba(148,163,184,.30);
+            background: linear-gradient(150deg, rgba(34,16,77,.92), rgba(13,18,36,.96) 60%, rgba(43,15,51,.92));
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+            font-family: 'Plus Jakarta Sans', sans-serif; color: #f8fafc;
+        }
+        body .xb-cc-cat-row.on { border-color: rgba(52,211,153,.55); }
+        body .xb-cc-cat-row.off { opacity: .62; }
+        body .xb-cc-cat-ico { font-size: 20px; flex: 0 0 auto; line-height: 1; }
+        body .xb-cc-cat-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        body .xb-cc-cat-name { font-size: 13px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        body .xb-cc-cat-sub { font-size: 10px; font-weight: 600; color: #94a3b8; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        body .xb-cc-cat-row .xb-prf-toggle-pill { display: block; flex: 0 0 auto; pointer-events: none; }
+        body .xb-cc-cat-all { gap: 8px !important; margin-bottom: 12px !important; }
+        body .xb-cc-cat-all .xb-adm-mini-btn { min-height: 44px; font-size: 11px !important; border-radius: 12px !important; }
+        :is(html,body)[data-theme="platinum"] .xb-cc-cat-row {
+            background: linear-gradient(150deg, #ffffff, #eff6ff); color: #0f172a;
+            border-color: rgba(100,116,139,.35);
+        }
+        :is(html,body)[data-theme="platinum"] .xb-cc-cat-sub { color: #64748b; }
 
         /* Tema putih */
         :is(html,body)[data-theme="platinum"] .xb-adm-console {
