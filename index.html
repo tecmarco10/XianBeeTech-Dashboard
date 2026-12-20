@@ -21066,6 +21066,16 @@ function renderXbExBody(forceFull = false) {
         // =========================================================
         const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
         if (tg) { try { tg.expand(); tg.ready(); } catch(e){} }
+        // Skill tg-miniapp-ui: samakan warna header/background/bottom
+        // Telegram dengan tema app agar tidak flash beda warna.
+        window.xbSyncTgChrome = function (themeKey) {
+            if (!tg) return;
+            var light = themeKey === 'platinum';
+            var bg = light ? '#f2f5fa' : '#04101f';
+            try { if (tg.setHeaderColor) tg.setHeaderColor(bg); } catch (e) {}
+            try { if (tg.setBackgroundColor) tg.setBackgroundColor(bg); } catch (e) {}
+            try { if (tg.setBottomBarColor) tg.setBottomBarColor(light ? '#ffffff' : '#070b18'); } catch (e) {}
+        };
         // Telegram Mini App: jangan pulihkan posisi scroll lama (space
         // besar di atas saat pertama buka, Abie 2026-12-19). Dashboard
         // selalu mulai dari atas; viewport Telegram yang berubah tinggi
@@ -27648,17 +27658,18 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         }
 
         function switchTab(tabName) {
-            // Kedip pindah tab khusus Telegram Mini App (Abie 2026-12-20;
-            // di web biasa aman): raster WebView Telegram tertinggal
-            // sepersekian detik, panel baru sempat kosong/bertumpuk.
-            // View Transition tanpa animasi membekukan halaman lama
-            // sampai halaman baru siap digambar, lalu tukar seketika
-            // seperti Boost. Hanya HP + Telegram; web/PC tidak diubah.
+            // Kedip pindah tab HP (Abie 2026-12-20): awalnya khusus
+            // Telegram Mini App, ternyata web HP juga kedip. Raster
+            // tertinggal sepersekian detik, panel baru sempat
+            // kosong/bertumpuk. View Transition tanpa animasi
+            // membekukan halaman lama sampai halaman baru siap
+            // digambar, lalu tukar seketika seperti Boost.
+            // Semua HP (web + Telegram); PC tidak diubah.
             // Swipe gesture sudah punya animasi sendiri, dilewati.
             const _vpEl = document.getElementById('mainViewport');
-            const _inTg = Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
-            if (_inTg && window._xbTabTransitioning) { window._xbTabPending = tabName; return; }
-            if (_inTg && (window.innerWidth || 1280) <= 959 &&
+            const _xbHpTab = (window.innerWidth || 1280) <= 959;
+            if (_xbHpTab && window._xbTabTransitioning) { window._xbTabPending = tabName; return; }
+            if (_xbHpTab &&
                 typeof document.startViewTransition === 'function' &&
                 !window._xbTabTransitioning &&
                 !(_vpEl && (_vpEl.classList.contains('page-slide-left') || _vpEl.classList.contains('page-slide-right')))) {
@@ -36457,7 +36468,13 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         }
 
         function renderAdminTab(container) {
-            const isAuthorized = ADMIN_IDS.includes(String(currentUserId)) && Boolean(getAdminSecret());
+            // HP: admin yang sudah login (bukti sesi sama seperti tombol gear)
+            // langsung masuk tanpa secret key; aksi backend sensitif tetap
+            // meminta secret lewat tombol Key. PC: gerbang lama tidak berubah.
+            const xbCcSecret = getAdminSecret();
+            const xbCcAdminProof = Boolean(localStorage.getItem('xb_session_token')) || Boolean(xbCcSecret);
+            const isAuthorized = ADMIN_IDS.includes(String(currentUserId)) &&
+                (window.innerWidth <= 959 ? xbCcAdminProof : Boolean(xbCcSecret));
             if (!isAuthorized) {
                 container.innerHTML = `
                     <div class="xb-adm-console" style="padding:22px 16px;text-align:center;max-width:440px;margin:0 auto;">
@@ -54730,6 +54747,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function applyXbCustomTheme(themeKey, saveUserPref = true) {
             const valid = XB_THEME_CATALOG.some(t => t.key === themeKey) ? themeKey : 'obsidian';
             document.documentElement.setAttribute('data-theme', valid);
+            try { if (window.xbSyncTgChrome) window.xbSyncTgChrome(valid); } catch (e) {}
             try { currentTheme = valid; } catch (e) {}
             window.currentTheme = valid;
             if (saveUserPref) {
@@ -56760,11 +56778,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             box-shadow: 0 0 4px rgba(251, 113, 133, 0.42), inset 0 0 4px rgba(251, 113, 133, 0.20) !important;
         }
         [data-theme="platinum"] body .xb-hero-plat-card.xb-gh-mp-hero,
-        body[data-theme="platinum"] .xb-hero-plat-card.xb-gh-mp-hero {
+        html[data-theme="platinum"] body .xb-hero-plat-card.xb-gh-mp-hero {
             border: 1.2px solid rgba(225, 29, 72, 0.30) !important;
             box-shadow: none !important;
         }
-        body[data-theme="platinum"] .xb-hero-plat-card.xb-gh-mp-hero.active {
+        html[data-theme="platinum"] body .xb-hero-plat-card.xb-gh-mp-hero.active {
             border: 1.2px solid rgba(225, 29, 72, 0.62) !important;
             box-shadow: 0 0 3px rgba(225, 29, 72, 0.24), inset 0 0 3px rgba(225, 29, 72, 0.10) !important;
         }
@@ -57170,12 +57188,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
         body .xb-ex-collection.xb-gabung4-col { display: none !important; }
         [data-theme="platinum"] body .xb-hero-plat-card.xb-gabung4,
-        body[data-theme="platinum"] .xb-hero-plat-card.xb-gabung4 {
+        html[data-theme="platinum"] body .xb-hero-plat-card.xb-gabung4 {
             background: linear-gradient(145deg, #ffffff 0%, var(--mp-light, #eff6ff) 100%) !important;
             box-shadow: 0 8px 22px rgba(15,23,42,0.08) !important;
         }
-        body[data-theme="platinum"] .xb-gabung4-sub { color: #475569; }
-        body[data-theme="platinum"] .xb-gabung4-stat { background: rgba(255,255,255,0.75); }
+        html[data-theme="platinum"] body .xb-gabung4-sub { color: #475569; }
+        html[data-theme="platinum"] body .xb-gabung4-stat { background: rgba(255,255,255,0.75); }
         @media (max-width: 370px) {
             body .xb-hero-plat-card.xb-gabung4 .xb-hero-plat-title { font-size: 13px !important; }
             .xb-gabung4-sub { font-size: 7.8px; }
@@ -57744,7 +57762,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             window.toggleTheme = function () {
                 if (!isHp()) return prevToggle && prevToggle();
                 var cfg = window._xbGlobalThemeCfg || { theme: 'obsidian', locked: false };
-                var isAdm = (typeof ADMIN_IDS !== 'undefined') && ADMIN_IDS.includes(String(window.currentUserId || ''));
+                var isAdm = (typeof ADMIN_IDS !== 'undefined') && ADMIN_IDS.includes(String((typeof currentUserId !== 'undefined' ? currentUserId : '') || ''));
                 if (cfg.locked && !isAdm) {
                     var lockedKey = HP_THEMES.some(function (t) { return t.key === cfg.theme; }) ? cfg.theme : 'obsidian';
                     if (typeof applyXbCustomTheme === 'function') applyXbCustomTheme(lockedKey, false);
@@ -57876,13 +57894,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             display: block; font-size: 10px; font-weight: 800; white-space: nowrap;
             margin-top: 1px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis;
         }
-        body[data-theme="platinum"] .xb-vault-hero-card {
+        html[data-theme="platinum"] body .xb-vault-hero-card {
             background: linear-gradient(145deg, #ffffff 0%, #eff6ff 100%) padding-box,
                 linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
             box-shadow: 0 8px 22px rgba(15,23,42,.08) !important;
         }
-        body[data-theme="platinum"] .xb-vp110-sub { color: #c026d3; }
-        body[data-theme="platinum"] .xb-vp110-stat { background: rgba(255,255,255,.75); }
+        html[data-theme="platinum"] body .xb-vp110-sub { color: #c026d3; }
+        html[data-theme="platinum"] body .xb-vp110-stat { background: rgba(255,255,255,.75); }
         @media (max-width: 370px) {
             .xb-vp110-title { font-size: 15.5px; }
             .xb-vp110-sub { font-size: 7.8px; }
@@ -58027,21 +58045,21 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             box-shadow: 0 0 12px rgba(232,121,249,.50), 0 0 18px rgba(34,211,238,.30), inset 0 0 10px rgba(129,140,248,.25) !important;
         }
         #xbWalExSwitcher .xb-wal-sw-btn.active .sw-sub { color: rgba(240,171,252,.92) !important; }
-        body[data-theme="platinum"] .xb-wal-panel110 {
+        html[data-theme="platinum"] body .xb-wal-panel110 {
             background: linear-gradient(145deg, #ffffff 0%, #eff6ff 100%) padding-box,
                 linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
             box-shadow: 0 8px 22px rgba(15,23,42,.08) !important;
         }
-        body[data-theme="platinum"] .xb-wp110-sub { color: #c026d3; }
-        body[data-theme="platinum"] .xb-wp110-stat { background: rgba(255,255,255,.75); }
-        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn {
+        html[data-theme="platinum"] body .xb-wp110-sub { color: #c026d3; }
+        html[data-theme="platinum"] body .xb-wp110-stat { background: rgba(255,255,255,.75); }
+        html[data-theme="platinum"] body #xbWalExSwitcher .xb-wal-sw-btn {
             border-color: rgba(124,58,237,.40) !important;
             background: linear-gradient(135deg, rgba(34,211,238,.12) 0%, rgba(129,140,248,.12) 52%, rgba(232,121,249,.12) 100%) !important;
             color: #6d28d9 !important;
             box-shadow: none !important;
         }
-        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn .sw-sub { color: rgba(109,40,217,.70) !important; }
-        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn.active {
+        html[data-theme="platinum"] body #xbWalExSwitcher .xb-wal-sw-btn .sw-sub { color: rgba(109,40,217,.70) !important; }
+        html[data-theme="platinum"] body #xbWalExSwitcher .xb-wal-sw-btn.active {
             border: 1.8px solid transparent !important;
             background:
                 linear-gradient(135deg, #ecfeff 0%, #f5f3ff 55%, #fdf2f8 100%) padding-box,
@@ -58049,7 +58067,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             color: #0f172a !important;
             box-shadow: 0 0 8px rgba(232,121,249,.35) !important;
         }
-        body[data-theme="platinum"] #xbWalExSwitcher .xb-wal-sw-btn.active .sw-sub { color: #a21caf !important; }
+        html[data-theme="platinum"] body #xbWalExSwitcher .xb-wal-sw-btn.active .sw-sub { color: #a21caf !important; }
         @media (max-width: 370px) {
             .xb-wp110-title { font-size: 15.5px; }
             .xb-wp110-sub { font-size: 7.8px; }
@@ -58173,13 +58191,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         .xb-pp110-stat small { display: block; font-size: 6.5px; font-weight: 800; letter-spacing: .5px; color: #94a3b8;
             padding-bottom: 1px; margin: 0 4px; line-height: 1.15; border-bottom: 1px solid rgba(125,211,252,.45); white-space: nowrap; }
         .xb-pp110-stat b { display: block; font-size: 10px; font-weight: 800; white-space: nowrap; margin-top: 1px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; }
-        body[data-theme="platinum"] .xb-vp-wrap > .xb-prof-panel110 {
+        html[data-theme="platinum"] body .xb-vp-wrap > .xb-prof-panel110 {
             background: linear-gradient(145deg, #ffffff 0%, #eff6ff 100%) padding-box,
                 linear-gradient(90deg, #22d3ee, #818cf8, #e879f9, #fb7185) border-box !important;
             box-shadow: 0 8px 22px rgba(15,23,42,.08) !important;
         }
-        body[data-theme="platinum"] .xb-pp110-sub { color: #c026d3; }
-        body[data-theme="platinum"] .xb-pp110-stat { background: rgba(255,255,255,.75); }
+        html[data-theme="platinum"] body .xb-pp110-sub { color: #c026d3; }
+        html[data-theme="platinum"] body .xb-pp110-stat { background: rgba(255,255,255,.75); }
         @media (max-width: 370px) {
             .xb-pp110-title { font-size: 15.5px; }
             .xb-pp110-sub { font-size: 7.8px; }
@@ -58550,6 +58568,107 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             body .xb-bento-title { font-size: 12.5px !important; }
             body .xb-bento-sub { font-size: 9.5px !important; }
             body .xb-bento-pill { font-size: 7.5px !important; padding: 3px 6px !important; }
+        }
+    }
+</style>
+<style id="xbPlatinumHpRapi">
+    /* Platinum Light HP rapi (Abie 2026-12-20): satu permukaan terang,
+       panel/kartu terang, teks gelap terbaca, aksen XianBee tetap.
+       Referensi: Carbon layering + Primer light + WCAG AA. */
+    @media (max-width: 959px) {
+        html[data-theme="platinum"] { color-scheme: light; }
+        html[data-theme="platinum"] body {
+            background: radial-gradient(circle at 50% 0%, #ffffff 0%, #eef2ff 55%, #e0f2fe 100%) !important;
+            color: #131a26 !important;
+        }
+        /* Semua panel 110px terang seragam seperti Command Center */
+        html[data-theme="platinum"] body .xb-hero-plat-card,
+        html[data-theme="platinum"] body .xb-wal-panel110,
+        html[data-theme="platinum"] body .xb-vault-hero-card,
+        html[data-theme="platinum"] body .xb-prof-panel110,
+        html[data-theme="platinum"] body .xb-adm-console {
+            background: linear-gradient(145deg, #ffffff 0%, #eff6ff 55%, #fdf2f8 100%) padding-box,
+                linear-gradient(90deg, #06b6d4, #818cf8, #ec4899) border-box !important;
+            border: 2px solid transparent !important;
+            box-shadow: 0 8px 22px rgba(15,23,42,.10) !important;
+            color: #131a26 !important;
+        }
+        /* Judul gradasi digelapkan agar terbaca di putih */
+        html[data-theme="platinum"] body .xb-hero-plat-card.xb-gh-mp-hero.xb-gh-gabung,
+        html[data-theme="platinum"] body .xb-hero-plat-card.xb-bst-panel110 {
+            background: linear-gradient(145deg, #ffffff 0%, #eff6ff 55%, #fdf2f8 100%) padding-box,
+                linear-gradient(90deg, #06b6d4, #818cf8, #ec4899) border-box !important;
+            border: 2px solid transparent !important;
+            box-shadow: 0 8px 22px rgba(15,23,42,.10) !important; color: #131a26 !important;
+        }
+        html[data-theme="platinum"] body :is(.xb-bst-p110-title,.xb-vp110-title,.xb-wp110-title,.xb-cc-panel-title,.xb-bst-p110-coll-txt,.xb-vp110-coll-txt,.xb-wp110-coll-txt,.xb-cc-panel-label,.xb-pp110-title,.xb-pp110-coll-txt,.xb-hero-plat-title,.xb-gh-gabung-coll) {
+            background: linear-gradient(90deg, #0e7490, #7c3aed, #be185d) !important;
+            -webkit-background-clip: text !important; background-clip: text !important;
+            color: transparent !important;
+        }
+        html[data-theme="platinum"] body :is(.xb-bst-p110-badge,.xb-vp110-badge,.xb-wp110-badge,.xb-cc-panel-badge,.xb-pp110-badge,.xb-gh-gabung-badge) {
+            color: #0e7490 !important; background: rgba(6,182,212,.10) !important;
+            border-color: rgba(14,116,144,.55) !important;
+        }
+        html[data-theme="platinum"] body :is(.xb-bst-p110-stat,.xb-vp110-stat,.xb-wp110-stat,.xb-ex-col-stat,.xb-adm-kpi,.xb-pp110-stat,.xb-gh-gabung-stat) {
+            background: rgba(255,255,255,.85) !important;
+            border-color: rgba(100,116,139,.35) !important; color: #131a26 !important;
+        }
+        html[data-theme="platinum"] body :is(.xb-bst-p110-stat,.xb-vp110-stat,.xb-wp110-stat,.xb-ex-col-stat,.xb-pp110-stat,.xb-gh-gabung-stat) small {
+            color: #475569 !important; border-bottom-color: rgba(14,116,144,.45) !important;
+        }
+        html[data-theme="platinum"] body :is(.xb-bst-p110-stat,.xb-vp110-stat,.xb-wp110-stat,.xb-pp110-stat,.xb-gh-gabung-stat) b { color: #131a26 !important; }
+        html[data-theme="platinum"] body :is(.xb-hero-plat-sub,.xb-pp110-sub,.xb-bst-hero-ket) { color: #a21caf !important; }
+        html[data-theme="platinum"] body :is(.xb-bst-p110-logo,.xb-vp110-logo,.xb-wp110-logo,.xb-pp110-logo,.xb-hero-plat-logo) {
+            background: #ffffff !important; box-shadow: 0 2px 8px rgba(15,23,42,.15) !important;
+        }
+        /* Kartu saldo/VIP terang */
+        html[data-theme="platinum"] body .xb-vgrid-card {
+            background: linear-gradient(160deg, #ffffff 0%, #fff7ed 55%, #fdf2f8 100%) !important;
+            border: 1.5px solid rgba(217,119,6,.45) !important;
+            box-shadow: 0 8px 22px rgba(15,23,42,.10) !important; color: #131a26 !important;
+        }
+        html[data-theme="platinum"] body .xb-vgrid-card :is(.xb-vg-bal-num,.xb-vg-handle,.xb-vg-stat-v) { color: #131a26 !important; }
+        html[data-theme="platinum"] body .xb-vgrid-card :is(.xb-vg-bal-lbl,.xb-vg-idr-sub,.xb-vg-stat-k) { color: #475569 !important; }
+        html[data-theme="platinum"] body .xb-vg-stat-box {
+            background: rgba(255,255,255,.85) !important; border-color: rgba(100,116,139,.35) !important;
+        }
+        html[data-theme="platinum"] body .xb-vg-btn.outline {
+            background: #ffffff !important; color: #131a26 !important;
+            border: 1.5px solid rgba(100,116,139,.45) !important;
+        }
+        html[data-theme="platinum"] body .xb-vg-corner-btn {
+            background: #ffffff !important; color: #131a26 !important;
+            border-color: rgba(100,116,139,.45) !important;
+        }
+        /* Kategori Boost + kartu builder terang */
+        html[data-theme="platinum"] body .xb-bst-cat-box {
+            background: linear-gradient(150deg, #ffffff, #eff6ff) !important;
+            border: 1px solid rgba(100,116,139,.35) !important; color: #131a26 !important;
+            box-shadow: 0 4px 12px rgba(15,23,42,.06) !important;
+        }
+        html[data-theme="platinum"] body .xb-bst-bcard {
+            background: linear-gradient(150deg, #ffffff, #f5f3ff) !important;
+            border: 1px solid rgba(124,58,237,.35) !important; color: #131a26 !important;
+            box-shadow: 0 4px 12px rgba(15,23,42,.06) !important;
+        }
+        html[data-theme="platinum"] body .xb-bst-bcard :is(div,span,b,small) { color: #131a26 !important; }
+        html[data-theme="platinum"] body .xb-bst-detail110 :is(.xb-bst-bcard,.xb-bst-acard,.xb-bst-svc-btn),
+        html[data-theme="platinum"] body #xbMobAbBentoGrid > button.xb-bst-bcard {
+            background: linear-gradient(150deg, #ffffff, #f5f3ff) !important;
+            border: 1px solid rgba(124,58,237,.35) !important; color: #131a26 !important;
+            box-shadow: 0 4px 12px rgba(15,23,42,.06) !important;
+        }
+        html[data-theme="platinum"] body .xb-bst-detail110 .xb-bst-bcard .bi { color: #0e7490 !important; }
+        html[data-theme="platinum"] body .xb-bst-detail110 .xb-bst-bcard .os { color: #0e7490 !important; }
+        html[data-theme="platinum"] body :is(.xb-vg-tier-pill,.xb-vg-vip-chip) {
+            background: #fef3c7 !important; color: #92400e !important;
+            border: 1px solid rgba(217,119,6,.55) !important;
+        }
+        /* Kartu akun Market terang, teks gelap */
+        html[data-theme="platinum"] body .item-card {
+            background: #ffffff !important; border-color: rgba(100,116,139,.30) !important;
+            color: #131a26 !important; box-shadow: 0 4px 14px rgba(15,23,42,.07) !important;
         }
     }
 </style>
