@@ -21714,6 +21714,7 @@ function renderXbExBody(forceFull = false) {
             const sideAdm = document.getElementById('sidebarAdminBtn');
             const notifTabs = document.getElementById('notifModeTabs');
             if (topAdm) { topAdm.style.display = isAdmin ? 'inline-flex' : 'none'; topAdm.title = isAdmin ? 'Admin Command Center' : 'Settings'; }
+            try { document.body.classList.toggle('xb-is-admin', Boolean(isAdmin)); } catch (e) {}
             if (sideAdm) sideAdm.style.display = isAdmin ? 'flex' : 'none';
             if (notifTabs) notifTabs.style.display = isAdmin ? 'grid' : 'none';
         }
@@ -57334,6 +57335,164 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         try {
             var shellEl = document.querySelector('.xb-ex-topbar-shell');
             if (shellEl && window.ResizeObserver) new ResizeObserver(xbSyncContentTop).observe(shellEl);
+        } catch (e) {}
+    })();
+</script>
+
+<style id="xbHeaderKotakHp">
+    /* Label mata uang di kotak saldo hanya HP; PC tidak berubah */
+    #xbSaldoCurrLbl { display: none; }
+    @media (max-width: 959px) {
+        /* Header kotak sama rata (contoh revisi disetujui Abie 2026-12-20):
+           brand tetap persis update terakhir di luar pembagian;
+           pembeli/guest brand + 3 kotak, admin brand + 4 kotak (gear).
+           Baris kedua tidak diubah. */
+        .xb-hdr-actions { gap: 6px !important; }
+        .xb-hdr-actions > * + *::before { content: none !important; }
+        .xb-hdr-actions .xb-ex-icon-btn,
+        .xb-hdr-actions .xb-lang-hp {
+            flex: 1 1 0 !important; width: auto !important; min-width: 0 !important;
+            height: 30px !important; box-sizing: border-box !important;
+            border: 1px solid rgba(99,116,199,0.28) !important;
+            border-radius: 9px !important;
+            background: rgba(17,25,54,0.55) !important;
+            box-shadow: none !important;
+            padding: 0 2px !important;
+            justify-content: center !important;
+            overflow: hidden !important;
+            white-space: nowrap !important;
+        }
+        /* Kotak Saldo USDT gabungan: nominal di atas, mata uang di bawah */
+        .xb-hdr-actions .xb-ex-icon-btn.bal {
+            flex-direction: column !important; gap: 0 !important; line-height: 1.1 !important;
+        }
+        .xb-hdr-actions .xb-ex-icon-btn.bal #topBalCurrIcon { display: none !important; }
+        .xb-hdr-actions #topBalanceText {
+            max-width: none !important; font-size: 10.5px !important; font-weight: 800 !important;
+        }
+        .xb-hdr-actions #topBalanceText::before { content: "\20AE "; color: #26a17b; }
+        #xbSaldoCurrLbl {
+            display: block !important; font-size: 8px !important; font-weight: 800 !important;
+            color: #94a3b8 !important; line-height: 1.1 !important;
+        }
+        /* Sama rata persis: kalahkan rasio flex lama (bal 1.25 / lang 1.05) */
+        .xb-hdr-actions .xb-ex-icon-btn.bal,
+        .xb-hdr-actions button[onclick*="toggleTheme"],
+        body.xb-is-admin .xb-hdr-actions #topAdminBtn,
+        .xb-hdr-actions .xb-lang-hp { flex: 1 1 0 !important; }
+        /* Tombol mata uang terpisah dilebur ke kotak saldo (toggle tetap ada di Profile) */
+        .xb-hdr-actions button[onclick*="toggleCurrency"] { display: none !important; }
+        .xb-hdr-actions button[onclick*="toggleTheme"] {
+            flex: 1 1 0 !important; width: auto !important; padding: 0 2px !important;
+        }
+        body.xb-is-admin .xb-hdr-actions #topAdminBtn { padding: 0 2px !important; }
+        .xb-hdr-actions .xb-lang-hp { padding: 2px !important; }
+        .xb-hdr-actions #themeIcon { font-size: 14px !important; }
+        /* Gear hanya admin */
+        .xb-hdr-actions #topAdminBtn { display: none !important; }
+        body.xb-is-admin .xb-hdr-actions #topAdminBtn {
+            display: inline-flex !important; flex: 1 1 0 !important; width: auto !important;
+            color: #e2e8f0 !important;
+        }
+        .xb-hdr-actions #topAdminBtn svg { width: 15px !important; height: 15px !important; }
+        .xb-hdr-actions .xb-lang-hp { flex: 1 1 0 !important; padding: 2px !important; gap: 0 !important; }
+        .xb-hdr-actions .xb-lang-hp .xb-lang-btn {
+            flex: 1 1 0 !important; height: 24px !important; min-width: 0 !important;
+            padding: 0 !important; font-size: 10px !important; font-weight: 900 !important;
+            border-radius: 7px !important;
+        }
+        /* Tema putih: kotak header terang terbaca */
+        [data-theme="platinum"] .xb-hdr-actions .xb-ex-icon-btn,
+        [data-theme="platinum"] .xb-hdr-actions .xb-lang-hp {
+            background: rgba(255,255,255,0.75) !important;
+            border-color: #cbd5e1 !important;
+            color: #0f172a !important;
+        }
+        [data-theme="platinum"] #xbSaldoCurrLbl { color: #64748b !important; }
+        [data-theme="platinum"] body.xb-is-admin .xb-hdr-actions #topAdminBtn,
+        body.xb-is-admin[data-theme="platinum"] .xb-hdr-actions #topAdminBtn { color: #0f172a !important; }
+        @media (max-width: 370px) {
+            .xb-hdr-actions #topBalanceText { font-size: 10px !important; }
+            .xb-hdr-actions .xb-lang-hp .xb-lang-btn { font-size: 9.5px !important; }
+        }
+    }
+</style>
+<script id="xbHeaderKotakHpJs">
+    /* HP saja: label mata uang kotak saldo + tema hanya 3
+       (Obsidian Dark, Cyber Neon, Platinum Light putih).
+       Emerald/Gold/Crimson dihapus dari pilihan HP; PC tidak berubah. */
+    (function () {
+        var HP_THEMES = [
+            { key: 'obsidian', name: 'Obsidian Dark' },
+            { key: 'cyber', name: 'Cyber Neon' },
+            { key: 'platinum', name: 'Platinum Light' }
+        ];
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        // Label USDT/IDR di bawah nominal saldo, mengikuti mata uang aktif
+        try {
+            var balBtn = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+            if (balBtn && !document.getElementById('xbSaldoCurrLbl')) {
+                var lbl = document.createElement('small');
+                lbl.id = 'xbSaldoCurrLbl';
+                lbl.textContent = 'USDT';
+                balBtn.appendChild(lbl);
+                var syncLbl = function () {
+                    var cur = document.getElementById('currSwitchText');
+                    if (cur && cur.textContent.trim()) lbl.textContent = cur.textContent.trim();
+                };
+                syncLbl();
+                var curEl = document.getElementById('currSwitchText');
+                if (curEl && window.MutationObserver) {
+                    new MutationObserver(syncLbl).observe(curEl, { childList: true, characterData: true, subtree: true });
+                }
+                setInterval(syncLbl, 2000);
+            }
+        } catch (e) {}
+        // Tema tersimpan yang sudah dihapus di HP -> kembali Obsidian
+        try {
+            if (isHp()) {
+                var curTheme = document.documentElement.getAttribute('data-theme') || 'obsidian';
+                if (!HP_THEMES.some(function (t) { return t.key === curTheme; }) &&
+                    typeof applyXbCustomTheme === 'function') {
+                    applyXbCustomTheme('obsidian', true);
+                }
+            }
+        } catch (e) {}
+        // Tombol tema HP: putar 3 tema saja, aktif pembeli/guest/admin, tersimpan.
+        // Global lock admin tetap dihormati. PC memakai toggle lama.
+        try {
+            var prevToggle = window.toggleTheme;
+            window.toggleTheme = function () {
+                if (!isHp()) return prevToggle && prevToggle();
+                var cfg = window._xbGlobalThemeCfg || { theme: 'obsidian', locked: false };
+                var isAdm = (typeof ADMIN_IDS !== 'undefined') && ADMIN_IDS.includes(String(window.currentUserId || ''));
+                if (cfg.locked && !isAdm) {
+                    var lockedKey = HP_THEMES.some(function (t) { return t.key === cfg.theme; }) ? cfg.theme : 'obsidian';
+                    if (typeof applyXbCustomTheme === 'function') applyXbCustomTheme(lockedKey, false);
+                    if (typeof showToast === 'function') showToast('🔒 Theme locked by Admin.');
+                    return;
+                }
+                var cur = document.documentElement.getAttribute('data-theme') || 'obsidian';
+                var idx = HP_THEMES.findIndex(function (t) { return t.key === cur; });
+                var next = HP_THEMES[(idx + 1) % HP_THEMES.length];
+                if (typeof applyXbCustomTheme === 'function') applyXbCustomTheme(next.key, true);
+                else document.documentElement.setAttribute('data-theme', next.key);
+                if (typeof showToast === 'function') showToast('🎨 Theme: ' + next.name);
+            };
+        } catch (e) {}
+        // Theme Studio admin di HP: sembunyikan kartu tema yang dihapus
+        try {
+            var gwBody = document.getElementById('paymentGatewayBody');
+            if (gwBody && window.MutationObserver) {
+                var filterStudio = function () {
+                    if (!isHp()) return;
+                    gwBody.querySelectorAll('.xb-th-card').forEach(function (card) {
+                        var oc = card.getAttribute('onclick') || '';
+                        if (/'(emerald|gold|crimson)'/.test(oc)) card.style.display = 'none';
+                    });
+                };
+                new MutationObserver(filterStudio).observe(gwBody, { childList: true, subtree: true });
+            }
         } catch (e) {}
     })();
 </script>
