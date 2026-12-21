@@ -59033,7 +59033,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function subBox() { return document.getElementById('subTabsContainer'); }
         function sig() {
             try {
-                return [typeof currentCurrency !== 'undefined' ? currentCurrency : '',
+                return ['', /* mata uang: konversi teks harga di tempat, cache tetap hidup */
                         window.currentLang || localStorage.getItem('xb_lang_mode') || '',
                         typeof currentUserId !== 'undefined' ? String(currentUserId) : ''].join('|');
             } catch (e) { return ''; }
@@ -59066,13 +59066,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             });
             if (typeof syncDesktopSidebarState === 'function') syncDesktopSidebarState();
             window.scrollTo(0, scrolls[tab] || 0);
-            fitAll();
             return true;
         }
         function freshSwitch(tab) {
             internal = true;
             try { origSwitch(tab); } finally { internal = false; }
-            fitAll();
         }
         function dashboardVisible() {
             try {
@@ -59537,13 +59535,18 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 }
                 /* search rata ujung teks MARKETPLACE */
                 var searchW = tagR.right - r2.left;
-                search.style.setProperty('width', searchW + 'px', 'important');
-                search.style.setProperty('flex-basis', searchW + 'px', 'important');
-                if (bell) {
-                    bell.style.setProperty('width', balR.width + 'px', 'important');
-                    bell.style.setProperty('margin-left', (balR.left - r2.left - searchW - 6) + 'px', 'important');
+                if (Math.abs((parseFloat(search.style.width) || 0) - searchW) > 0.6) {
+                    search.style.setProperty('width', searchW + 'px', 'important');
+                    search.style.setProperty('flex-basis', searchW + 'px', 'important');
                 }
-                if (chat) chat.style.setProperty('width', currR.width + 'px', 'important');
+                if (bell) {
+                    /* lebar bell/chat dikunci alignGrid badge A;
+                       fit ini tidak menulisnya lagi (dua penulis =
+                       kotak goyang tiap klik/pindah tab) */
+                    var _ml = balR.left - r2.left - searchW - 6;
+                    if (Math.abs((parseFloat(bell.style.marginLeft) || 0) - _ml) > 0.6)
+                        bell.style.setProperty('margin-left', _ml + 'px', 'important');
+                }
                 /* placeholder ikut bahasa aktif */
                 var inp = document.getElementById('globalExchangeSearch');
                 if (inp) {
@@ -59562,7 +59565,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         window.addEventListener('resize', fit);
         window.addEventListener('orientationchange', later);
         document.addEventListener('visibilitychange', function () { if (!document.hidden) later(); });
-        document.addEventListener('click', later, true);
         if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(later).catch(function () {});
         try {
@@ -59703,6 +59705,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             });
         }
         function setup() {
+            var _changed = false;
             var bal = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
             var curr = document.querySelector('.xb-hdr-actions button[onclick*="toggleCurrency"]');
             if (bal && curr && !document.querySelector('.xb-saldo-one')) {
@@ -59712,18 +59715,22 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 wrap.appendChild(bal);
                 wrap.appendChild(makeDiv('xb-saldo-div'));
                 wrap.appendChild(curr);
+                _changed = true;
             }
             badgeBtns().forEach(function (btn) {
                 var badge = btn.querySelector('.badge-dot, .xb-chat-fab-badge');
                 if (badge && !btn.querySelector('.xb-badge-div')) {
                     btn.insertBefore(makeDiv('xb-badge-div'), badge);
+                    _changed = true;
                 }
             });
             syncZero();
-            if (typeof window.xbFitHeaderPisahHp === 'function') window.xbFitHeaderPisahHp();
+            if (_changed && typeof window.xbFitHeaderPisahHp === 'function') window.xbFitHeaderPisahHp();
         }
-        function alignGrid() {
+        var _alignLockW = 0;
+        function alignGrid(force) {
             if (!isHp()) return;
+            if (!force && _alignLockW === window.innerWidth) return;
             var bal = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
             var curr = document.querySelector('.xb-hdr-actions button[onclick*="toggleCurrency"]');
             var bell = document.querySelector('.xb-ex-row2 > button[onclick*="openNotificationsModal"]');
@@ -59734,8 +59741,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             /* gap bawah 6px vs garis saldo 1px: lonceng 5px lebih
                sempit agar tepi kiri chat rata sisi USDT dan cart
                rata kotak tema di atasnya */
-            bell.style.setProperty('width', (balR.width - 5) + 'px', 'important');
-            chat.style.setProperty('width', (currR.width + 1) + 'px', 'important');
+            var _bw = balR.width - 5, _cw = currR.width + 1;
+            if (Math.abs((parseFloat(bell.style.width) || 0) - _bw) > 0.6)
+                bell.style.setProperty('width', _bw + 'px', 'important');
+            if (Math.abs((parseFloat(chat.style.width) || 0) - _cw) > 0.6)
+                chat.style.setProperty('width', _cw + 'px', 'important');
+            _alignLockW = window.innerWidth;
         }
         if (typeof window.xbFitHeaderPisahHp === 'function' && !window.xbFitHeaderPisahHp.__badgeA) {
             var origFit = window.xbFitHeaderPisahHp;
@@ -59746,7 +59757,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         document.addEventListener('click', function () {
             setTimeout(alignGrid, 90); setTimeout(alignGrid, 320);
         }, true);
-        window.addEventListener('resize', function () { setTimeout(alignGrid, 60); });
+        window.addEventListener('resize', function () { setTimeout(function () { alignGrid(true); }, 60); });
         var alignTicks = 0;
         var alignTimer = setInterval(function () {
             alignGrid(); if (++alignTicks >= 120) clearInterval(alignTimer);
@@ -59769,6 +59780,170 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         } catch (e) {}
         var ticks = 0;
         var timer = setInterval(function () { setup(); if (++ticks >= 20) clearInterval(timer); }, 500);
+    })();
+</script>
+
+<style id="xbBugVideoHp">
+    /* Bug video Abie 2026-12-21 09.12, HP saja <=959px, PC identik:
+       toast mata uang kecil di bawah header, panel tidak kedip/
+       hilang saat toggle IDR, tab tidak tumpang tindih, header
+       (chat/notif) diam terkunci saat pindah tab. */
+    @media (max-width: 959px) {
+        html { scrollbar-gutter: stable; }
+        #mainViewport { transition: none !important; will-change: auto !important; }
+        /* animasi masuk selesai seketika pada node hasil pindah tab:
+           tidak ada fade/slide yang menumpuk frame lama; animasi
+           berulang tetap jalan (fase digeser) */
+        .xb-settled, .xb-settled * { animation-delay: -10s !important; }
+        /* kotak chat/notif/cart header: posisi terkunci, tanpa animasi */
+        body .xb-ex-row2 > button[onclick*="openNotificationsModal"],
+        body .xb-ex-row2 > .xb-hdr-chat-btn,
+        body .xb-ex-row2 > .xb-ex-icon-btn.cart,
+        body .xb-ex-row2 .badge-dot, body .xb-ex-row2 .xb-chat-fab-badge,
+        body .xb-ex-row2 .xb-badge-div {
+            transition: none !important; animation: none !important;
+            transform: none !important;
+        }
+        /* toast mata uang: kecil, di bawah header, tidak menutupi brand/saldo */
+        .toast-msg.xb-toast-curr {
+            top: auto !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; padding: 6px 12px !important;
+            font-size: 0.68rem !important; font-weight: 800 !important;
+            max-width: 92vw !important; white-space: nowrap !important;
+            transform: translateX(-50%) !important;
+            transition: opacity 0.15s ease !important;
+        }
+        .toast-msg.xb-toast-curr.show { transform: translateX(-50%) !important; }
+    }
+</style>
+<script id="xbBugVideoHpJs">
+    /* HP saja: toggle mata uang TANPA render ulang. Panel/kartu/
+       flash bar/header tidak disentuh; hanya teks harga diganti
+       sinkron di tempat. Tab cache mata uang lama dikonversi
+       di tempat saat attach, sebelum paint. */
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        var origToast = window.showToast;
+        var origToggle = window.toggleCurrency;
+        var origSwitch = window.switchTab;
+        if (typeof origToast !== 'function' || typeof origToggle !== 'function') return;
+        var rate = function () {
+            return (typeof liveUsdtIdrRate !== 'undefined' && Number(liveUsdtIdrRate) > 0)
+                ? Number(liveUsdtIdrRate) : 16250;
+        };
+        var mode = function () {
+            return (typeof currentCurrency !== 'undefined' && currentCurrency === 'IDR') ? 'IDR' : 'USDT';
+        };
+        /* toast mata uang singkat + kelas mini */
+        window.showToast = function (msg) {
+            if (isHp() && /^Currency:/.test(String(msg || ''))) {
+                var m = mode();
+                origToast(m + ' \u2022 1 USDT = Rp ' + Math.round(rate()).toLocaleString('id-ID'));
+                var t = document.getElementById('toastBanner');
+                if (t) {
+                    t.classList.add('xb-toast-curr');
+                    try {
+                        clearTimeout(toastTimeout);
+                        toastTimeout = setTimeout(function () {
+                            t.classList.remove('show'); t.classList.remove('xb-toast-curr');
+                        }, 1400);
+                    } catch (e) {}
+                }
+                return;
+            }
+            var t2 = document.getElementById('toastBanner');
+            if (t2) t2.classList.remove('xb-toast-curr');
+            return origToast.apply(this, arguments);
+        };
+        /* konversi teks harga di tempat */
+        var store = new WeakMap();
+        var PRICE_RE = /Rp\s?([\d]{1,3}(?:\.[\d]{3})+|[\d]+)|([\d]{1,3}(?:,[\d]{3})*(?:\.[\d]{2})|[\d]+\.[\d]{2})\sUSDT/g;
+        function convertPrices(root, target) {
+            if (!root) return 0;
+            var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+                acceptNode: function (n) {
+                    var p = n.parentElement;
+                    if (!p || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(p.tagName)) return NodeFilter.FILTER_REJECT;
+                    if (p.closest('#toastBanner, .topbar, .xb-ex-topbar-shell')) return NodeFilter.FILTER_REJECT;
+                    return /Rp\s?[\d]|[\d]\sUSDT/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+                }
+            });
+            var nodes = [], n;
+            while ((n = walker.nextNode())) nodes.push(n);
+            var changed = 0;
+            nodes.forEach(function (node) {
+                var text = node.nodeValue;
+                var rec = store.get(node);
+                if (rec && rec.last === text && rec.origMode === target) {
+                    node.nodeValue = rec.origText; rec.last = rec.origText; changed++; return;
+                }
+                var approx = text.indexOf('\u2248') >= 0;
+                var want = approx ? (target === 'IDR' ? 'USDT' : 'IDR') : target;
+                var idx = 0, vals = (rec && rec.last === text) ? rec.vals : null;
+                var out = text.replace(PRICE_RE, function (m, rp, us, off, whole) {
+                    var before = whole.slice(Math.max(0, off - 3), off);
+                    if (/\$\s?$/.test(before)) return m; /* $X USDT tetap USDT */
+                    if (/=\s?$/.test(before)) return m; /* kurs 1 USDT = Rp ... tetap */
+                    var usdt;
+                    if (vals && idx < vals.length) usdt = vals[idx];
+                    else if (rp !== undefined) usdt = parseFloat(rp.replace(/\./g, '')) / rate();
+                    else usdt = parseFloat(us.replace(/,/g, ''));
+                    if (!vals) { if (!rec || rec.last !== text) { rec = { origText: text, origMode: target === 'IDR' ? 'USDT' : 'IDR', vals: [] }; store.set(node, rec); } rec.vals[idx] = usdt; }
+                    idx++;
+                    return want === 'IDR'
+                        ? 'Rp ' + Math.round(usdt * rate()).toLocaleString('id-ID')
+                        : usdt.toFixed(2) + ' USDT';
+                });
+                if (out !== text) {
+                    if (!rec) { rec = { origText: text, origMode: target === 'IDR' ? 'USDT' : 'IDR', vals: [] }; store.set(node, rec); }
+                    rec.last = out;
+                    node.nodeValue = out; changed++;
+                }
+            });
+            return changed;
+        }
+        var tabMode = {};
+        try { tabMode[typeof activeTab !== 'undefined' ? activeTab : 'home'] = mode(); } catch (e) {}
+        window.toggleCurrency = function () {
+            if (!isHp()) return origToggle.apply(this, arguments);
+            currentCurrency = mode() === 'USDT' ? 'IDR' : 'USDT';
+            try { localStorage.setItem('xb_curr_mode', currentCurrency); } catch (e) {}
+            if (typeof updateTopBalance === 'function') updateTopBalance();
+            var target = mode();
+            convertPrices(document.getElementById('mainViewport'), target);
+            convertPrices(document.querySelector('.floating-cart-bar'), target);
+            convertPrices(document.getElementById('subTabsContainer'), target);
+            document.querySelectorAll('.modal-overlay.active, .xb-ex-modal-bg.open').forEach(function (m) {
+                convertPrices(m, target);
+            });
+            document.querySelectorAll('.xb-prf-toggle-pill').forEach(function (pill) {
+                var oc = pill.getAttribute('onclick') || '';
+                if (oc.indexOf('toggleCurrency') >= 0) pill.classList.toggle('on', target === 'IDR');
+            });
+            try { tabMode[activeTab] = target; } catch (e) {}
+            window.showToast('Currency: ' + target);
+        };
+        /* pindah tab: node hasil attach/render langsung settled
+           (animasi masuk selesai sebelum paint pertama) dan harga
+           tab cache mata uang lama dikonversi di tempat sinkron */
+        if (typeof origSwitch === 'function') {
+            window.switchTab = function (tabName) {
+                var tab = tabName === 'github' ? 'home' : (tabName === 'catalog' ? 'boost' : tabName);
+                var r = origSwitch.apply(this, arguments);
+                if (isHp()) {
+                    var vp = document.getElementById('mainViewport');
+                    if (vp) Array.prototype.forEach.call(vp.children, function (c) {
+                        c.classList.add('xb-settled');
+                    });
+                    if (tabMode[tab] && tabMode[tab] !== mode()) {
+                        convertPrices(vp, mode());
+                        convertPrices(document.querySelector('.floating-cart-bar'), mode());
+                    }
+                    tabMode[tab] = mode();
+                }
+                return r;
+            };
+        }
+        window.xbConvertPricesHp = convertPrices;
     })();
 </script>
 </body>
