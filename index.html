@@ -60024,6 +60024,162 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         var timer = setInterval(function () { fit(); if (++ticks >= 120) clearInterval(timer); }, 500);
     })();
 </script>
+
+<style id="xbHeaderKiriPanjangHp">
+    /* Header HP: sisi kiri (brand+search) dipanjangkan, kolom
+       kanan (saldo/tema/ID-EN/bell/chat/cart) dipersempit rapat
+       tanpa ruang kosong (Abie 2026-12-21 09.49, web masih sama
+       kosongnya, minta bagian kiri dipanjangkan).
+       Grid lama 152/100/26/32 -> 186/78/23/29. Brand+subtitle
+       membesar proporsional mengisi sisi kiri, subtitle utuh dan
+       tepi kanan search tetap rata ujung MARKETPLACE.
+       Khusus HP <=959px; PC tidak berubah. */
+    @media (max-width: 959px) {
+        body .xb-ex-row1 {
+            grid-template-columns: 186fr 78fr 23fr 29fr !important;
+        }
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap { gap: 6px !important; }
+        body .xb-ex-row1 .xb-hdr-logo-box {
+            width: 28px !important; height: 28px !important;
+        }
+        body .xb-ex-row1 .xb-brand-grad { font-size: 15px !important; }
+        /* saldo sempit rapat: nominal rapat garis, mata uang rapat */
+        body .xb-hdr-actions .xb-saldo-one .xb-ex-icon-btn.bal {
+            padding: 0 3px 0 0 !important;
+        }
+        body .xb-hdr-actions .xb-saldo-one .xb-ex-icon-btn.bal { flex: 48 1 0 !important; }
+        body .xb-hdr-actions .xb-saldo-one button[onclick*="toggleCurrency"] {
+            flex: 46 1 0 !important;
+            padding: 0 0 0 2px !important; gap: 1px !important;
+        }
+        body .xb-hdr-actions button[onclick*="toggleCurrency"] #currSwitchIcon,
+        body .xb-hdr-actions button[onclick*="toggleCurrency"] #currSwitchIcon svg {
+            width: 9px !important; height: 9px !important;
+        }
+        body .xb-hdr-actions #currSwitchText { font-size: 6.8px !important; letter-spacing: -.4px !important; }
+        body .xb-hdr-actions #themeIcon { font-size: 12px !important; }
+        body .xb-hdr-actions .xb-lang-hp .xb-lang-btn {
+            font-size: 8px !important; padding: 2px 0 !important;
+        }
+        /* bell/chat/cart sempit: ikon|garis|badge rapat di tengah */
+        body .xb-ex-row2 > button[onclick*="openNotificationsModal"],
+        body .xb-ex-row2 > .xb-hdr-chat-btn,
+        body .xb-ex-row2 > .xb-ex-icon-btn.cart {
+            gap: 1px !important; padding: 0 1px !important;
+        }
+        body .xb-ex-row2 > button[onclick*="openNotificationsModal"] svg,
+        body .xb-ex-row2 > .xb-hdr-chat-btn svg,
+        body .xb-ex-row2 > .xb-ex-icon-btn.cart svg {
+            width: 11px !important; height: 11px !important;
+        }
+        body .xb-ex-row2 .badge-dot,
+        body .xb-ex-row2 .xb-chat-fab-badge {
+            min-width: 12px !important; height: 12px !important;
+            font-size: 7.5px !important; padding: 0 2px !important;
+        }
+    }
+</style>
+<script id="xbHeaderKiriPanjangHpJs">
+    /* Subtitle membesar proporsional mengisi sisi kiri yang
+       dipanjangkan: font diskala agar teks utuh memenuhi ruang
+       sampai 6px sebelum kotak saldo, lalu lebar search diset
+       rata persis ujung teks MARKETPLACE dan margin bell
+       mengikuti. Deterministik: hanya menulis bila berubah
+       >0.6px, header tidak goyang/kedip. HP saja. */
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        var busy = false;
+        function fitKiri() {
+            if (busy || !isHp()) return;
+            var tag = document.querySelector('.xb-hdr-sub-hp2, .xb-hdr-sub-hp');
+            var saldo = document.querySelector('.xb-saldo-one');
+            var bal = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+            var row2 = document.querySelector('.xb-ex-row2');
+            var search = document.querySelector('.xb-ex-row2 > .xb-ex-search-wrap');
+            var bell = document.querySelector('.xb-ex-row2 > button[onclick*="openNotificationsModal"]');
+            if (!tag || !saldo || !bal || !row2 || !search) return;
+            var saldoR = saldo.getBoundingClientRect(), r2 = row2.getBoundingClientRect();
+            if (saldoR.width < 30 || r2.width < 100) return;
+            busy = true;
+            try {
+                var textW = function () {
+                    var rg = document.createRange();
+                    rg.selectNodeContents(tag);
+                    return rg.getBoundingClientRect();
+                };
+                var tr = textW();
+                var avail = saldoR.left - tr.left - 6;
+                if (avail > 60 && tr.width > 40) {
+                    var size = parseFloat(getComputedStyle(tag).fontSize) || 6.7;
+                    for (var i = 0; i < 4; i++) {
+                        tr = textW();
+                        if (Math.abs(tr.width - avail) < 1) break;
+                        size = Math.min(10.5, Math.max(5.5, size * (avail / tr.width)));
+                        tag.style.setProperty('font-size', size.toFixed(2) + 'px', 'important');
+                        tag.style.setProperty('letter-spacing', '0px', 'important');
+                        tag.style.setProperty('transform', 'none', 'important');
+                    }
+                    tr = textW();
+                    if (tr.width > avail + 1) {
+                        size = Math.max(5.5, size * (avail / tr.width) * 0.99);
+                        tag.style.setProperty('font-size', size.toFixed(2) + 'px', 'important');
+                        tr = textW();
+                    }
+                }
+                /* saldo besar (IDR 224.029.615) utuh di kotak sempit:
+                   kecilkan font nominal sampai muat, jangan kepotong */
+                var balTxt = document.getElementById('topBalanceText');
+                if (balTxt) {
+                    var balW = bal.getBoundingClientRect().width;
+                    var bAvail = balW - 5;
+                    var bSize = parseFloat(getComputedStyle(balTxt).fontSize) || 10.5;
+                    var guard = 0;
+                    balTxt.style.setProperty('transform', 'none', 'important');
+                    while (balTxt.getBoundingClientRect().width > bAvail && bSize > 5 && guard++ < 30) {
+                        bSize = Math.round((bSize - 0.25) * 100) / 100;
+                        balTxt.style.setProperty('font-size', bSize + 'px', 'important');
+                    }
+                    /* fit lama bisa mereset font nominal ke lantai
+                       5.5px sesudah ini; scaleX mengunci teks tetap
+                       muat utuh di kotak sempit (lebar Telegram) */
+                    var bw2 = balTxt.getBoundingClientRect().width;
+                    if (bw2 > bAvail) {
+                        balTxt.style.setProperty('transform-origin', 'right center', 'important');
+                        balTxt.style.setProperty('transform', 'scaleX(' + ((bAvail - 4) / bw2).toFixed(4) + ')', 'important');
+                    }
+                }
+                var searchW = tr.right - r2.left;
+                if (Math.abs((parseFloat(search.style.width) || 0) - searchW) > 0.6) {
+                    search.style.setProperty('width', searchW + 'px', 'important');
+                    search.style.setProperty('flex-basis', searchW + 'px', 'important');
+                }
+                if (bell) {
+                    var balR = bal.getBoundingClientRect();
+                    var ml = balR.left - r2.left - searchW - 6;
+                    if (Math.abs((parseFloat(bell.style.marginLeft) || 0) - ml) > 0.6)
+                        bell.style.setProperty('margin-left', ml + 'px', 'important');
+                }
+            } catch (e) {}
+            busy = false;
+        }
+        if (typeof window.xbFitHeaderPisahHp === 'function' && !window.xbFitHeaderPisahHp.__kiri) {
+            var orig = window.xbFitHeaderPisahHp;
+            var wrapped = function () { orig(); fitKiri(); };
+            wrapped.__kiri = true;
+            window.xbFitHeaderPisahHp = wrapped;
+        }
+        window.xbFitHeaderKiriHp = fitKiri;
+        function later() { setTimeout(fitKiri, 40); setTimeout(fitKiri, 280); }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', later);
+        else later();
+        window.addEventListener('load', later);
+        window.addEventListener('resize', later);
+        window.addEventListener('orientationchange', later);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(later).catch(function () {});
+        var ticks = 0;
+        var timer = setInterval(function () { fitKiri(); if (++ticks >= 40) clearInterval(timer); }, 500);
+    })();
+</script>
 </body>
 </html>
 
