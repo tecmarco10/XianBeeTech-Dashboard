@@ -59590,5 +59590,187 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         var timer = setInterval(function () { fit(); if (++ticks >= 40) clearInterval(timer); }, 500);
     })();
 </script>
+<style id="xbHeaderBadgeA">
+    /* Header HP varian A (pilihan Abie 2026-12-21 08.57) + garis
+       pembatas badge: nominal+USDT SATU kotak bergaris tipis
+       vertikal di tengah, badge angka lonceng/chat/cart bulat
+       merah di kanan ikon sejajar lurus tengah, di dalam kotak
+       lonceng/chat/cart ada garis tipis antara ikon dan badge.
+       Khusus HP <=959px; PC wrapper display:contents + garis
+       sembunyi, tampilan PC tidak berubah. */
+    .xb-saldo-one { display: contents; }
+    .xb-saldo-div, .xb-badge-div { display: none; }
+    @media (max-width: 959px) {
+        /* grid: brand | saldo satu kotak (56+6+38) | tema | ID/EN */
+        body .xb-ex-row1 {
+            grid-template-columns: 152fr 100fr 26fr 32fr !important;
+        }
+        body .xb-hdr-actions .xb-saldo-one {
+            display: flex !important; height: 32px !important; min-width: 0 !important;
+            box-sizing: border-box !important; overflow: hidden !important;
+            border: 1px solid rgba(148,163,184,.35) !important; border-radius: 9px !important;
+            background: rgba(13,18,36,.55) !important;
+        }
+        html[data-theme="platinum"] body .xb-hdr-actions .xb-saldo-one {
+            background: rgba(255,255,255,.75) !important;
+        }
+        body .xb-hdr-actions .xb-saldo-one .xb-ex-icon-btn {
+            height: 100% !important; min-height: 0 !important; max-height: none !important;
+            border: none !important; border-radius: 0 !important;
+            background: transparent !important; box-shadow: none !important;
+        }
+        body .xb-hdr-actions .xb-saldo-one .xb-ex-icon-btn.bal { flex: 56 1 0 !important; }
+        body .xb-hdr-actions .xb-saldo-one button[onclick*="toggleCurrency"] { flex: 38 1 0 !important; }
+        body .xb-saldo-div {
+            display: block !important; flex: 0 0 1px !important; align-self: stretch !important;
+            margin: 5px 0 !important;
+            background: linear-gradient(180deg, transparent, rgba(148,163,184,.75), transparent) !important;
+        }
+        /* lonceng/chat/cart: ikon | garis tipis | badge bulat,
+           semua sejajar lurus satu garis tengah horizontal */
+        body .xb-ex-row2 > button[onclick*="openNotificationsModal"],
+        body .xb-ex-row2 > .xb-hdr-chat-btn,
+        body .xb-ex-row2 > .xb-ex-icon-btn.cart {
+            display: inline-flex !important; align-items: center !important;
+            justify-content: center !important; gap: 3px !important;
+            padding: 0 2px !important; overflow: hidden !important;
+        }
+        body .xb-ex-row2 > button[onclick*="openNotificationsModal"] svg,
+        body .xb-ex-row2 > .xb-hdr-chat-btn svg,
+        body .xb-ex-row2 > .xb-ex-icon-btn.cart svg {
+            width: 13px !important; height: 13px !important; flex: 0 0 auto !important;
+            display: block !important;
+        }
+        body .xb-badge-div {
+            display: block !important; flex: 0 0 1px !important; align-self: stretch !important;
+            margin: 5px 0 !important;
+            background: linear-gradient(180deg, transparent, rgba(148,163,184,.75), transparent) !important;
+        }
+        body .xb-ex-row2 > .xb-ex-icon-btn.cart .xb-badge-div {
+            background: linear-gradient(180deg, transparent, rgba(255,255,255,.65), transparent) !important;
+        }
+        body .xb-ex-row2 .badge-dot,
+        body .xb-ex-row2 .xb-chat-fab-badge {
+            position: static !important; top: auto !important; right: auto !important;
+            background: #f43f5e !important; color: #fff !important;
+            font-size: 8px !important; font-weight: 900 !important;
+            min-width: 14px !important; height: 14px !important; padding: 0 3px !important;
+            border-radius: 99px !important; border: none !important; box-shadow: none !important;
+            display: inline-flex !important; align-items: center !important;
+            justify-content: center !important; line-height: 1 !important;
+            flex: 0 0 auto !important; pointer-events: none !important;
+        }
+        body .xb-ex-row2 > .xb-ex-icon-btn.cart .badge-dot {
+            background: rgba(0,0,0,.4) !important;
+        }
+        /* titik hijau chat tetap penanda online di pojok bawah */
+        body .xb-ex-row2 > .xb-hdr-chat-btn .xb-chat-fab-dot {
+            bottom: 3px !important; right: 3px !important;
+        }
+        /* badge 0: badge + garisnya sembunyi, ikon di tengah sendiri */
+        body .xb-ex-row2 > .xb-badge-zero .badge-dot,
+        body .xb-ex-row2 > .xb-badge-zero .xb-chat-fab-badge,
+        body .xb-ex-row2 > .xb-badge-zero .xb-badge-div {
+            display: none !important;
+        }
+    }
+</style>
+<script id="xbHeaderBadgeAJs">
+    /* Restruktur header: bungkus nominal+USDT jadi satu kotak
+       bergaris, sisipkan garis tipis antara ikon dan badge
+       lonceng/chat/cart, sinkronkan sembunyi badge saat 0.
+       PC: wrapper display:contents, garis display:none. */
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        function makeDiv(cls) {
+            var s = document.createElement('span');
+            s.className = cls; s.setAttribute('aria-hidden', 'true');
+            return s;
+        }
+        function badgeBtns() {
+            return [
+                document.querySelector('.xb-ex-row2 > button[onclick*="openNotificationsModal"]'),
+                document.querySelector('.xb-ex-row2 > .xb-hdr-chat-btn'),
+                document.querySelector('.xb-ex-row2 > .xb-ex-icon-btn.cart')
+            ].filter(Boolean);
+        }
+        function syncZero() {
+            badgeBtns().forEach(function (btn) {
+                var badge = btn.querySelector('.badge-dot, .xb-chat-fab-badge');
+                if (!badge) return;
+                var n = parseInt(String(badge.textContent || '').replace(/[^0-9]/g, ''), 10);
+                btn.classList.toggle('xb-badge-zero', !(n > 0));
+            });
+        }
+        function setup() {
+            var bal = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+            var curr = document.querySelector('.xb-hdr-actions button[onclick*="toggleCurrency"]');
+            if (bal && curr && !document.querySelector('.xb-saldo-one')) {
+                var wrap = document.createElement('div');
+                wrap.className = 'xb-saldo-one';
+                bal.parentNode.insertBefore(wrap, bal);
+                wrap.appendChild(bal);
+                wrap.appendChild(makeDiv('xb-saldo-div'));
+                wrap.appendChild(curr);
+            }
+            badgeBtns().forEach(function (btn) {
+                var badge = btn.querySelector('.badge-dot, .xb-chat-fab-badge');
+                if (badge && !btn.querySelector('.xb-badge-div')) {
+                    btn.insertBefore(makeDiv('xb-badge-div'), badge);
+                }
+            });
+            syncZero();
+            if (typeof window.xbFitHeaderPisahHp === 'function') window.xbFitHeaderPisahHp();
+        }
+        function alignGrid() {
+            if (!isHp()) return;
+            var bal = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+            var curr = document.querySelector('.xb-hdr-actions button[onclick*="toggleCurrency"]');
+            var bell = document.querySelector('.xb-ex-row2 > button[onclick*="openNotificationsModal"]');
+            var chat = document.querySelector('.xb-ex-row2 > .xb-hdr-chat-btn');
+            if (!bal || !curr || !bell || !chat) return;
+            var balR = bal.getBoundingClientRect(), currR = curr.getBoundingClientRect();
+            if (balR.width < 10 || currR.width < 10) return;
+            /* gap bawah 6px vs garis saldo 1px: lonceng 5px lebih
+               sempit agar tepi kiri chat rata sisi USDT dan cart
+               rata kotak tema di atasnya */
+            bell.style.setProperty('width', (balR.width - 5) + 'px', 'important');
+            chat.style.setProperty('width', (currR.width + 1) + 'px', 'important');
+        }
+        if (typeof window.xbFitHeaderPisahHp === 'function' && !window.xbFitHeaderPisahHp.__badgeA) {
+            var origFit = window.xbFitHeaderPisahHp;
+            var wrapped = function () { origFit(); alignGrid(); };
+            wrapped.__badgeA = true;
+            window.xbFitHeaderPisahHp = wrapped;
+        }
+        document.addEventListener('click', function () {
+            setTimeout(alignGrid, 90); setTimeout(alignGrid, 320);
+        }, true);
+        window.addEventListener('resize', function () { setTimeout(alignGrid, 60); });
+        var alignTicks = 0;
+        var alignTimer = setInterval(function () {
+            alignGrid(); if (++alignTicks >= 120) clearInterval(alignTimer);
+        }, 500);
+        window.xbHeaderBadgeASetup = setup;
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
+        else setup();
+        window.addEventListener('load', setup);
+        document.addEventListener('click', function () { setTimeout(syncZero, 60); }, true);
+        try {
+            if (window.MutationObserver) {
+                ['notifCountBadge', 'cartCountBadge', 'liveHelpdeskFabBadge'].forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) new MutationObserver(syncZero).observe(el,
+                        { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+                });
+                var row2 = document.querySelector('.xb-ex-row2');
+                if (row2) new MutationObserver(function () { setup(); }).observe(row2, { childList: true });
+            }
+        } catch (e) {}
+        var ticks = 0;
+        var timer = setInterval(function () { setup(); if (++ticks >= 20) clearInterval(timer); }, 500);
+    })();
+</script>
 </body>
 </html>
+
