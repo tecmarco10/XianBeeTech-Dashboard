@@ -58673,5 +58673,197 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
     }
 </style>
+
+<style id="xbTgHeaderProfileFixHp">
+    /* Perbaikan laporan Telegram Abie 2026-12-21, khusus HP <=959px,
+       web PC tidak berubah:
+       1) keterangan brand kepotong, 2) nominal saldo kepotong,
+       3) logo USDT diganti SVG Tether rapi, 4) kedip pindah tab,
+       5) panel Profile ikut scroll. */
+    #xbSaldoCurrRow, #xbSaldoLogo { display: none; }
+    @media (max-width: 959px) {
+        /* 1) Keterangan brand: tanpa ellipsis, margin aman dari tepi
+           kolom brand. Ukuran final dirapikan script fit di bawah
+           mengikuti metrik font WebView Telegram yang bisa lebih
+           lebar dari browser biasa. Logo/judul brand tidak diubah. */
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap .xb-hdr-sub-hp {
+            font-size: 6.2px !important;
+            letter-spacing: -0.2px !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            white-space: nowrap !important;
+        }
+        @media (max-width: 370px) {
+            body .xb-ex-row1 > div.xb-hdr-brand-wrap .xb-hdr-sub-hp {
+                font-size: 6px !important;
+            }
+        }
+        body .xb-ex-row1 { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }
+        body .xb-ex-row1 .xb-hdr-actions { gap: 6px !important; }
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap {
+            flex-basis: 142px !important; width: 142px !important;
+            min-width: 142px !important; max-width: 142px !important;
+        }
+        @media (max-width: 370px) {
+            body .xb-ex-row1 > div.xb-hdr-brand-wrap {
+                flex-basis: 136px !important; width: 136px !important;
+                min-width: 136px !important; max-width: 136px !important;
+            }
+        }
+        /* 2+3) Saldo: glyph ₮ lama (terlihat seperti huruf F saat
+           kepotong) dimatikan, diganti logo Tether SVG di baris
+           label USDT. Nominal tidak di-ellipsis; script fit
+           mengecilkan font nominal secukupnya untuk angka besar. */
+        .xb-hdr-actions #topBalanceText::before { content: none !important; }
+        .xb-hdr-actions #topBalanceText {
+            overflow: visible !important;
+            text-overflow: clip !important;
+            white-space: nowrap !important;
+            font-variant-numeric: tabular-nums !important;
+            text-align: center !important;
+        }
+        #xbSaldoCurrRow {
+            display: flex !important; align-items: center !important;
+            justify-content: center !important; gap: 3px !important;
+            line-height: 1.1 !important; white-space: nowrap !important;
+        }
+        #xbSaldoLogo {
+            display: inline-flex !important; align-items: center !important;
+            justify-content: center !important; flex: 0 0 auto !important;
+            width: 12px !important; height: 12px !important;
+        }
+        #xbSaldoLogo svg { width: 12px !important; height: 12px !important; display: block !important; }
+        /* 4) Kedip pindah tab: snapshot lama TIDAK boleh transparan.
+           Aturan lama opacity:0 membuat layar kosong gelap selama
+           snapshot baru belum siap digambar (frame kosong terlihat
+           di video Telegram). Snapshot lama tetap utuh membeku,
+           snapshot baru opak menutupinya seketika tanpa animasi,
+           jadi tidak ada frame kosong dan tidak ada tumpuk ghost. */
+        ::view-transition-group(root),
+        ::view-transition-old(root),
+        ::view-transition-new(root) { animation: none !important; }
+        ::view-transition-old(root) {
+            opacity: 1 !important; mix-blend-mode: normal !important;
+        }
+        ::view-transition-new(root) {
+            opacity: 1 !important; mix-blend-mode: normal !important;
+            background: var(--bg-base, #05070e) !important;
+        }
+        /* 5) Panel Profile diam sticky di bawah header seperti
+           panel Market/Wallet, jarak 6px (var --xb-content-top
+           sudah termasuk +6px), isi scroll lewat di belakangnya.
+           Bayangan atas opak menutup celah 6px agar isi yang
+           scroll tidak bocor terlihat di atas panel. */
+        body .xb-vp-wrap > .xb-prof-panel110 {
+            position: sticky !important;
+            top: var(--xb-content-top, 96px) !important;
+            z-index: 46 !important;
+            box-shadow: 0 -7px 0 0 var(--bg-base, #05070e),
+                0 0 14px rgba(232,121,249,.45), 0 0 26px rgba(34,211,238,.25),
+                inset 0 0 18px rgba(129,140,248,.18) !important;
+        }
+        html[data-theme="platinum"] body .xb-vp-wrap > .xb-prof-panel110 {
+            box-shadow: 0 -7px 0 0 var(--bg-base, #f1f5f9),
+                0 8px 22px rgba(15,23,42,.08) !important;
+        }
+    }
+</style>
+<script id="xbTgHeaderProfileFixHpJs">
+    /* HP saja: rapikan teks header agar utuh di WebView Telegram
+       (metrik font bisa beda dari browser) + logo Tether SVG. */
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        var TETHER_SVG = '<svg width="12" height="12" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#26A17B"/><path d="M17.922 17.383v-.002c-.11.008-.677.042-1.942.042-1.01 0-1.721-.03-1.971-.042v.003c-3.888-.171-6.79-.848-6.79-1.658 0-.809 2.902-1.486 6.79-1.66v2.644c.254.018.982.061 1.988.061 1.207 0 1.812-.05 1.925-.06v-2.643c3.88.173 6.775.85 6.775 1.658 0 .81-2.895 1.485-6.775 1.657m0-3.59v-2.366h5.414V7.819H8.595v3.608h5.414v2.365c-4.4.202-7.709 1.074-7.709 2.118 0 1.044 3.309 1.915 7.709 2.118v7.582h3.913v-7.584c4.393-.202 7.694-1.073 7.694-2.116 0-1.043-3.301-1.914-7.694-2.117" fill="#ffffff"/></svg>';
+        function ensureLogo() {
+            try {
+                if (!isHp()) return;
+                var lbl = document.getElementById('xbSaldoCurrLbl');
+                if (!lbl || document.getElementById('xbSaldoCurrRow')) return;
+                var row = document.createElement('span');
+                row.id = 'xbSaldoCurrRow';
+                var logo = document.createElement('span');
+                logo.id = 'xbSaldoLogo';
+                logo.innerHTML = TETHER_SVG;
+                lbl.parentNode.insertBefore(row, lbl);
+                row.appendChild(logo);
+                row.appendChild(lbl);
+            } catch (e) {}
+        }
+        function syncLogo() {
+            try {
+                ensureLogo();
+                var logo = document.getElementById('xbSaldoLogo');
+                var cur = document.getElementById('currSwitchText');
+                if (logo && cur) {
+                    logo.style.display = cur.textContent.trim() === 'IDR' ? 'none' : 'inline-flex';
+                }
+            } catch (e) {}
+        }
+        function fitSub() {
+            try {
+                if (!isHp()) return;
+                var sub = document.querySelector('.xb-hdr-sub-hp');
+                var col = document.querySelector('.xb-hdr-brand-col');
+                if (!sub || !col || !col.clientWidth) return;
+                var vw = window.innerWidth || 390;
+                var size = 6.4;
+                sub.style.setProperty('font-size', size + 'px', 'important');
+                sub.style.setProperty('letter-spacing', '-0.2px', 'important');
+                var textW = function () {
+                    var rg = document.createRange();
+                    rg.selectNodeContents(sub);
+                    return rg.getBoundingClientRect().width;
+                };
+                var guard = 0;
+                while (textW() > col.clientWidth - 1 && size > 4.2 && guard++ < 24) {
+                    size = Math.round((size - 0.1) * 10) / 10;
+                    sub.style.setProperty('font-size', size + 'px', 'important');
+                }
+            } catch (e) {}
+        }
+        function fitBal() {
+            try {
+                if (!isHp()) return;
+                var bal = document.getElementById('topBalanceText');
+                var btn = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+                if (!bal || !btn || !btn.clientWidth) return;
+                var vw = window.innerWidth || 390;
+                var size = vw <= 370 ? 10 : 10.5;
+                var avail = btn.clientWidth - 6;
+                bal.style.setProperty('font-size', size + 'px', 'important');
+                var guard = 0;
+                while (bal.scrollWidth > avail && size > 6 && guard++ < 24) {
+                    size = Math.round((size - 0.25) * 100) / 100;
+                    bal.style.setProperty('font-size', size + 'px', 'important');
+                }
+            } catch (e) {}
+        }
+        function fitAll() { syncLogo(); fitSub(); fitBal(); }
+        window.xbFitHeaderHp = fitAll;
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitAll);
+        else fitAll();
+        window.addEventListener('load', fitAll);
+        window.addEventListener('resize', fitAll);
+        window.addEventListener('orientationchange', function () { setTimeout(fitAll, 120); });
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', fitAll);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll).catch(function () {});
+        setTimeout(fitAll, 300);
+        setTimeout(fitAll, 1200);
+        try {
+            var balEl = document.getElementById('topBalanceText');
+            if (balEl && window.MutationObserver) {
+                new MutationObserver(fitBal).observe(balEl, { childList: true, characterData: true, subtree: true });
+            }
+            var curEl = document.getElementById('currSwitchText');
+            if (curEl && window.MutationObserver) {
+                new MutationObserver(function () { syncLogo(); fitBal(); })
+                    .observe(curEl, { childList: true, characterData: true, subtree: true });
+            }
+            if (window.MutationObserver) {
+                new MutationObserver(fitAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+            }
+        } catch (e) {}
+    })();
+</script>
 </body>
 </html>
