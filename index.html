@@ -20401,7 +20401,26 @@ function renderXbExBody(forceFull = false) {
             }
 
             async function xbToggleTelegramBotMenuGlobal() {
-                const nextVal = (window._xbBotMenuEnabled === false) ? true : false;
+                const idLang = (window.currentLang === 'ID');
+                if (window._xbBotMenuBusy) return;
+                let sec = (typeof getAdminSecret === 'function') ? getAdminSecret() : '';
+                if (!sec && typeof ensureAdminSecret === 'function') sec = ensureAdminSecret(false);
+                if (!sec) {
+                    if (typeof showToast === 'function') {
+                        showToast(idLang
+                            ? '🔐 Status bot TIDAK berubah: masukkan Admin Secret Key dulu lewat tombol Key di Command Center.'
+                            : '🔐 Bot status NOT changed: enter the Admin Secret Key first via the Key button in Command Center.');
+                    }
+                    return;
+                }
+                const prevVal = window._xbBotMenuEnabled !== false;
+                const nextVal = !prevVal;
+                window._xbBotMenuBusy = true;
+                if (typeof showToast === 'function') {
+                    showToast(idLang
+                        ? ('⏳ Mengubah menu bot Telegram ke ' + (nextVal ? 'ON' : 'OFF') + '...')
+                        : ('⏳ Switching Telegram bot menu to ' + (nextVal ? 'ON' : 'OFF') + '...'));
+                }
                 const btn = document.getElementById('xbBotMenuToggleBtn');
                 if (btn) { btn.disabled = true; btn.innerText = '⏳ Syncing Bot Menu Mode...'; }
                 try {
@@ -20410,23 +20429,41 @@ function renderXbExBody(forceFull = false) {
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: JSON.stringify({
                             action: 'set_bot_menu_config',
-                            secret: getAdminSecret(),
+                            secret: sec,
                             enabled: nextVal
                         })
                     });
                     const d = await res.json();
-                    if (d && d.result) {
+                    if (d && d.result && typeof d.bot_menu_enabled === 'boolean') {
                         window._xbBotMenuEnabled = d.bot_menu_enabled;
+                        try { localStorage.setItem('xb_bot_menu_enabled', String(d.bot_menu_enabled)); } catch (e) {}
                         if (typeof showToast === 'function') {
-                            showToast(d.bot_menu_enabled ? '🤖 Telegram Bot Menu: ON (Hybrid)' : '🌐 Telegram Bot Menu: OFF (Web-Only + 2FA)');
+                            showToast(d.bot_menu_enabled
+                                ? (idLang ? '✅ Menu bot Telegram sekarang ON (Hybrid: menu bot + web).' : '✅ Telegram bot menu is now ON (Hybrid: bot menu + web).')
+                                : (idLang ? '✅ Menu bot Telegram sekarang OFF (pembeli ke web saja + Live 2FA).' : '✅ Telegram bot menu is now OFF (buyers use web only + Live 2FA).'));
                         }
                         const labBtnNow = document.getElementById('xbBotMenuToggleBtn');
                         if (labBtnNow && labBtnNow.offsetParent !== null) renderXbNotifTestLabModal();
                         else if (typeof renderViewport === 'function') renderViewport();
+                    } else {
+                        window._xbBotMenuEnabled = prevVal;
+                        if (typeof showToast === 'function') {
+                            showToast(idLang
+                                ? ('⚠️ Gagal mengubah menu bot' + (d && d.error ? ' (' + d.error + ')' : '') + '. Status tetap ' + (prevVal ? 'ON' : 'OFF') + '.')
+                                : ('⚠️ Failed to change bot menu' + (d && d.error ? ' (' + d.error + ')' : '') + '. Status stays ' + (prevVal ? 'ON' : 'OFF') + '.'));
+                        }
+                        if (typeof renderViewport === 'function' && typeof activeTab !== 'undefined' && activeTab === 'admin') renderViewport();
                     }
                 } catch (e) {
-                    if (typeof showToast === 'function') showToast('⚠️ Gagal sync status Bot Menu.');
+                    window._xbBotMenuEnabled = prevVal;
+                    if (typeof showToast === 'function') {
+                        showToast(idLang
+                            ? ('⚠️ Gagal koneksi mengubah menu bot. Status tetap ' + (prevVal ? 'ON' : 'OFF') + '.')
+                            : ('⚠️ Connection failed changing bot menu. Status stays ' + (prevVal ? 'ON' : 'OFF') + '.'));
+                    }
+                    if (typeof renderViewport === 'function' && typeof activeTab !== 'undefined' && activeTab === 'admin') renderViewport();
                 } finally {
+                    window._xbBotMenuBusy = false;
                     if (btn) btn.disabled = false;
                 }
             }
@@ -23934,6 +23971,10 @@ function renderXbExBody(forceFull = false) {
 
                     if (typeof json.public_notifs_enabled === 'boolean') {
                         localStorage.setItem('xb_public_notifs_on', String(json.public_notifs_enabled));
+                    }
+                    if (typeof json.bot_menu_enabled === 'boolean') {
+                        window._xbBotMenuEnabled = json.bot_menu_enabled;
+                        localStorage.setItem('xb_bot_menu_enabled', String(json.bot_menu_enabled));
                     }
                     if (json.store_visibility && typeof json.store_visibility === 'object') {
                         localStorage.setItem('xb_store_box_vis', JSON.stringify(json.store_visibility));
@@ -36562,26 +36603,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         badge: '2FA Auto',
                         badgeColor: '#34d399',
                         action: "execAdminCmd('open_creator_studio')"
-                    },
-                    ...(xbCcHp ? [{
-                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a10 10 0 1 1 10-10c0 2.2-1.8 4-4 4h-2.5a2.5 2.5 0 0 0-1.8 4.2c.5.6.3 1.8-.7 1.8z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor"/></svg>`,
-                        accent: '#c084fc',
-                        title: 'Live Logo Studio',
-                        sub: 'Change GitHub & Brand Logo + Adjust Size',
-                        badge: 'Edit',
-                        badgeColor: '#c084fc',
-                        span2: true,
-                        action: "openAdminLogoStudioModal('github')"
-                    }, {
-                        icon: svgIco.flash,
-                        accent: '#fbbf24',
-                        title: 'GitHub Flash Sale',
-                        sub: isFlashOn ? `Live \u2022 ${activeFlashCount} Active Deal${activeFlashCount === 1 ? '' : 's'}` : 'Hidden from Storefront',
-                        badge: isFlashOn ? '\u25cf LIVE' : '\u25cb HIDDEN',
-                        badgeColor: isFlashOn ? '#34d399' : '#f87171',
-                        span2: true,
-                        action: "execAdminCmd('manage_flash_stock')"
-                    }] : [])
+                    }
                 ],
                 store: [
                     {
@@ -36706,8 +36728,10 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     {
                         icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>`,
                         accent: '#38bdf8',
-                        title: 'Telegram Bot Menu',
-                        sub: xbCcBotOn ? 'ON \u2022 Hybrid Mode (menu bot + web)' : 'OFF \u2022 Web-Only + Live 2FA',
+                        title: xbCcBotOn ? 'Telegram Bot Menu \u2014 ON' : 'Telegram Bot Menu \u2014 OFF',
+                        sub: xbCcBotOn
+                            ? (window.currentLang === 'ID' ? 'SEKARANG ON: menu bot Telegram tampil + web jalan (Hybrid). Klik kotak ini untuk MATIKAN.' : 'NOW ON: Telegram bot menu shown + web works (Hybrid). Click this box to turn OFF.')
+                            : (window.currentLang === 'ID' ? 'SEKARANG OFF: menu bot disembunyikan, pembeli ke web saja + Live 2FA. Klik kotak ini untuk NYALAKAN.' : 'NOW OFF: bot menu hidden, buyers use web only + Live 2FA. Click this box to turn ON.'),
                         badge: xbCcBotOn ? '\u25cf BOT ON' : '\u25cb BOT OFF',
                         badgeColor: xbCcBotOn ? '#34d399' : '#fb7185',
                         span2: true,
@@ -36758,15 +36782,6 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         badge: '25 TEST',
                         badgeColor: '#fb7185',
                         action: "if(typeof openXbNotifTestLab==='function') openXbNotifTestLab()"
-                    },
-                    {
-                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`,
-                        accent: '#f472b6',
-                        title: 'Theme Studio',
-                        sub: 'Tema global & lock tema pembeli',
-                        badge: xbCcThemeLocked ? 'LOCK ON' : 'LOCK OFF',
-                        badgeColor: xbCcThemeLocked ? '#fb7185' : '#34d399',
-                        action: "execAdminCmd('manage_global_theme')"
                     }
                 ];
             }
@@ -36886,7 +36901,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     <!-- 3. DYNAMIC PANEL (BOOST OPS QUEUE OR BENTO GRID) -->
                     ${mainPanelHtml}
 
-                    <!-- 4. SLIM FLASH SALE CONTROL BAR -->
+                    <!-- 4. SLIM FLASH SALE CONTROL BAR (PC saja; HP Flash Sale tunggal di tab Store) -->
+                    ${xbCcHp ? '' : `
                     <div class="xb-adm-flash-bar">
                         <div class="xb-adm-flash-left">
                             <span class="xb-bento-ico" style="color:#fbbf24;border-color:rgba(251,191,36,0.45);">${svgIco.flash}</span>
@@ -36898,7 +36914,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         <button type="button" class="xb-adm-flash-btn ${isFlashOn ? 'on' : 'off'}" onclick="execAdminCmd('toggle_flash')">
                             <span>${isFlashOn ? '● LIVE' : '○ HIDDEN'}</span>
                         </button>
-                    </div>
+                    </div>`}
                 </div>
             `;
 
@@ -43039,6 +43055,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     Search your live stock by <code>@username</code> or <code>year (e.g. 2012, 2026)</code>, set a Flash Sale price & duration hours. Items automatically vanish once sold or expired!
                 </p>
                 <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
+
+                ${(window.innerWidth || 1280) <= 959 ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(251,191,36,0.45);background:rgba(251,191,36,0.06);">
+                    <div>
+                        <div style="font-size:0.78rem;font-weight:800;">GitHub Flash Sale</div>
+                        <div style="font-size:0.66rem;color:var(--text-secondary);">${JSON.parse(localStorage.getItem('xb_admin_flash_cfg') || '{"active":true}').active ? 'Live di storefront' : 'Hidden from Storefront'}</div>
+                    </div>
+                    <button type="button" class="xb-adm-flash-btn ${JSON.parse(localStorage.getItem('xb_admin_flash_cfg') || '{"active":true}').active ? 'on' : 'off'}" onclick="execAdminCmd('toggle_flash'); openAdminFlashSaleManagerModal();">
+                        <span>${JSON.parse(localStorage.getItem('xb_admin_flash_cfg') || '{"active":true}').active ? '● LIVE' : '○ HIDDEN'}</span>
+                    </button>
+                </div>` : ''}
 
                 <div id="adminActiveFlashListBox" style="margin-bottom:12px;"></div>
 
@@ -59151,6 +59178,118 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         };
         window.addEventListener('load', function () { setTimeout(schedulePreRender, 1500); });
         setTimeout(schedulePreRender, 2500);
+    })();
+</script>
+<style id="xbLogoFlashSubHp">
+    /* Paket Abie 2026-12-21 08.00, HP saja <=959px, PC identik:
+       keterangan header masih kepotong di Telegram asli walau
+       headless lolos. Brand tidak boleh menyusut, keterangan
+       tidak boleh menyentuh kotak saldo. */
+    @media (max-width: 959px) {
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap {
+            flex-grow: 0 !important; flex-shrink: 0 !important;
+        }
+        body .xb-ex-row1 .xb-hdr-actions {
+            flex: 1 1 0 !important; min-width: 0 !important;
+        }
+        body .xb-cc-tab-system .xb-bento-card.span-2 .xb-bento-sub {
+            white-space: normal !important; line-height: 1.35 !important;
+        }
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap .xb-hdr-sub-hp {
+            display: block !important;
+            transform-origin: left center !important;
+            overflow: visible !important; text-overflow: clip !important;
+            white-space: nowrap !important;
+        }
+    }
+</style>
+<script id="xbLogoFlashSubHpJs">
+    /* Fit keterangan v3 HP: ukur jarak NYATA dari awal teks ke tepi
+       kiri kotak saldo (bukan lebar kolom yang bisa menipu saat
+       flex menyusut / metrik font WebView lebih lebar), kecilkan
+       font + letter-spacing proporsional dengan margin aman 6px,
+       lantai lebih rendah, dan scaleX sebagai pengaman terakhir
+       agar teks utuh tidak pernah masuk ke bawah kotak saldo. */
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        var busy = false;
+        function fitSub() {
+            if (busy || !isHp()) return;
+            var sub = document.querySelector('.xb-hdr-sub-hp');
+            var bal = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+            if (!sub || !bal) return;
+            var balRect = bal.getBoundingClientRect();
+            var subRect0 = sub.getBoundingClientRect();
+            if (balRect.width < 10 || subRect0.height < 2) return;
+            var avail = balRect.left - subRect0.left - 6;
+            if (avail < 40) return;
+            busy = true;
+            try {
+                sub.style.setProperty('transform', 'none', 'important');
+                var size = 6.4, ls = -0.2;
+                var apply = function () {
+                    sub.style.setProperty('font-size', size + 'px', 'important');
+                    sub.style.setProperty('letter-spacing', ls + 'px', 'important');
+                };
+                var textW = function () {
+                    var rg = document.createRange();
+                    rg.selectNodeContents(sub);
+                    return rg.getBoundingClientRect().width;
+                };
+                apply();
+                var w = textW();
+                for (var i = 0; i < 6 && w > avail; i++) {
+                    if (ls > -0.45) ls = Math.max(-0.45, Math.round((ls - 0.08) * 100) / 100);
+                    size = Math.max(3.4, Math.floor(size * (avail / w) * 0.97 * 20) / 20);
+                    apply();
+                    w = textW();
+                    if (size <= 3.4 && ls <= -0.45) break;
+                }
+                if (w > avail) {
+                    sub.style.setProperty('transform', 'scaleX(' + (avail / w).toFixed(4) + ')', 'important');
+                }
+            } catch (e) {}
+            busy = false;
+        }
+        try {
+            if (typeof window._xbBotMenuEnabled === 'undefined') {
+                var _bm = localStorage.getItem('xb_bot_menu_enabled');
+                if (_bm === 'true' || _bm === 'false') window._xbBotMenuEnabled = (_bm === 'true');
+            }
+        } catch (e) {}
+        window.xbFitSubHp3 = fitSub;
+        function later() { setTimeout(fitSub, 30); setTimeout(fitSub, 250); }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', later);
+        else later();
+        window.addEventListener('load', later);
+        window.addEventListener('resize', fitSub);
+        window.addEventListener('orientationchange', later);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) later(); });
+        document.addEventListener('click', later, true);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', fitSub);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(later).catch(function () {});
+        try {
+            var shell = document.querySelector('.xb-ex-topbar-shell');
+            if (shell && window.ResizeObserver) new ResizeObserver(fitSub).observe(shell);
+            if (shell && window.IntersectionObserver) {
+                new IntersectionObserver(function (es) {
+                    if (es.some(function (e) { return e.isIntersecting; })) later();
+                }).observe(shell);
+            }
+            var subEl = document.querySelector('.xb-hdr-sub-hp');
+            if (subEl && window.MutationObserver) {
+                new MutationObserver(function () { if (!busy) later(); })
+                    .observe(subEl, { attributes: true, attributeFilter: ['style'], childList: true, characterData: true, subtree: true });
+            }
+            if (window.MutationObserver) {
+                new MutationObserver(later).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'lang'] });
+            }
+        } catch (e) {}
+        var ticks = 0;
+        var timer = setInterval(function () {
+            fitSub();
+            if (++ticks >= 40) clearInterval(timer);
+        }, 500);
     })();
 </script>
 </body>
