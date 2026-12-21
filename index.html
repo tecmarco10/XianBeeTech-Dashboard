@@ -59946,6 +59946,84 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         window.xbConvertPricesHp = convertPrices;
     })();
 </script>
+
+<style id="xbHeaderWebSamainHp">
+    /* Header HP web = Mini App Telegram (Abie 2026-12-21 09.36):
+       guest saldo 0 / tanpa badge tidak banyak ruang kosong.
+       Nominal rapat ke garis pembatas (rata kanan), mata uang
+       rapat dari garis (rata kiri), grup ikon+badge di tengah
+       kotak, titik hijau chat sejajar lurus tengah ikon.
+       Khusus HP <=959px; PC tidak berubah. */
+    @media (max-width: 959px) {
+        body .xb-hdr-actions .xb-saldo-one .xb-ex-icon-btn.bal {
+            justify-content: flex-end !important; padding: 0 6px 0 2px !important;
+        }
+        body .xb-hdr-actions #topBalanceText { text-align: right !important; }
+        body .xb-hdr-actions .xb-saldo-one button[onclick*="toggleCurrency"] {
+            justify-content: flex-start !important; padding: 0 2px 0 6px !important; gap: 3px !important;
+        }
+        /* titik hijau: di sebelah kanan ikon chat, pusatnya sama
+           tinggi dengan pusat ikon (bukan pojok bawah) */
+        body .xb-ex-row2 > .xb-hdr-chat-btn .xb-chat-fab-dot {
+            position: static !important; bottom: auto !important; right: auto !important;
+            flex: 0 0 auto !important; align-self: center !important;
+            width: 6px !important; height: 6px !important;
+        }
+        /* badge chat tampil: titik hijau sembunyi agar grup
+           ikon|badge tetap muat dan di tengah */
+        body .xb-ex-row2 > .xb-hdr-chat-btn:not(.xb-badge-zero) .xb-chat-fab-dot {
+            display: none !important;
+        }
+    }
+</style>
+
+<style id="xbBldrDescSatuBarisHp">
+    /* Account Builder HP (Abie 2026-12-21): keterangan di bawah
+       judul semua layanan 1 baris saja, font menyesuaikan agar
+       utuh tidak kepotong, teks tidak diubah. Tinggi kepala
+       kotak dikunci sama untuk semua layanan, tidak naik-turun
+       gara-gara keterangan. Khusus HP <=959px; PC tidak berubah. */
+    @media (max-width: 959px) {
+        body .xb-bst-detail110 .xb-bst-dhead-hp {
+            height: 40px !important; min-height: 40px !important; max-height: 40px !important;
+            align-items: center !important; box-sizing: border-box !important;
+        }
+        body .xb-bst-dhead-txt i {
+            white-space: nowrap !important; overflow: visible !important;
+            text-overflow: clip !important; line-height: 1.2 !important;
+            transform-origin: left center !important;
+        }
+    }
+</style>
+<script id="xbBldrDescSatuBarisHpJs">
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        function fit() {
+            if (!isHp()) return;
+            document.querySelectorAll('.xb-bst-dhead-txt i').forEach(function (el) {
+                var avail = el.clientWidth;
+                if (avail < 40) return;
+                el.style.setProperty('transform', 'none', 'important');
+                var size = 10.5;
+                el.style.setProperty('font-size', size + 'px', 'important');
+                var w = el.scrollWidth;
+                if (w > avail) {
+                    size = Math.max(5, Math.floor(size * (avail / w) * 0.98 * 20) / 20);
+                    el.style.setProperty('font-size', size + 'px', 'important');
+                    w = el.scrollWidth;
+                    if (w > avail) el.style.setProperty('transform', 'scaleX(' + (avail / w).toFixed(4) + ')', 'important');
+                }
+            });
+        }
+        window.xbFitBldrDescHp = fit;
+        document.addEventListener('click', function () { setTimeout(fit, 60); setTimeout(fit, 300); }, true);
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', function () { setTimeout(fit, 100); });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit).catch(function () {});
+        var ticks = 0;
+        var timer = setInterval(function () { fit(); if (++ticks >= 120) clearInterval(timer); }, 500);
+    })();
+</script>
 </body>
 </html>
 
