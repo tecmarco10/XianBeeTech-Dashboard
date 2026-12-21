@@ -27680,34 +27680,13 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     tabName = 'profile';
                 }
             }
-            // Kedip pindah tab HP (Abie 2026-12-20): awalnya khusus
-            // Telegram Mini App, ternyata web HP juga kedip. Raster
-            // tertinggal sepersekian detik, panel baru sempat
-            // kosong/bertumpuk. View Transition tanpa animasi
-            // membekukan halaman lama sampai halaman baru siap
-            // digambar, lalu tukar seketika seperti Boost.
-            // Semua HP (web + Telegram); PC tidak diubah.
-            // Swipe gesture sudah punya animasi sendiri, dilewati.
-            const _vpEl = document.getElementById('mainViewport');
-            const _xbHpTab = (window.innerWidth || 1280) <= 959;
-            if (_xbHpTab && window._xbTabTransitioning) { window._xbTabPending = tabName; return; }
-            if (_xbHpTab &&
-                typeof document.startViewTransition === 'function' &&
-                !window._xbTabTransitioning &&
-                !(_vpEl && (_vpEl.classList.contains('page-slide-left') || _vpEl.classList.contains('page-slide-right')))) {
-                window._xbTabTransitioning = true;
-                try {
-                    const _vt = document.startViewTransition(() => { xbSwitchTabNow(tabName); });
-                    const _done = () => {
-                        window._xbTabTransitioning = false;
-                        const _pend = window._xbTabPending; window._xbTabPending = null;
-                        if (_pend && _pend !== tabName) switchTab(_pend);
-                    };
-                    if (_vt && _vt.finished && _vt.finished.then) _vt.finished.then(_done, _done);
-                    else _done();
-                    return;
-                } catch (e) { window._xbTabTransitioning = false; }
-            }
+            // Kedip pindah tab HP (Abie 2026-12-21): View Transition
+            // DICABUT dari jalur pindah tab. Snapshot transisi di
+            // WebView Telegram tetap berkedip/bertumpuk walau tanpa
+            // animasi. Sekarang tukar sinkron dalam frame yang sama;
+            // 5 tab utama HP tetap hidup (keep-alive, blok
+            // xbKeepAliveHpJs di akhir file) jadi tidak ada gambar
+            // ulang dari nol. PC tidak diubah.
             xbSwitchTabNow(tabName);
         }
 
@@ -36444,7 +36423,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             </button>
                         `).join('')}
 
-                        ${isAdmin ? `
+                        ${isAdmin && (window.innerWidth || 1280) > 959 ? `
                             <button type="button" class="xb-prf-menu-row" style="border-color:rgba(192,132,252,0.48);" onclick="openAdminLogoStudioModal('github')">
                                 <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
                                     <span class="xb-prf-menu-ico" style="color:#c084fc;">🎨</span>
@@ -36454,7 +36433,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                     </div>
                                 </div>
                                 <span style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;font-weight:800;color:#38bdf8;flex-shrink:0;">Edit ➔</span>
-                            </button>
+                            </button>` : ''}
+                        ${isAdmin ? `
                             <button type="button" class="xb-prf-menu-row" style="border-color:rgba(56,189,248,0.45);" onclick="switchTab('admin')">
                                 <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
                                     <span class="xb-prf-menu-ico" style="color:#38bdf8;">⚙️</span>
@@ -36470,7 +36450,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
                     <!-- 4. FOOTER ATTRIBUTION -->
                     <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 4px 0 4px;font-family:'JetBrains Mono',monospace;font-size:0.54rem;color:var(--text-muted);">
-                        <span>POWERED BY ABIE HARYATMO</span>
+                        ${(window.innerWidth || 1280) > 959 ? '<span>POWERED BY ABIE HARYATMO</span>' : '<span></span>'}
                         <button type="button" class="xb-prf-admin-lock" onclick="switchTab('admin')" style="background:transparent;border:none;color:var(--text-muted);opacity:0.4;cursor:pointer;font-size:0.70rem;padding:2px 4px;" title="Admin Access">🔒</button>
                     </div>
                 </div>
@@ -36584,6 +36564,15 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         action: "execAdminCmd('open_creator_studio')"
                     },
                     ...(xbCcHp ? [{
+                        icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a10 10 0 1 1 10-10c0 2.2-1.8 4-4 4h-2.5a2.5 2.5 0 0 0-1.8 4.2c.5.6.3 1.8-.7 1.8z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor"/></svg>`,
+                        accent: '#c084fc',
+                        title: 'Live Logo Studio',
+                        sub: 'Change GitHub & Brand Logo + Adjust Size',
+                        badge: 'Edit',
+                        badgeColor: '#c084fc',
+                        span2: true,
+                        action: "openAdminLogoStudioModal('github')"
+                    }, {
                         icon: svgIco.flash,
                         accent: '#fbbf24',
                         title: 'GitHub Flash Sale',
@@ -58863,6 +58852,305 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 new MutationObserver(fitAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
             }
         } catch (e) {}
+    })();
+</script>
+<style id="xbGearKeepAliveHp">
+    /* Paket Abie 2026-12-21 07.48 + IDR 07.49, HP saja <=959px:
+       1) gear header hilang (admin = brand + 3 kotak sama rata),
+       2) keterangan brand utuh, 6) toggle USDT/IDR balik di kotak
+       saldo. PC tidak berubah. */
+    @media (max-width: 959px) {
+        /* 1) Gear/setting header dihapus untuk semua peran di HP.
+           Command Center dibuka dari kotak di Profile. */
+        body .xb-hdr-actions #topAdminBtn,
+        body.xb-is-admin .xb-hdr-actions #topAdminBtn { display: none !important; }
+        /* 2) Ruang bekas gear sebagian ke brand agar keterangan
+           punya margin; logo/judul tidak diubah. */
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap {
+            flex-basis: 150px !important; width: 150px !important;
+            min-width: 150px !important; max-width: 150px !important;
+        }
+        @media (max-width: 370px) {
+            body .xb-ex-row1 > div.xb-hdr-brand-wrap {
+                flex-basis: 144px !important; width: 144px !important;
+                min-width: 144px !important; max-width: 144px !important;
+            }
+        }
+        body .xb-ex-row1 > div.xb-hdr-brand-wrap .xb-hdr-sub-hp {
+            overflow: visible !important; text-overflow: clip !important;
+            white-space: nowrap !important;
+        }
+        /* 6) Baris label mata uang = tombol ganti USDT/IDR */
+        #xbSaldoCurrRow { cursor: pointer !important; padding: 1px 6px !important; margin: -1px 0 !important; }
+        #xbSaldoCurrRow:active { opacity: .65 !important; }
+        .xb-hdr-actions #topBalanceText { overflow: visible !important; text-overflow: clip !important; }
+    }
+</style>
+<script id="xbGearKeepAliveHpJs">
+    /* HP saja: fit header anti-gagal + toggle IDR + keep-alive tab. */
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        var TETHER_SVG = '<svg width="12" height="12" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#26A17B"/><path d="M17.922 17.383v-.002c-.11.008-.677.042-1.942.042-1.01 0-1.721-.03-1.971-.042v.003c-3.888-.171-6.79-.848-6.79-1.658 0-.809 2.902-1.486 6.79-1.66v2.644c.254.018.982.061 1.988.061 1.207 0 1.812-.05 1.925-.06v-2.643c3.88.173 6.775.85 6.775 1.658 0 .81-2.895 1.485-6.775 1.657m0-3.59v-2.366h5.414V7.819H8.595v3.608h5.414v2.365c-4.4.202-7.709 1.074-7.709 2.118 0 1.044 3.309 1.915 7.709 2.118v7.582h3.913v-7.584c4.393-.202 7.694-1.073 7.694-2.116 0-1.043-3.301-1.914-7.694-2.117" fill="#ffffff"/></svg>';
+        var RP_SVG = '<svg width="12" height="12" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#0284c7"/><text x="16" y="21" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="13">Rp</text></svg>';
+
+        function curMode() {
+            var cur = document.getElementById('currSwitchText');
+            return cur && cur.textContent.trim() === 'IDR' ? 'IDR' : 'USDT';
+        }
+        /* 6) Logo + label mengikuti mata uang; baris label bisa
+           diketuk untuk ganti USDT <-> IDR (handler lama yang sama,
+           konsisten dengan Profile). Klik nominal tetap ke Wallet. */
+        function syncCurrRow() {
+            try {
+                if (!isHp()) return;
+                var lbl = document.getElementById('xbSaldoCurrLbl');
+                if (!lbl) return;
+                var row = document.getElementById('xbSaldoCurrRow');
+                if (!row) {
+                    row = document.createElement('span');
+                    row.id = 'xbSaldoCurrRow';
+                    var logo = document.createElement('span');
+                    logo.id = 'xbSaldoLogo';
+                    lbl.parentNode.insertBefore(row, lbl);
+                    row.appendChild(logo);
+                    row.appendChild(lbl);
+                }
+                if (!row._xbCurrBound) {
+                    row._xbCurrBound = true;
+                    row.title = 'Switch USDT / IDR';
+                    row.addEventListener('click', function (ev) {
+                        ev.preventDefault(); ev.stopPropagation();
+                        if (typeof toggleCurrency === 'function') toggleCurrency();
+                        setTimeout(fitAll, 30);
+                    });
+                }
+                var mode = curMode();
+                lbl.textContent = mode;
+                var logoEl = document.getElementById('xbSaldoLogo');
+                if (logoEl) {
+                    var want = mode === 'IDR' ? RP_SVG : TETHER_SVG;
+                    if (logoEl._xbMode !== mode) { logoEl.innerHTML = want; logoEl._xbMode = mode; }
+                    logoEl.style.display = 'inline-flex';
+                }
+            } catch (e) {}
+        }
+        /* 2) Fit keterangan: akar gagal kemarin = fit jalan saat
+           header masih tersembunyi di balik splash/login
+           (clientWidth 0 / metrik font belum final), lalu tidak
+           ada pemicu fit ulang saat header tampil di Telegram.
+           Sekarang: ResizeObserver kolom brand + IntersectionObserver
+           + fonts.ready + cek berkala awal + tiap pindah tab. */
+        function fitSub() {
+            try {
+                if (!isHp()) return;
+                var sub = document.querySelector('.xb-hdr-sub-hp');
+                var col = document.querySelector('.xb-hdr-brand-col');
+                if (!sub || !col || !col.clientWidth) return;
+                var avail = col.clientWidth - 2;
+                var size = 6.4;
+                sub.style.setProperty('letter-spacing', '-0.2px', 'important');
+                var textW = function () {
+                    var rg = document.createRange();
+                    rg.selectNodeContents(sub);
+                    return rg.getBoundingClientRect().width;
+                };
+                sub.style.setProperty('font-size', size + 'px', 'important');
+                var guard = 0;
+                while (textW() > avail && size > 4 && guard++ < 40) {
+                    size = Math.round((size - 0.1) * 10) / 10;
+                    sub.style.setProperty('font-size', size + 'px', 'important');
+                }
+            } catch (e) {}
+        }
+        function fitBal() {
+            try {
+                if (!isHp()) return;
+                var bal = document.getElementById('topBalanceText');
+                var btn = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+                if (!bal || !btn || !btn.clientWidth) return;
+                var avail = btn.clientWidth - 6;
+                var size = (window.innerWidth || 390) <= 370 ? 10 : 10.5;
+                bal.style.setProperty('font-size', size + 'px', 'important');
+                var guard = 0;
+                while (bal.scrollWidth > avail && size > 5.5 && guard++ < 40) {
+                    size = Math.round((size - 0.25) * 100) / 100;
+                    bal.style.setProperty('font-size', size + 'px', 'important');
+                }
+            } catch (e) {}
+        }
+        function fitAll() { syncCurrRow(); fitSub(); fitBal(); }
+        window.xbFitHeaderHp2 = fitAll;
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitAll);
+        else fitAll();
+        window.addEventListener('load', fitAll);
+        window.addEventListener('resize', fitAll);
+        window.addEventListener('orientationchange', function () { setTimeout(fitAll, 120); });
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', fitAll);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll).catch(function () {});
+        try {
+            var colEl = document.querySelector('.xb-hdr-brand-col');
+            if (colEl && window.ResizeObserver) new ResizeObserver(fitAll).observe(colEl);
+            var shellEl = document.querySelector('.xb-ex-topbar-shell');
+            if (shellEl && window.IntersectionObserver) {
+                new IntersectionObserver(function (es) {
+                    if (es.some(function (e) { return e.isIntersecting; })) fitAll();
+                }).observe(shellEl);
+            }
+            var curEl = document.getElementById('currSwitchText');
+            if (curEl && window.MutationObserver) {
+                new MutationObserver(function () { syncCurrRow(); fitBal(); })
+                    .observe(curEl, { childList: true, characterData: true, subtree: true });
+            }
+            var balEl = document.getElementById('topBalanceText');
+            if (balEl && window.MutationObserver) {
+                new MutationObserver(fitBal).observe(balEl, { childList: true, characterData: true, subtree: true });
+            }
+        } catch (e) {}
+        var _fitTicks = 0;
+        var _fitTimer = setInterval(function () {
+            fitAll();
+            if (++_fitTicks >= 24) clearInterval(_fitTimer);
+        }, 500);
+
+        /* 5) Keep-alive 5 tab HP: page tetap hidup, pindah tab hanya
+           tukar node sinkron dalam frame yang sama, tanpa View
+           Transition, tanpa animasi, scroll tiap tab dipertahankan.
+           Tab belum pernah dibuka dirender saat idle (sinkron, tidak
+           ada paint di tengah) agar klik pertama pun instan.
+           Cache gugur bila mata uang/bahasa/user berubah, lebih dari
+           30 detik, atau renderViewport dipanggil dari interaksi/
+           refresh (data berubah) di luar jalur pindah tab. */
+        var TABS = ['home', 'boost', 'wallet', 'vault', 'profile'];
+        var cache = {}, scrolls = {}, internal = false, preTimer = null;
+        var origSwitch = window.switchTab;
+        var origRender = window.renderViewport;
+        if (typeof origSwitch !== 'function' || typeof origRender !== 'function') return;
+        function vp() { return document.getElementById('mainViewport'); }
+        function subBox() { return document.getElementById('subTabsContainer'); }
+        function sig() {
+            try {
+                return [typeof currentCurrency !== 'undefined' ? currentCurrency : '',
+                        window.currentLang || localStorage.getItem('xb_lang_mode') || '',
+                        typeof currentUserId !== 'undefined' ? String(currentUserId) : ''].join('|');
+            } catch (e) { return ''; }
+        }
+        function saveCurrent() {
+            var v = vp(), s = subBox();
+            if (!v || TABS.indexOf(activeTab) < 0 || !v.childNodes.length) return;
+            scrolls[activeTab] = window.scrollY || 0;
+            cache[activeTab] = {
+                nodes: Array.prototype.slice.call(v.childNodes),
+                sub: s ? Array.prototype.slice.call(s.childNodes) : [],
+                subDisplay: s ? s.style.display : '',
+                vpClass: v.className, sig: sig(), ts: Date.now()
+            };
+            v.replaceChildren();
+            if (s) s.replaceChildren();
+        }
+        function attach(tab) {
+            var v = vp(), s = subBox(), e = cache[tab];
+            if (!v || !e) return false;
+            delete cache[tab];
+            v.className = e.vpClass;
+            v.replaceChildren.apply(v, e.nodes);
+            if (s) { s.replaceChildren.apply(s, e.sub); s.style.display = e.subDisplay; }
+            activeTab = tab;
+            var drawer = document.getElementById('inPageVaultDrawer');
+            if (drawer) drawer.style.display = 'none';
+            document.querySelectorAll('.bnav-btn').forEach(function (btn) {
+                btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
+            });
+            if (typeof syncDesktopSidebarState === 'function') syncDesktopSidebarState();
+            window.scrollTo(0, scrolls[tab] || 0);
+            fitAll();
+            return true;
+        }
+        function freshSwitch(tab) {
+            internal = true;
+            try { origSwitch(tab); } finally { internal = false; }
+            fitAll();
+        }
+        function dashboardVisible() {
+            try {
+                var shell = document.querySelector('.xb-ex-topbar-shell');
+                if (!shell || shell.getBoundingClientRect().height < 10) return false;
+                if (document.querySelector('.auth-gate-overlay.active')) return false;
+                var v = vp();
+                return Boolean(v && v.childNodes.length);
+            } catch (e) { return false; }
+        }
+        function schedulePreRender() {
+            if (!isHp() || preTimer) return;
+            var run = function () {
+                preTimer = null;
+                if (!isHp() || document.hidden || !dashboardVisible()) return;
+                var missing = TABS.filter(function (t) { return t !== activeTab && !cache[t]; });
+                if (!missing.length) return;
+                var tab = missing[0], prev = activeTab, prevScroll = window.scrollY || 0;
+                if (TABS.indexOf(prev) < 0) return;
+                saveCurrent();
+                internal = true;
+                try {
+                    activeTab = tab; activeSub = 'ALL';
+                    origRender();
+                } catch (e) { /* tab gagal pre-render: render biasa saat diklik */ }
+                internal = false;
+                var v = vp(), s = subBox();
+                if (v && v.childNodes.length) {
+                    cache[tab] = {
+                        nodes: Array.prototype.slice.call(v.childNodes),
+                        sub: s ? Array.prototype.slice.call(s.childNodes) : [],
+                        subDisplay: s ? s.style.display : '',
+                        vpClass: v.className, sig: sig(), ts: Date.now()
+                    };
+                    v.replaceChildren();
+                    if (s) s.replaceChildren();
+                }
+                attach(prev);
+                window.scrollTo(0, prevScroll);
+                schedulePreRender();
+            };
+            if (window.requestIdleCallback) preTimer = requestIdleCallback(run, { timeout: 2500 });
+            else preTimer = setTimeout(run, 900);
+        }
+        window.renderViewport = function () {
+            var r = origRender.apply(this, arguments);
+            if (isHp() && !internal) {
+                Object.keys(cache).forEach(function (k) { delete cache[k]; });
+                schedulePreRender();
+            }
+            return r;
+        };
+        window.switchTab = function (tabName) {
+            var tab = tabName === 'github' ? 'home' : (tabName === 'catalog' ? 'boost' : tabName);
+            if (!isHp()) return origSwitch(tabName);
+            if (TABS.indexOf(tab) < 0) {
+                /* admin/lainnya: gerbang asli tetap yang memutuskan.
+                   Jangan lepas page aktif bila gerbang akan menolak. */
+                if (tab === 'admin') {
+                    var ok = (typeof ADMIN_IDS !== 'undefined' && Array.isArray(ADMIN_IDS)) &&
+                        ADMIN_IDS.includes(String(currentUserId)) &&
+                        (Boolean(localStorage.getItem('xb_session_token')) ||
+                         Boolean(sessionStorage.getItem('xb_admin_secret')));
+                    if (!ok) return origSwitch(tabName);
+                }
+                saveCurrent();
+                freshSwitch(tabName);
+                schedulePreRender();
+                return;
+            }
+            if (tab === activeTab && vp() && vp().childNodes.length) {
+                window.scrollTo(0, 0);
+                return;
+            }
+            saveCurrent();
+            var e = cache[tab];
+            if (e && e.sig === sig() && Date.now() - e.ts < 30000) attach(tab);
+            else { delete cache[tab]; freshSwitch(tab); }
+            schedulePreRender();
+        };
+        window.addEventListener('load', function () { setTimeout(schedulePreRender, 1500); });
+        setTimeout(schedulePreRender, 2500);
     })();
 </script>
 </body>
