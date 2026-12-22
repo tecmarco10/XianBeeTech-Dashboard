@@ -24037,14 +24037,24 @@ function renderXbExBody(forceFull = false) {
             return { text: lines.join('\n'), count: merged.length, rows: rows.length };
         }
         window.xbBuildCatalogTxt = xbBuildCatalogTxt;
-        // 🔗 LINK ONLY: urutan tahun, judul tahun lalu link-link tahun itu,
-        // tahun berikutnya begitu seterusnya, kategori spesial di bawah
-        // (EliteDev, 6Badge satu bagian, Contrib paling bawah).
+        // 🔗 LINK ONLY UNIK: total link = akun unik, sama dengan katalog.
+        // Urutan tahun, judul tahun lalu link-link tahun itu, tahun
+        // berikutnya begitu seterusnya. Akun spesial tampil di TAHUN
+        // ASALNYA saja, tidak dobel di kategori; akun tanpa tahun asal
+        // tampil sekali di kategori spesialnya di bawah (6Badge satu
+        // bagian, Contrib paling bawah). Judul kosong tidak ditulis.
         function xbBuildCatalogLinksTxt() {
             const { merged, rows } = xbCatalogRows();
+            const seen = new Set();
+            const uniqRows = rows.filter(({ uname }) => {
+                const key = uname.toLowerCase();
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
             const lines = [];
             let curSection = null;
-            rows.forEach(({ acc, uname, section }) => {
+            uniqRows.forEach(({ acc, uname, section }) => {
                 if (section !== curSection) {
                     if (curSection !== null) lines.push('');
                     curSection = section;
@@ -24053,7 +24063,7 @@ function renderXbExBody(forceFull = false) {
                 lines.push(acc.url || ('https://github.com/' + uname));
             });
             if (lines.length) lines.push('');
-            return { text: lines.join('\n'), count: merged.length, rows: rows.length };
+            return { text: lines.join('\n'), count: merged.length, rows: uniqRows.length };
         }
         window.xbBuildCatalogLinksTxt = xbBuildCatalogLinksTxt;
 
@@ -30029,7 +30039,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             <div style="display:flex;flex-direction:column;gap:6px;">
                                 <div style="display:flex;flex-direction:column;gap:6px;">
                                     <button type="button" id="xbDownloadCatalogBtnPc" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'full')" style="flex:none;width:100%;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:linear-gradient(135deg,rgba(2,132,199,0.28),rgba(219,39,119,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.62rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📥 ${_dlCatIsId ? `Katalog TXT (${_dlCatCounts.count} Akun Unik)` : `Catalog TXT (${_dlCatCounts.count} Unique)`}</button>
-                                    <button type="button" id="xbDownloadCatalogLinksBtnPc" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'links')" style="flex:none;width:100%;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:linear-gradient(135deg,rgba(5,150,105,0.26),rgba(2,132,199,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.62rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔗 ${_dlCatIsId ? `Link Saja TXT (${_dlCatCounts.rows} Link)` : `Links Only TXT (${_dlCatCounts.rows})`}</button>
+                                    <button type="button" id="xbDownloadCatalogLinksBtnPc" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'links')" style="flex:none;width:100%;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:linear-gradient(135deg,rgba(5,150,105,0.26),rgba(2,132,199,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.62rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔗 ${_dlCatIsId ? `Link Saja TXT (${_dlCatCounts.count} Link)` : `Links Only TXT (${_dlCatCounts.count})`}</button>
                                 </div>
                                 <button type="button" class="xb-pv-btn" style="width:100%;height:33px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="window._xbPvApi.exportAllTxt()">
                                     <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
@@ -34891,7 +34901,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     <!-- 📥 DOWNLOAD KATALOG TXT STOK LIVE: 2 tombol di Assets (bukan Market) -->
                     <div style="display:flex;gap:6px;">
                         <button type="button" id="xbDownloadCatalogBtn" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'full')" style="flex:1;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:linear-gradient(135deg,rgba(2,132,199,0.28),rgba(219,39,119,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.64rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📥 ${_catIsId ? `Katalog TXT (${_catCounts.count} Akun Unik)` : `Catalog TXT (${_catCounts.count} Unique)`}</button>
-                        <button type="button" id="xbDownloadCatalogLinksBtn" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'links')" style="flex:1;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:linear-gradient(135deg,rgba(5,150,105,0.26),rgba(2,132,199,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.64rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔗 ${_catIsId ? `Link Saja TXT (${_catCounts.rows} Link)` : `Links Only TXT (${_catCounts.rows})`}</button>
+                        <button type="button" id="xbDownloadCatalogLinksBtn" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'links')" style="flex:1;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:linear-gradient(135deg,rgba(5,150,105,0.26),rgba(2,132,199,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.64rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔗 ${_catIsId ? `Link Saja TXT (${_catCounts.count} Link)` : `Links Only TXT (${_catCounts.count})`}</button>
                     </div>
 
                     <!-- 2. 3-SEGMENT VAULT SWITCHER (ACCOUNTS • BOOSTS • FREE TOOLS) -->
