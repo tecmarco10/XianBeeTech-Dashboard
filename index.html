@@ -31537,21 +31537,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         }
 
         function copyFullCredentialBlock(idx) {
-            const vault = JSON.parse(localStorage.getItem('xb_purchased_vault') || '[]');
-            const e = vault[idx];
-            if (!e) return;
-            const platKey = String(e.platform || 'github').toLowerCase();
-            const parts = [
-                `Platform: ${platKey.toUpperCase()}`,
-                `Username: ${e.username}`,
-                `Password: ${e.password}`,
-                `2FA Secret: ${e.twofa}`
-            ];
-            if (e.email && e.email !== '-') parts.push(`Email: ${e.email}`);
-            if (e.extraCred && e.extraCred !== '-') parts.push(`${getVaultExtraCredLabel(platKey)}: ${e.extraCred}`);
-            if (e.url) parts.push(`URL: ${e.url}`);
-            navigator.clipboard.writeText(parts.join('\n'));
-            showToast(`Copied all credentials for ${e.username}!`);
+            copyCredentialOnly(idx);
         }
 
         async function showInline2faOtp(secret, targetDomId) {
@@ -31566,98 +31552,135 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             }
         }
 
+
+        // ===== Credential satu kotak + Copy + Bagikan Telegram (contoh disetujui Abie 2026-12-22) =====
+        function xbCredEsc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+        function xbShortInvoice(inv){
+            const v=String(inv||'').trim();
+            if(/^INV-XIAN-\d{5}$/.test(v)) return v;
+            if(!v) return 'INV-XIAN-00000';
+            let h=0; for(let i=0;i<v.length;i++){h=((h*31)+v.charCodeAt(i))%90000;}
+            return 'INV-XIAN-'+String(10000+h);
+        }
+        function xbOrderedVia(entry){
+            const src=String((entry&&(entry.order_source||entry.orderSource||entry.source))||'').toLowerCase();
+            return (src==='telegram_bot'||src==='telegram'||src==='bot') ? 'Telegram Bot' : 'Web';
+        }
+        function xbCredLines(e){
+            const lines=[`Username: ${e.username||''}`,`Password: ${e.password||''}`];
+            if(e.twofa && e.twofa!=='-') lines.push(`2FA/Recovery: ${e.twofa}`);
+            if(e.email && e.email!=='-') lines.push(`Email: ${e.email}`);
+            if(e.extraCred && e.extraCred!=='-') lines.push(`${getVaultExtraCredLabel(e.platform)}: ${e.extraCred}`);
+            return lines;
+        }
+        function xbCopyText(t,msg){
+            const done=()=>showToast(msg);
+            if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(()=>xbCopyFallback(t,done));}
+            else xbCopyFallback(t,done);
+        }
+        function xbCopyFallback(t,done){
+            const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+            document.body.appendChild(ta);ta.select();
+            try{document.execCommand('copy');done();}catch(e){showToast('Copy gagal, tekan lama teksnya');}
+            document.body.removeChild(ta);
+        }
+        function copyCredentialOnly(idx){
+            const vault=JSON.parse(localStorage.getItem('xb_purchased_vault')||'[]');
+            const e=vault[idx]; if(!e) return;
+            xbCopyText(xbCredLines(e).join('\n'),'Credential ke-copy ✓');
+        }
+        function shareCredentialTelegram(idx){
+            const vault=JSON.parse(localStorage.getItem('xb_purchased_vault')||'[]');
+            const e=vault[idx]; if(!e) return;
+            const plat=String(e.platform||'github').toLowerCase();
+            const service=plat==='github'?`GitHub Year ${e.category||''}`.trim():`${plat.toUpperCase()} ${e.category||''}`.trim();
+            const via=xbOrderedVia(e);
+            const shareText=[
+                '📦 ORDER COMPLETED',
+                '━━━━━━━━━━━━━━━━━━━━',
+                `🔸 Invoice: ${xbShortInvoice(e.invoice)}`,
+                `🔸 Acc ID: ${e.category||''}-${e.username||''}`,
+                `🔸 Service: ${service}`,
+                `🔸 Ordered via: ${via==='Web'?'Web':'@XianBeeTechStore_Bot'}`,
+                '━━━━━━━━━━━━━━━━━━━━',
+                '🔐 CREDENTIALS:',
+                xbCredLines(e).join('\n'),
+                '━━━━━━━━━━━━━━━━━━━━',
+                '⚠️ Please secure your account immediately!',
+                '🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.',
+                '━━━━━━━━━━━━━━━━━━━━',
+                '🛡️ Engineered by Abie Haryatmo',
+                '🤝 Powered by XianBee-Tech',
+                '🤖 Bot: @XianBeeTechStore_Bot'
+            ].join('\n');
+            window.open('https://t.me/share/url?url='+encodeURIComponent('https://xianbeetech.loc.cc')+'&text='+encodeURIComponent(shareText),'_blank');
+        }
+        function xbCredQuoteHtml(entry,idx,showPass){
+            const rows=[
+                ['Username',entry.username,'username'],
+                ['Password',(showPass===false?'••••••••••••':entry.password),'password']
+            ];
+            if(entry.twofa&&entry.twofa!=='-') rows.push(['2FA/Recovery',entry.twofa,'twofa']);
+            if(entry.email&&entry.email!=='-') rows.push(['Email',entry.email,'email']);
+            if(entry.extraCred&&entry.extraCred!=='-') rows.push([getVaultExtraCredLabel(entry.platform),(showPass===false?'••••••••••••••••':entry.extraCred),'extraCred']);
+            return `<div style="border-left:3px solid #22d3ee;background:var(--bg-input);border-radius:0 12px 12px 0;padding:8px 8px 6px;font-family:'JetBrains Mono',monospace;font-size:0.78rem;line-height:1.55;word-break:break-all;">`+
+                rows.map(r=>`<div onclick="copyVaultFieldByIdx(${idx},'${r[2]}','${xbCredEsc(r[0])}')" title="Tap to copy" style="display:flex;gap:8px;padding:7px 6px;border-radius:8px;cursor:pointer;align-items:baseline;"><span style="color:var(--text-muted);flex:0 0 104px;font-size:0.7rem;white-space:nowrap;">${xbCredEsc(r[0])}</span><span style="flex:1;font-weight:700;color:var(--text-primary);min-width:0;">${xbCredEsc(r[1])}</span><span style="color:#31566b;">⧉</span></div>`).join('')+
+            `</div>`;
+        }
+        function xbCredMetaHtml(entry){
+            return `<div style="padding:4px 2px 2px;font-size:0.78rem;line-height:2;font-family:'Plus Jakarta Sans',sans-serif;">
+                <div><span style="color:var(--text-muted);display:inline-block;width:92px;">Invoice</span><span style="font-weight:700;color:var(--text-primary);">${xbShortInvoice(entry.invoice)}</span></div>
+                <div><span style="color:var(--text-muted);display:inline-block;width:92px;">Acc ID</span><span style="font-weight:700;color:var(--text-primary);">${xbCredEsc(entry.category||'')}-${xbCredEsc(entry.username||'')}</span></div>
+                <div><span style="color:var(--text-muted);display:inline-block;width:92px;">Ordered via</span><span style="font-weight:700;color:var(--text-primary);">${xbOrderedVia(entry)}</span></div>
+            </div>`;
+        }
+        function xbCredButtonsHtml(idx){
+            return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+                <button type="button" onclick="copyCredentialOnly(${idx})" style="border:1px solid #1d4b63;border-radius:12px;padding:13px 8px;font:inherit;font-size:0.82rem;font-weight:800;cursor:pointer;background:#0e2a3a;color:#7dd3fc;">⧉&nbsp; Copy Credential</button>
+                <button type="button" onclick="shareCredentialTelegram(${idx})" style="border:0;border-radius:12px;padding:13px 8px;font:inherit;font-size:0.82rem;font-weight:800;cursor:pointer;background:#229ed9;color:#fff;">✈&nbsp; Bagikan ke Telegram</button>
+            </div>`;
+        }
+
         function renderCredentialCardHtml(entry, idx) {
             const safeSecret = String(entry.twofa || '').replace(/[^A-Za-z2-7]/g, '');
             const otpDomId = `inline_otp_${idx}_${Math.floor(Math.random()*9999)}`;
-            const accIdStr = `${entry.category}-${entry.username}`;
+            const plat = String(entry.platform || 'github').toLowerCase();
+            const service = plat === 'github' ? `GitHub Year ${entry.category || ''}`.trim() : `${plat.toUpperCase()} ${entry.category || ''}`.trim();
             return `
-                <div class="item-card" style="border:1px solid var(--border-focus);border-left:4px solid var(--success);background:var(--bg-card);margin-bottom:10px;padding:10px 11px;gap:8px;">
-                    <!-- BARIS PALING ATAS: KIRI TANGGAL & BADGE WEB, KANAN HARGA (CUKUP 1 KALI DI ATAS) -->
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;min-width:0;">
-                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.61rem;font-weight:700;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                            🕒 ${entry.date} • <b style="color:var(--accent-cyan);">Assets Delivery</b>
-                        </span>
+                <div class="item-card" style="border:1px solid var(--border-focus);border-left:4px solid var(--success);background:var(--bg-card);margin-bottom:10px;padding:14px;gap:8px;">
+                    <div style="display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border-subtle);">
+                        <div style="width:38px;height:38px;border-radius:10px;background:var(--bg-input);border:1px solid var(--border-subtle);display:grid;place-items:center;font-size:19px;flex-shrink:0;">📦</div>
+                        <div style="min-width:0;flex:1;">
+                            <div style="font-size:0.95rem;font-weight:800;letter-spacing:.4px;color:var(--text-primary);">ORDER COMPLETED</div>
+                            <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${xbCredEsc(service)}</div>
+                        </div>
+                        <div style="font-size:0.6rem;font-weight:800;letter-spacing:1px;color:#34d399;border:1px solid #14532d;background:#06251a;padding:4px 8px;border-radius:99px;flex-shrink:0;">● PAID</div>
                         <div class="price-chip" style="padding:3px 8px;font-size:0.66rem;border-radius:7px;flex-shrink:0;">$${entry.priceUsdt} USDT</div>
                     </div>
-
-                    <!-- KOTAK DALAM KOTAK 3D MENYATU (INV, ID, USERNAME, PASSWORD, 2FA + TOMBOL COPY/TXT/GITHUB DI DALAMNYA) -->
-                    <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-left:4px solid var(--accent-cyan);border-radius:11px;padding:9px 10px;display:flex;flex-direction:column;gap:5px;font-family:'JetBrains Mono',monospace;font-size:0.71rem;box-shadow:inset 0 1px 0 rgba(255,255,255,0.04);">
-                        <div style="display:flex;align-items:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                            <span style="color:var(--text-muted);font-weight:700;display:inline-block;width:68px;flex-shrink:0;">INV</span>
-                            <span style="color:var(--text-muted);font-weight:700;margin-right:6px;">:</span>
-                            <span style="color:var(--success);font-weight:800;overflow:hidden;text-overflow:ellipsis;">${entry.invoice}</span>
-                        </div>
-
-                        <div style="display:flex;align-items:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:5px;border-bottom:1px dashed var(--border-subtle);">
-                            <span style="color:var(--text-muted);font-weight:700;display:inline-block;width:68px;flex-shrink:0;">ID</span>
-                            <span style="color:var(--text-muted);font-weight:700;margin-right:6px;">:</span>
-                            <span style="color:var(--accent-cyan);font-weight:800;overflow:hidden;text-overflow:ellipsis;">${accIdStr}</span>
-                        </div>
-
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;padding-top:2px;">
-                            <div style="display:flex;align-items:center;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                <span style="color:var(--text-muted);font-weight:700;display:inline-block;width:68px;flex-shrink:0;">Username</span>
-                                <span style="color:var(--text-muted);font-weight:700;margin-right:6px;">:</span>
-                                <span style="color:var(--text-primary);font-weight:800;overflow:hidden;text-overflow:ellipsis;">${entry.username}</span>
-                            </div>
-                            <button type="button" class="top-pill" style="padding:2px 7px;font-size:0.6rem;border-radius:6px;flex-shrink:0;" onclick="copyVaultFieldByIdx(${idx}, 'username', 'Username')">📋</button>
-                        </div>
-
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">
-                            <div style="display:flex;align-items:center;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                <span style="color:var(--text-muted);font-weight:700;display:inline-block;width:68px;flex-shrink:0;">Password</span>
-                                <span style="color:var(--text-muted);font-weight:700;margin-right:6px;">:</span>
-                                <span style="color:var(--text-primary);font-weight:800;overflow:hidden;text-overflow:ellipsis;">${entry.password}</span>
-                            </div>
-                            <button type="button" class="top-pill" style="padding:2px 7px;font-size:0.6rem;border-radius:6px;flex-shrink:0;" onclick="copyVaultFieldByIdx(${idx}, 'password', 'Password')">📋</button>
-                        </div>
-
-                        ${entry.twofa && entry.twofa !== '-' ? `
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">
-                                <div style="display:flex;align-items:center;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                    <span style="color:var(--text-muted);font-weight:700;display:inline-block;width:68px;flex-shrink:0;">2FA Key</span>
-                                    <span style="color:var(--text-muted);font-weight:700;margin-right:6px;">:</span>
-                                    <span style="color:var(--accent-cyan);font-weight:800;overflow:hidden;text-overflow:ellipsis;">${entry.twofa}</span>
-                                </div>
-                                <button type="button" class="top-pill" style="padding:2px 7px;font-size:0.6rem;border-radius:6px;flex-shrink:0;" onclick="copyVaultFieldByIdx(${idx}, 'twofa', '2FA Key')">📋</button>
-                            </div>
+                    ${xbCredMetaHtml(entry)}
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 2px 7px;font-size:0.68rem;font-weight:800;letter-spacing:1.4px;color:#22d3ee;">
+                        <span>🔐 CREDENTIALS</span>
+                        <span style="letter-spacing:0;font-weight:600;color:var(--text-muted);">tap baris = copy</span>
+                    </div>
+                    ${xbCredQuoteHtml(entry, idx, true)}
+                    <p style="font-size:0.75rem;color:#fbbf24;line-height:1.55;margin:11px 2px 2px;">⚠️ Please secure your account immediately!</p>
+                    <p style="font-size:0.75rem;color:var(--text-muted);line-height:1.55;margin:4px 2px 0;font-style:italic;">🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.</p>
+                    ${xbCredButtonsHtml(idx)}
+                    <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;font-family:'Plus Jakarta Sans',sans-serif;">
+                        ${safeSecret.length >= 8 ? `
+                            <button class="btn-ui primary" id="${otpDomId}" style="width:100%;padding:7px 8px;font-size:0.70rem;border-radius:8px;min-width:0;" onclick="showInline2faOtp('${safeSecret}', '${otpDomId}')">
+                                🔑 Get Live 6-Digit 2FA OTP (30s)
+                            </button>
                         ` : ''}
-
-                        ${entry.email && entry.email !== '-' ? `
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">
-                                <div style="display:flex;align-items:center;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                    <span style="color:var(--text-muted);font-weight:700;display:inline-block;width:68px;flex-shrink:0;">${String(entry.platform || '').toLowerCase() === 'cex' ? 'Outlook' : 'Email'}</span>
-                                    <span style="color:var(--text-muted);font-weight:700;margin-right:6px;">:</span>
-                                    <span style="color:#38bdf8;font-weight:800;overflow:hidden;text-overflow:ellipsis;">${entry.email}</span>
-                                </div>
-                                <button type="button" class="top-pill" style="padding:2px 7px;font-size:0.6rem;border-radius:6px;flex-shrink:0;" onclick="copyVaultFieldByIdx(${idx}, 'email', 'Email')">📋</button>
-                            </div>
-                        ` : ''}
-
-                        ${entry.extraCred && entry.extraCred !== '-' ? `
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">
-                                <div style="display:flex;align-items:center;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                    <span style="color:var(--text-muted);font-weight:700;display:inline-block;width:68px;flex-shrink:0;">${getVaultExtraCredLabel(entry.platform)}</span>
-                                    <span style="color:var(--text-muted);font-weight:700;margin-right:6px;">:</span>
-                                    <span style="color:#fbbf24;font-weight:800;overflow:hidden;text-overflow:ellipsis;">${entry.extraCred}</span>
-                                </div>
-                                <button type="button" class="top-pill" style="padding:2px 7px;font-size:0.6rem;border-radius:6px;flex-shrink:0;" onclick="copyVaultFieldByIdx(${idx}, 'extraCred', '${getVaultExtraCredLabel(entry.platform)}')">📋</button>
-                            </div>
-                        ` : ''}
-
-                        <!-- TOMBOL OTP, COPY ALL, SAVE .TXT & LINK -->
-                        <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;padding-top:7px;border-top:1px solid var(--border-subtle);font-family:'Plus Jakarta Sans',sans-serif;">
-                            ${safeSecret.length >= 8 ? `
-                                <button class="btn-ui primary" id="${otpDomId}" style="width:100%;padding:7px 8px;font-size:0.70rem;border-radius:8px;min-width:0;" onclick="showInline2faOtp('${safeSecret}', '${otpDomId}')">
-                                    🔑 Get Live 6-Digit 2FA OTP (30s)
-                                </button>
-                            ` : ''}
-                            <div style="display:grid;grid-template-columns:repeat(${entry.url ? 3 : 2},minmax(0,1fr));gap:6px;">
-                                <button class="btn-ui secondary" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;" onclick="copyFullCredentialBlock(${idx})">📋 Copy All</button>
-                                <button class="btn-ui buy-now" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;" onclick="downloadCredentialTxt(${idx})">💾 Save .TXT</button>
-                                ${entry.url ? `<a href="${entry.url}" target="_blank" rel="noopener" class="btn-ui secondary" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;">🌐 ${String(entry.platform || 'github') === 'github' ? 'GitHub' : 'Profile'}</a>` : ''}
-                            </div>
+                        <div style="display:grid;grid-template-columns:repeat(${entry.url ? 2 : 1},minmax(0,1fr));gap:6px;">
+                            <button class="btn-ui buy-now" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;" onclick="downloadCredentialTxt(${idx})">💾 Save .TXT</button>
+                            ${entry.url ? `<a href="${entry.url}" target="_blank" rel="noopener" class="btn-ui secondary" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;">🌐 ${String(entry.platform || 'github') === 'github' ? 'GitHub' : 'Profile'}</a>` : ''}
                         </div>
+                    </div>
+                    <div style="border-top:1px solid var(--border-subtle);margin-top:12px;padding-top:10px;font-size:0.75rem;line-height:1.9;color:var(--text-secondary);">
+                        🛡️ Engineered by Abie Haryatmo<br>
+                        🤝 Powered by XianBee-Tech<br>
+                        🤖 Bot : <a href="https://t.me/XianBeeTechStore_Bot" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;font-weight:700;">@XianBeeTechStore_Bot</a>
                     </div>
                 </div>
             `;
@@ -34163,7 +34186,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                         <span class="xb-ex-chip ${tierCls}" style="${!isGh ? `color:${platAccent};border-color:${platAccent}66;` : ''}">${platBadgeTxt}</span>
                                     </div>
                                     <div style="font-family:'JetBrains Mono',monospace;font-size:0.53rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                        ${entry.category} • ${entry.invoice || '-'} • ${fmtPrice(entry.priceUsdt || 0)}
+                                        ${entry.category} • ${xbShortInvoice(entry.invoice)} • ${fmtPrice(entry.priceUsdt || 0)}
                                     </div>
                                 </div>
                             </div>
@@ -34190,9 +34213,10 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
                         <div style="display:grid;grid-template-columns:1.45fr 1fr 0.85fr;gap:5px;">
                             <button type="button" class="btn-ui primary" style="min-width:0;padding:7px 4px;font-size:0.64rem;border-radius:8px;white-space:nowrap;" onclick="openVaultAccountDetail(${idx})">🔍 Inspect &amp; Creds</button>
-                            <button type="button" class="btn-ui secondary" style="min-width:0;padding:7px 4px;font-size:0.64rem;border-radius:8px;white-space:nowrap;" onclick="copyFullCredentialBlock(${idx})">📋 Copy</button>
+                            <button type="button" class="btn-ui secondary" style="min-width:0;padding:7px 4px;font-size:0.64rem;border-radius:8px;white-space:nowrap;" onclick="copyCredentialOnly(${idx})">⧉ Copy Credential</button>
                             <button type="button" class="btn-ui buy-now" style="min-width:0;padding:7px 4px;font-size:0.64rem;border-radius:8px;white-space:nowrap;" onclick="downloadCredentialTxt(${idx})">💾 .TXT</button>
                         </div>
+                        <button type="button" onclick="shareCredentialTelegram(${idx})" style="width:100%;border:0;border-radius:12px;padding:12px 8px;font:inherit;font-size:0.8rem;font-weight:800;cursor:pointer;background:#229ed9;color:#fff;">✈&nbsp; Bagikan ke Telegram</button>
                     </div>
                 `;
             }).join('');
@@ -34269,56 +34293,34 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
                     <!-- 2. ENCRYPTED CREDENTIALS CARD -->
                     <div class="xb-wal-card" style="display:flex;flex-direction:column;gap:7px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <span style="font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:800;color:#38bdf8;">🔐 FULL ACCOUNT CREDENTIALS</span>
-                            <span style="font-family:'JetBrains Mono',monospace;font-size:0.56rem;color:#34d399;font-weight:800;">${entry.invoice || '-'}</span>
+                        <div style="display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--border-subtle);">
+                            <div style="width:38px;height:38px;border-radius:10px;background:var(--bg-input);border:1px solid var(--border-subtle);display:grid;place-items:center;font-size:19px;flex-shrink:0;">📦</div>
+                            <div style="min-width:0;flex:1;">
+                                <div style="font-size:0.95rem;font-weight:800;letter-spacing:.4px;color:var(--text-primary);">ORDER COMPLETED</div>
+                                <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${isGh ? `GitHub Year ${entry.category || ''}` : platNameDisp}</div>
+                            </div>
+                            <div style="font-size:0.6rem;font-weight:800;letter-spacing:1px;color:#34d399;border:1px solid #14532d;background:#06251a;padding:4px 8px;border-radius:99px;flex-shrink:0;">● PAID</div>
+                            <button type="button" class="xb-adm-mini-btn" onclick="window._vltState.showPass=!window._vltState.showPass; renderViewport();">${st.showPass ? '🙈' : '👁️'}</button>
                         </div>
-
-                        <div class="xb-vlt-cred-row">
-                            <span style="color:var(--text-muted);min-width:68px;">${isCex ? 'CEX Email' : (isMail ? 'Email' : 'Username')}</span>
-                            <b style="color:var(--text-primary);flex:1;overflow:hidden;text-overflow:ellipsis;">${entry.username}</b>
-                            <button type="button" class="xb-adm-mini-btn" style="color:#38bdf8;" onclick="copyVaultFieldByIdx(${idx}, 'username', '${isCex ? 'CEX Email' : (isMail ? 'Email' : 'Username')}')">📋</button>
+                        ${xbCredMetaHtml(entry)}
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 2px 0;font-size:0.68rem;font-weight:800;letter-spacing:1.4px;color:#22d3ee;">
+                            <span>🔐 CREDENTIALS</span>
+                            <span style="letter-spacing:0;font-weight:600;color:var(--text-muted);">tap baris = copy</span>
                         </div>
-
-                        <div class="xb-vlt-cred-row">
-                            <span style="color:var(--text-muted);min-width:68px;">${isCex ? 'CEX Pass' : 'Password'}</span>
-                            <b style="color:var(--text-primary);flex:1;overflow:hidden;text-overflow:ellipsis;">${st.showPass ? entry.password : maskedPass}</b>
-                            <div style="display:flex;gap:4px;flex-shrink:0;">
-                                <button type="button" class="xb-adm-mini-btn" onclick="window._vltState.showPass=!window._vltState.showPass; renderViewport();">${st.showPass ? '🙈' : '👁️'}</button>
-                                <button type="button" class="xb-adm-mini-btn" style="color:#38bdf8;" onclick="copyVaultFieldByIdx(${idx}, 'password', '${isCex ? 'CEX Pass' : 'Password'}')">📋</button>
-                            </div>
-                        </div>
-
-                        ${entry.twofa && entry.twofa !== '-' ? `
-                            <div class="xb-vlt-cred-row">
-                                <span style="color:var(--text-muted);min-width:68px;">2FA Key</span>
-                                <b style="color:#34d399;flex:1;overflow:hidden;text-overflow:ellipsis;">${entry.twofa}</b>
-                                <button type="button" class="xb-adm-mini-btn" style="color:#38bdf8;" onclick="copyVaultFieldByIdx(${idx}, 'twofa', '2FA Key')">📋</button>
-                            </div>
-                        ` : ''}
-
-                        ${entry.email && entry.email !== '-' ? `
-                            <div class="xb-vlt-cred-row">
-                                <span style="color:var(--text-muted);min-width:68px;">${isCex ? 'Outlook' : 'Email'}</span>
-                                <b style="color:#38bdf8;flex:1;overflow:hidden;text-overflow:ellipsis;">${entry.email}</b>
-                                <button type="button" class="xb-adm-mini-btn" style="color:#38bdf8;" onclick="copyVaultFieldByIdx(${idx}, 'email', '${isCex ? 'Outlook Email' : 'Email'}')">📋</button>
-                            </div>
-                        ` : ''}
-
-                        ${entry.extraCred && entry.extraCred !== '-' ? `
-                            <div class="xb-vlt-cred-row">
-                                <span style="color:var(--text-muted);min-width:62px;">${getVaultExtraCredLabel(entry.platform)}</span>
-                                <b style="color:#fbbf24;flex:1;overflow:hidden;text-overflow:ellipsis;">${st.showPass ? entry.extraCred : '••••••••••••••••'}</b>
-                                <button type="button" class="xb-adm-mini-btn" style="color:#38bdf8;" onclick="copyVaultFieldByIdx(${idx}, 'extraCred', '${getVaultExtraCredLabel(entry.platform)}')">📋</button>
-                            </div>
-                        ` : ''}
-
-                        <div style="display:grid;grid-template-columns:repeat(${entry.url || !entry.platform || entry.platform === 'github' ? 3 : 2},minmax(0,1fr));gap:5px;margin-top:3px;">
-                            <button type="button" class="btn-ui secondary" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;" onclick="copyFullCredentialBlock(${idx})">📋 Copy All</button>
+                        ${xbCredQuoteHtml(entry, idx, st.showPass)}
+                        <p style="font-size:0.75rem;color:#fbbf24;line-height:1.55;margin:4px 2px 0;">⚠️ Please secure your account immediately!</p>
+                        <p style="font-size:0.75rem;color:var(--text-muted);line-height:1.55;margin:0 2px;font-style:italic;">🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.</p>
+                        ${xbCredButtonsHtml(idx)}
+                        <div style="display:grid;grid-template-columns:repeat(${entry.url || !entry.platform || entry.platform === 'github' ? 2 : 1},minmax(0,1fr));gap:5px;margin-top:3px;">
                             <button type="button" class="btn-ui buy-now" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;" onclick="downloadCredentialTxt(${idx})">💾 Save .TXT</button>
                             ${(entry.url || !entry.platform || entry.platform === 'github') ? `
                                 <a href="${entry.url || ('https://github.com/' + entry.username)}" target="_blank" rel="noopener" class="btn-ui primary" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;">🌐 Open Link</a>
                             ` : ''}
+                        </div>
+                        <div style="border-top:1px solid var(--border-subtle);margin-top:6px;padding-top:10px;font-size:0.75rem;line-height:1.9;color:var(--text-secondary);">
+                            🛡️ Engineered by Abie Haryatmo<br>
+                            🤝 Powered by XianBee-Tech<br>
+                            🤖 Bot : <a href="https://t.me/XianBeeTechStore_Bot" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;font-weight:700;">@XianBeeTechStore_Bot</a>
                         </div>
                     </div>
 
