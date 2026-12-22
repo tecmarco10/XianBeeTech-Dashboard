@@ -50181,6 +50181,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             const cartBar = document.getElementById('floatingCartBar');
                             const dock = document.querySelector('.xb-ex-dock');
                             if (window.innerWidth <= 959 && document.body.classList.contains('xb-cart-bar-open') &&
+                                !document.querySelector('.xb-vlt-detail-compact') &&
                                 cartBar && dock && cartBar.getBoundingClientRect().height > 0) {
                                 const footerTopOffset = window.innerHeight - dock.getBoundingClientRect().top;
                                 const exactPad = footerTopOffset + 6 + cartBar.getBoundingClientRect().height + 6 - 2;
@@ -59567,17 +59568,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     rg2.selectNodeContents(tag);
                     tagR = rg2.getBoundingClientRect();
                 }
-                /* nominal besar muat utuh di kotaknya */
-                var balTxt = document.getElementById('topBalanceText');
-                if (balTxt) {
-                    var bAvail = balR.width - 4;
-                    var bSize = parseFloat(getComputedStyle(balTxt).fontSize) || 10.5;
-                    var guard = 0;
-                    while (balTxt.scrollWidth > bAvail && bSize > 5.5 && guard++ < 40) {
-                        bSize = Math.round((bSize - 0.25) * 100) / 100;
-                        balTxt.style.setProperty('font-size', bSize + 'px', 'important');
-                    }
-                }
+                /* nominal: satu penulis xbFitSaldoHp (sinkron,
+                   posisi USDT/IDR persis sama, tanpa frame bertumpuk) */
+                if (typeof window.xbFitSaldoHp === 'function') window.xbFitSaldoHp();
                 /* search rata ujung teks MARKETPLACE */
                 var searchW = tagR.right - r2.left;
                 if (Math.abs((parseFloat(search.style.width) || 0) - searchW) > 0.6) {
@@ -60177,29 +60170,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         tr = textW();
                     }
                 }
-                /* saldo besar (IDR 224.029.615) utuh di kotak sempit:
-                   kecilkan font nominal sampai muat, jangan kepotong */
-                var balTxt = document.getElementById('topBalanceText');
-                if (balTxt) {
-                    var balW = bal.getBoundingClientRect().width;
-                    var bAvail = balW - 5;
-                    balTxt.style.setProperty('font-size', '10.5px', 'important');
-                    var bSize = 10.5;
-                    var guard = 0;
-                    balTxt.style.setProperty('transform', 'none', 'important');
-                    while (balTxt.getBoundingClientRect().width > bAvail && bSize > 5 && guard++ < 30) {
-                        bSize = Math.round((bSize - 0.25) * 100) / 100;
-                        balTxt.style.setProperty('font-size', bSize + 'px', 'important');
-                    }
-                    /* fit lama bisa mereset font nominal ke lantai
-                       5.5px sesudah ini; scaleX mengunci teks tetap
-                       muat utuh di kotak sempit (lebar Telegram) */
-                    var bw2 = balTxt.getBoundingClientRect().width;
-                    if (bw2 > bAvail) {
-                        balTxt.style.setProperty('transform-origin', 'right center', 'important');
-                        balTxt.style.setProperty('transform', 'scaleX(' + ((bAvail - 4) / bw2).toFixed(4) + ')', 'important');
-                    }
-                }
+                /* saldo: satu penulis xbFitSaldoHp (sinkron,
+                   posisi USDT/IDR persis sama, tanpa frame bertumpuk) */
+                if (typeof window.xbFitSaldoHp === 'function') window.xbFitSaldoHp();
                 var searchW = tr.right - r2.left;
                 if (Math.abs((parseFloat(search.style.width) || 0) - searchW) > 0.6) {
                     search.style.setProperty('width', searchW + 'px', 'important');
@@ -60295,6 +60268,232 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         body .xb-vlt-d-health-body { font-size: 8.8px !important; letter-spacing: -.2px !important; }
     }
 </style>
+
+<style id="xbHeaderSaldoPosisiDetailRapatHp">
+    /* HP saja (Abie 2026-12-22): teks IDR jangan ke tengah -
+       posisi nominal + label mata uang PERSIS sama saat toggle
+       USDT/IDR (tepi kiri/kanan nominal sama, ikon+label mulai
+       di titik yang sama), tidak bergeser/bertumpuk frame pertama.
+       Detail My Assets rapat sampai nav/bar cart: ruang kosong
+       bawah hilang, isi kotak membagi sisa tinggi, tetap 1 layar
+       tanpa scroll. PC tidak berubah. */
+    @media (max-width: 959px) {
+        body .xb-hdr-actions #topBalanceText {
+            display: inline-block !important; flex: none !important;
+            text-align: right !important; overflow: visible !important; vertical-align: middle !important;
+            -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important;
+        }
+        body .xb-hdr-actions #currSwitchText {
+            display: inline-block !important; flex: none !important;
+            width: 20px !important; min-width: 20px !important;
+            text-align: left !important; overflow: visible !important;
+            vertical-align: middle !important;
+            -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important;
+        }
+        body .xb-hdr-actions button[onclick*="toggleCurrency"] #currSwitchIcon {
+            flex: none !important;
+        }
+        @media (max-width: 340px) {
+            body .xb-ex-row1 {
+                grid-template-columns: 138fr 112fr 23fr 29fr !important;
+            }
+        }
+        /* Detail rapat: wrap flex kolom, kotak membagi sisa tinggi */
+        body .xb-vlt-detail-compact {
+            display: flex !important; flex-direction: column !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-back { flex: 0 0 auto !important; }
+        body .xb-vlt-detail-compact > .xb-vlt-d-otp {
+            flex: 0.8 1 auto !important; min-height: 0 !important;
+            display: flex !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-otp .xb-vlt-otp-box {
+            flex: 1 1 auto !important; display: flex !important;
+            align-items: center !important; width: 100% !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-cred {
+            flex: 1.6 1 auto !important; min-height: 0 !important;
+            display: flex !important; flex-direction: column !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-cred .xb-cred-quote {
+            flex: 1 1 auto !important; display: flex !important;
+            flex-direction: column !important; justify-content: center !important; min-height: 0 !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-cred .xb-cred-btns {
+            margin-top: auto !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-health {
+            flex: 0.9 1 auto !important; min-height: 0 !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-health .xb-vlt-d-health-body {
+            flex: 1 1 auto !important; display: flex !important;
+            align-items: center !important; min-height: 0 !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-check {
+            flex: 1.3 1 auto !important; min-height: 0 !important;
+        }
+        body .xb-vlt-detail-compact > .xb-vlt-d-check .xb-vlt-check-item {
+            flex: 1 1 auto !important; display: flex !important;
+            align-items: center !important; min-height: 0 !important;
+        }
+        /* bar cart tampil pun detail rapat di atasnya, tanpa
+           reservasi padding scroll */
+        body.xb-cart-bar-open .main-area:has(.xb-vlt-detail-compact) {
+            padding-bottom: 6px !important;
+        }
+    }
+</style>
+<script id="xbHeaderSaldoPosisiDetailRapatHpJs">
+    (function () {
+        function isHp() { return (window.innerWidth || 1280) <= 959; }
+        var canvas = document.createElement('canvas');
+        var ctx = canvas.getContext('2d');
+        function textW(txt, size) {
+            try {
+                ctx.font = '800 ' + size + 'px "JetBrains Mono", monospace';
+                try { ctx.letterSpacing = '-0.4px'; } catch (e) {}
+                return ctx.measureText(txt).width;
+            } catch (e) { return txt.length * size * 0.6; }
+        }
+        /* Nominal USDT & IDR menempati kotak yang PERSIS sama:
+           lebar target = lebar nominal USDT pada 10.5px (dibatasi
+           ruang kolom), font IDR diskala sinkron SEBELUM paint
+           agar lebar rendernya sama. Tepi kanan rapat garis
+           pembatas, tepi kiri sama di kedua mata uang. */
+        var saldoBusy = false;
+        function fitSaldo() {
+            if (!isHp()) {
+                var b0 = document.getElementById('topBalanceText');
+                if (b0) { b0.style.removeProperty('width'); b0.style.removeProperty('min-width');
+                    b0.style.removeProperty('max-width'); b0.style.removeProperty('font-size'); }
+                return;
+            }
+            if (saldoBusy) return;
+            var bal = document.getElementById('topBalanceText');
+            var btn = document.querySelector('.xb-hdr-actions .xb-ex-icon-btn.bal');
+            if (!bal || !btn) return;
+            var btnW = btn.getBoundingClientRect().width;
+            if (btnW < 30) return;
+            saldoBusy = true;
+            try {
+                var val = (typeof userBalanceUsdt !== 'undefined')
+                    ? (parseFloat(userBalanceUsdt) || 0) : 0;
+                var rate = (typeof liveUsdtIdrRate !== 'undefined' &&
+                    Number(liveUsdtIdrRate) > 0) ? Number(liveUsdtIdrRate) : 16250;
+                var usdtStr = val.toFixed(2);
+                var curTxt = (bal.textContent || '').trim() || usdtStr;
+                var avail = btnW - 5; /* padding kanan 3 + aman 2 */
+                var target = Math.min(avail, Math.max(54, textW(usdtStr, 10.5)));
+                /* Font tetap 10.5px di kedua mata uang, lebar
+                   render disamakan via scaleX dari tepi kanan:
+                   font kecil <9px bisa dibesarkan minimum-font
+                   perangkat sampai digit kepotong, scaleX tidak. */
+                bal.style.setProperty('font-size', '10.5px', 'important');
+                bal.style.setProperty('transform', 'none', 'important');
+                var natural = textW(curTxt, 10.5) || bal.scrollWidth;
+                var scale = natural > 0 ? Math.min(1.2, Math.max(0.5, target / natural)) : 1;
+                bal.style.setProperty('transform-origin', 'right center', 'important');
+                bal.style.setProperty('transform', 'scaleX(' + scale.toFixed(4) + ')', 'important');
+            } catch (e) {}
+            saldoBusy = false;
+        }
+        window.xbFitSaldoHp = fitSaldo;
+        /* updateTopBalance dibungkus: fit jalan sinkron sesudah teks
+           diganti, sebelum browser paint -> tidak ada frame nominal
+           IDR font besar keluar kotak/bertumpuk brand. */
+        if (typeof window.updateTopBalance === 'function' &&
+            !window.updateTopBalance.__xbSaldoPosisi) {
+            var origUpdate = window.updateTopBalance;
+            var wrapped = function () {
+                var r = origUpdate.apply(this, arguments);
+                fitSaldo();
+                return r;
+            };
+            wrapped.__xbSaldoPosisi = true;
+            window.updateTopBalance = wrapped;
+        }
+        /* Detail rapat sampai nav (atau bar cart bila tampil):
+           min-height wrap = jarak dari atas wrap ke 6px di atas
+           nav/bar; kotak flex membagi sisa tinggi. Konten lebih
+           tinggi dari layar kecil tetap boleh scroll (min-height
+           tidak memaksa potong). */
+        var detailBusy = false;
+        function fitDetail() {
+            if (!isHp()) {
+                var w0 = document.querySelector('.xb-vlt-detail-compact');
+                if (w0) { w0.style.removeProperty('height'); w0.style.removeProperty('min-height'); }
+                return;
+            }
+            if (detailBusy) return;
+            var wrap = document.querySelector('.xb-vlt-detail-compact');
+            if (!wrap) return;
+            var nav = document.querySelector('.bottom-nav, .mobile-bottom-nav, .mobile-nav');
+            if (!nav) return;
+            detailBusy = true;
+            try {
+                var cart = document.getElementById('floatingCartBar');
+                var cartR = cart ? cart.getBoundingClientRect() : null;
+                var cartVisible = cartR && cartR.height > 0 &&
+                    getComputedStyle(cart).display !== 'none' &&
+                    document.body.classList.contains('xb-cart-bar-open');
+                var targetTop = cartVisible ? cartR.top : nav.getBoundingClientRect().top;
+                var wrapTop = wrap.getBoundingClientRect().top;
+                var minH = Math.floor(targetTop - 6 - wrapTop);
+                if (minH >= 540) {
+                    /* height tetap: kotak flex membagi sisa tinggi
+                       dan menyusut secukupnya, detail berakhir
+                       persis 6px di atas nav/bar, tanpa scroll */
+                    var cur = parseFloat(wrap.style.height) || 0;
+                    if (Math.abs(cur - minH) > 1)
+                        wrap.style.setProperty('height', minH + 'px', 'important');
+                    wrap.style.removeProperty('min-height');
+                } else {
+                    /* layar sangat pendek: jangan paksa potong isi,
+                       detail scroll seperti sebelumnya */
+                    wrap.style.removeProperty('height');
+                    wrap.style.removeProperty('min-height');
+                }
+            } catch (e) {}
+            detailBusy = false;
+        }
+        window.xbFitDetailRapatHp = fitDetail;
+        function later() {
+            fitSaldo(); fitDetail();
+            setTimeout(function () { fitSaldo(); fitDetail(); }, 60);
+            setTimeout(function () { fitSaldo(); fitDetail(); }, 300);
+        }
+        if (document.readyState === 'loading')
+            document.addEventListener('DOMContentLoaded', later);
+        else later();
+        window.addEventListener('load', later);
+        window.addEventListener('resize', later);
+        window.addEventListener('orientationchange', later);
+        document.addEventListener('click', function () {
+            setTimeout(function () { fitSaldo(); fitDetail(); }, 80);
+        }, true);
+        if (document.fonts && document.fonts.ready)
+            document.fonts.ready.then(later).catch(function () {});
+        try {
+            var balEl = document.getElementById('topBalanceText');
+            if (balEl && window.MutationObserver) {
+                /* microtask sebelum paint: jaring pengaman bila teks
+                   diganti jalur lain */
+                new MutationObserver(function () { fitSaldo(); })
+                    .observe(balEl, { childList: true, characterData: true, subtree: true });
+            }
+            var vp = document.getElementById('mainViewport');
+            if (vp && window.MutationObserver) {
+                new MutationObserver(function () { fitDetail(); })
+                    .observe(vp, { childList: true, subtree: false });
+            }
+        } catch (e) {}
+        var ticks = 0;
+        var timer = setInterval(function () {
+            fitSaldo(); fitDetail();
+            if (++ticks >= 60) clearInterval(timer);
+        }, 700);
+    })();
+</script>
 </body>
 </html>
 
