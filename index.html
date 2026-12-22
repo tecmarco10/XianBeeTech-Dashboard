@@ -21470,6 +21470,29 @@ function renderXbExBody(forceFull = false) {
                 web_password_reset_request: 1, web_password_reset_verify: 1,
                 web_password_reset_confirm: 1, xb_telegram_auth: 1 };
             let xbSessionToastShown = false;
+            // Bug brand/toast Abie 2026-12-22: refresh memunculkan toast
+            // sign-out di atas splash padahal user masih login; pemicunya
+            // sync/polling latar (web_cloud_sync_state dll) saat token sesi
+            // lama belum ada/kedaluwarsa. Toast hanya untuk aksi uang yang
+            // benar-benar dipicu user, sekali, dan tidak saat splash/gate.
+            const XB_SESSION_BG_ACTIONS = { web_cloud_sync_state: 1, web_sync_vault: 1,
+                pull_buyer_orders: 1, pull_buyer_boosts: 1, pull_boost_queue: 1,
+                sync_user_crm: 1, check_exchange_refunds: 1, xb_restock_waitlist: 1,
+                pc_bridge_sync: 1, pull_pat_age_audit: 1, sync_pat_age_audit: 1,
+                pair_active_pats_to_sheets: 1, run_master_match: 1,
+                scan_dead_pats_all_sheets: 1, live_support_chat: 1 };
+            function xbSessionToast(action) {
+                if (xbSessionToastShown || XB_SESSION_BG_ACTIONS[action]) return;
+                if (typeof showToast !== 'function') return;
+                try {
+                    if (document.querySelector('.auth-gate-overlay.active')) return;
+                    var sp = document.getElementById('xbSplash');
+                    if (sp && getComputedStyle(sp).visibility !== 'hidden' &&
+                        Number(getComputedStyle(sp).opacity || 1) > 0.05) return;
+                } catch (e) {}
+                xbSessionToastShown = true;
+                showToast('🔐 Please sign out and sign in once to refresh your secure session.');
+            }
             function xbCaptureSession(txt) {
                 try {
                     if (!txt || (txt.indexOf('"session_token"') === -1 &&
@@ -21601,10 +21624,7 @@ function renderXbExBody(forceFull = false) {
                     !!window.xbTelegramInitDataRaw();
                 if (isProtected && !storedToken && !hasSecret && isWebSession &&
                     !(payloadObj && payloadObj.session_token)) {
-                    if (!xbSessionToastShown && typeof showToast === 'function') {
-                        xbSessionToastShown = true;
-                        showToast('🔐 Please sign out and sign in once to refresh your secure session.');
-                    }
+                    xbSessionToast(action);
                     return new Response(JSON.stringify({ result: false,
                         code: 'SESSION_REQUIRED',
                         error: 'Please sign in again to continue.' }),
@@ -21659,10 +21679,8 @@ function renderXbExBody(forceFull = false) {
                                         return window.fetch(input, Object.assign({}, init,
                                             { body: JSON.stringify(retryPayload) }));
                                     }
-                                    if (!xbSessionToastShown && localStorage.getItem('xb_web_logged_in') === 'true' &&
-                                        typeof showToast === 'function') {
-                                        xbSessionToastShown = true;
-                                        showToast('🔐 Please sign out and sign in once to refresh your secure session.');
+                                    if (localStorage.getItem('xb_web_logged_in') === 'true') {
+                                        xbSessionToast(action);
                                     }
                                 }
                             }
@@ -59125,10 +59143,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
         window.renderViewport = function () {
             var r = origRender.apply(this, arguments);
-            if (isHp() && !internal) {
-                Object.keys(cache).forEach(function (k) { delete cache[k]; });
-                schedulePreRender();
-            }
+            if (isHp() && !internal) schedulePreRender();
             return r;
         };
         window.switchTab = function (tabName) {
@@ -59505,9 +59520,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 /* keterangan utuh: kecilkan font secukupnya bila metrik
                    font perangkat lebih lebar, jangan pernah kepotong */
                 var avail = balR.left - tagR.left - 6;
-                if (avail > 40) {
+                if (avail > 40 && tagR.width > avail + 1) {
                     tag.style.setProperty('transform', 'none', 'important');
-                    var size = 6.7, ls = 0;
+                    var size = parseFloat(getComputedStyle(tag).fontSize) || 6.7, ls = 0;
                     var apply = function () {
                         tag.style.setProperty('font-size', size + 'px', 'important');
                         tag.style.setProperty('letter-spacing', ls + 'px', 'important');
@@ -59533,8 +59548,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 /* nominal besar muat utuh di kotaknya */
                 var balTxt = document.getElementById('topBalanceText');
                 if (balTxt) {
-                    var bAvail = balR.width - 4, bSize = 10.5;
-                    balTxt.style.setProperty('font-size', bSize + 'px', 'important');
+                    var bAvail = balR.width - 4;
+                    var bSize = parseFloat(getComputedStyle(balTxt).fontSize) || 10.5;
                     var guard = 0;
                     while (balTxt.scrollWidth > bAvail && bSize > 5.5 && guard++ < 40) {
                         bSize = Math.round((bSize - 0.25) * 100) / 100;
@@ -60096,7 +60111,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
        >0.6px, header tidak goyang/kedip. HP saja. */
     (function () {
         function isHp() { return (window.innerWidth || 1280) <= 959; }
-        var busy = false;
+        var busy = false, lastFitKey = '';
         function fitKiri() {
             if (busy || !isHp()) return;
             var tag = document.querySelector('.xb-hdr-sub-hp2, .xb-hdr-sub-hp');
@@ -60108,6 +60123,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!tag || !saldo || !bal || !row2 || !search) return;
             var saldoR = saldo.getBoundingClientRect(), r2 = row2.getBoundingClientRect();
             if (saldoR.width < 30 || r2.width < 100) return;
+            var fitKey = [window.innerWidth, Math.round(saldoR.left), Math.round(r2.width),
+                document.fonts && document.fonts.status].join('|');
+            if (fitKey === lastFitKey) return;
+            lastFitKey = fitKey;
             busy = true;
             try {
                 var textW = function () {
@@ -60183,7 +60202,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         window.addEventListener('load', later);
         window.addEventListener('resize', later);
         window.addEventListener('orientationchange', later);
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(later).catch(function () {});
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () {
+            lastFitKey = ''; later();
+        }).catch(function () {});
         var ticks = 0;
         var timer = setInterval(function () { fitKiri(); if (++ticks >= 40) clearInterval(timer); }, 500);
     })();
