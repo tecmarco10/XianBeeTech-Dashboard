@@ -34028,33 +34028,67 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         }
 
         async function recheckVaultAccountHealth(username) {
-            const clean = String(username || '').replace(/^@/, '').trim();
+            // Username bersih: buang @, URL profil, slash akhir, spasi.
+            const clean = String(username || '').trim()
+                .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+                .replace(/^@+/, '').replace(/\/+$/, '').split('/')[0].trim();
             if (!clean) return;
             const btn = document.getElementById('btnVltHealthCheck');
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Checking GitHub...'; }
+            const ts = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+            const setHealth = (ok, warn, text) => {
+                window._vltState.healthMap[clean.toLowerCase()] = { ok, warn: !!warn, text, ts };
+            };
+            // Konfirmasi kedua jalur web: avatar publik github.com/<user>.png
+            // hanya termuat bila profil publik benar-benar ada.
+            const avatarAlive = () => new Promise(resolve => {
+                const img = new Image();
+                const done = v => { img.onload = img.onerror = null; resolve(v); };
+                img.onload = () => done(true);
+                img.onerror = () => done(false);
+                setTimeout(() => done(false), 6000);
+                img.src = `https://github.com/${encodeURIComponent(clean)}.png?size=64`;
+            });
 
             try {
-                const res = await fetch(`https://api.github.com/users/${encodeURIComponent(clean)}`);
-                if (res.status === 200) {
-                    const d = await res.json();
-                    window._vltState.healthMap[clean.toLowerCase()] = {
-                        ok: true,
-                        text: `● 200 OK • ${d.followers || 0} FLW • ${d.public_repos || 0} REPOS`,
-                        ts: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-                    };
-                    showToast(`🟢 @${clean} is HEALTHY (Public HTTP 200 OK)!`);
-                } else if (res.status === 404) {
-                    window._vltState.healthMap[clean.toLowerCase()] = {
-                        ok: false,
-                        text: '● 404 NOT FOUND / SUSPENDED',
-                        ts: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-                    };
-                    showToast(`🔴 @${clean} returned 404 — Contact Support if within warranty.`);
-                } else {
-                    showToast(`⚠️ GitHub API returned HTTP ${res.status}. Try again shortly.`);
-                }
+                // Lewat scan server (xb_github_scan, cache server + fallback
+                // langsung): IP pembeli tidak kena rate limit GitHub 60/jam
+                // yang dulu bikin hasil salah. forceFresh = hasil live.
+                const d = (typeof xbGithubScanServer === 'function')
+                    ? await xbGithubScanServer(clean, false, true)
+                    : await (async () => {
+                        const r = await fetch(`https://api.github.com/users/${encodeURIComponent(clean)}`, { headers: { Accept: 'application/vnd.github+json' } });
+                        if (r.status === 404) throw new Error('404');
+                        if (r.status === 403 || r.status === 429) throw new Error('rate');
+                        if (!r.ok) throw new Error('http' + r.status);
+                        return r.json();
+                    })();
+                if (!d || !d.login) throw new Error('rate');
+                setHealth(true, false, `● 200 OK • ${d.followers || 0} FLW • ${d.public_repos || 0} REPOS`);
+                showToast(`🟢 @${clean} is HEALTHY (Public HTTP 200 OK)!`);
             } catch (e) {
-                showToast('⚠️ Network error checking GitHub profile.');
+                const msg = e && e.message ? String(e.message) : '';
+                if (msg === '404') {
+                    if (await avatarAlive()) {
+                        // API bilang 404 tapi profil publik ada: akun sehat,
+                        // jangan dilaporkan 404.
+                        setHealth(true, false, '● 200 OK • Public profile visible on GitHub');
+                        showToast(`🟢 @${clean} is HEALTHY (Public profile visible)!`);
+                    } else {
+                        // API + web sama-sama tidak melihat profil publik:
+                        // akun ter-flag/suspend publik, tapi mungkin masih
+                        // bisa sign in. Bukan vonis akun hilang.
+                        setHealth(false, false, '● Public profile not visible (flagged) — account may still sign in');
+                        showToast(`🔴 @${clean} public profile not visible (flagged) — Contact Support if within warranty.`);
+                    }
+                } else if (msg === 'rate' || msg.indexOf('http') === 0) {
+                    // Rate limit / GitHub sibuk BUKAN 404: status warn.
+                    setHealth(false, true, '● GitHub API busy / rate limit — try again shortly');
+                    showToast('⚠️ GitHub API busy / rate limit. Try again shortly.');
+                } else {
+                    setHealth(false, true, '● Network error checking GitHub — try again shortly');
+                    showToast('⚠️ Network error checking GitHub profile.');
+                }
             }
             renderViewport();
         }
@@ -34201,7 +34235,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                     </div>
                                 </div>
                             </div>
-                            ${hInfo ? `<span class="xb-ex-chip" style="color:${hInfo.ok ? '#34d399' : '#f87171'};border-color:${hInfo.ok ? 'rgba(52,211,153,0.5)' : 'rgba(248,113,113,0.5)'};">${hInfo.ok ? '● 200' : '● 404'}</span>` : ''}
+                            ${hInfo ? `<span class="xb-ex-chip" style="color:${hInfo.ok ? '#34d399' : (hInfo.warn ? '#fbbf24' : '#f87171')};border-color:${hInfo.ok ? 'rgba(52,211,153,0.5)' : (hInfo.warn ? 'rgba(251,191,36,0.5)' : 'rgba(248,113,113,0.5)')};">${hInfo.ok ? '● 200' : (hInfo.warn ? '● BUSY' : '● FLAGGED')}</span>` : ''}
                         </div>
 
                         ${safeSecret.length >= 8 ? `
@@ -34322,7 +34356,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                 <span class="xb-vlt-d-health-ttl" style="font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:800;color:var(--text-primary);">🛡️ LIVE PROFILE HEALTH CHECK</span>
                                 <button type="button" id="btnVltHealthCheck" class="xb-adm-mini-btn" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);" onclick="recheckVaultAccountHealth('${entry.username}')">↻ Re-Check Now</button>
                             </div>
-                            <div class="xb-vlt-d-health-body" style="background:var(--bg-input);border:1px solid var(--ex-hairline);border-radius:9px;padding:7px 9px;font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:${hInfo ? (hInfo.ok ? '#34d399' : '#f87171') : 'var(--text-muted)'};">
+                            <div class="xb-vlt-d-health-body" style="background:var(--bg-input);border:1px solid var(--ex-hairline);border-radius:9px;padding:7px 9px;font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:${hInfo ? (hInfo.ok ? '#34d399' : (hInfo.warn ? '#fbbf24' : '#f87171')) : 'var(--text-muted)'};">
                                 ${hInfo ? `${hInfo.text} (Checked ${hInfo.ts})` : 'Tap "Re-Check Now" to verify public HTTP 200 status directly on GitHub.'}
                             </div>
                         </div>
@@ -47824,9 +47858,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return id;
             } catch (e) { return 'anon'; }
         }
-        async function xbGithubScanServer(clean, isRepo) {
+        async function xbGithubScanServer(clean, isRepo, forceFresh) {
             const cacheKey = (isRepo ? 'repo:' : 'user:') + clean.toLowerCase();
-            const hit = xbGhScanCacheGet(cacheKey);
+            const hit = forceFresh ? null : xbGhScanCacheGet(cacheKey);
             if (hit) return hit;
             let j = null;
             try {
@@ -50151,6 +50185,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                                 const footerTopOffset = window.innerHeight - dock.getBoundingClientRect().top;
                                 const exactPad = footerTopOffset + 6 + cartBar.getBoundingClientRect().height + 6 - 2;
                                 mainArea.style.setProperty('padding-bottom', exactPad + 'px', 'important');
+                            } else if (window.innerWidth <= 959 && document.querySelector('.xb-vlt-detail-compact')) {
+                                // Detail My Assets HP tanpa bar cart: tidak
+                                // ada ruang kosong bawah, posisi stabil.
+                                mainArea.style.setProperty('padding-bottom', '6px', 'important');
                             } else {
                                 mainArea.style.setProperty('padding-bottom', (bh + 18) + 'px', 'important');
                             }
@@ -53609,7 +53647,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['e.g. username or owner/repo', 'cth. username atau owner/repo'],
             ['LIVE PROFILE HEALTH CHECK', 'CEK KESEHATAN PROFIL LANGSUNG'],
             ['Re-Check Now', 'Cek Ulang Sekarang'],
-            ['Tap "Re-Check Now" to verify public HTTP 200 status directly on GitHub.', 'Ketuk "Cek Ulang Sekarang" untuk verifikasi status publik HTTP 200 langsung di GitHub.'],
+            ['Tap \"Re-Check Now\" to verify public HTTP 200 status directly on GitHub.', 'Ketuk "Cek Ulang Sekarang" untuk verifikasi status publik HTTP 200 langsung di GitHub.'],
+            ['● Public profile not visible (flagged) — account may still sign in', '● Profil publik tidak terlihat (ter-flag) — akun mungkin masih bisa masuk'],
+            ['● GitHub API busy / rate limit — try again shortly', '● API GitHub sibuk / kena batas — coba lagi sebentar'],
+            ['● Network error checking GitHub — try again shortly', '● Gangguan jaringan saat cek GitHub — coba lagi sebentar'],
+            ['● 200 OK • Public profile visible on GitHub', '● 200 OK • Profil publik terlihat di GitHub'],
             ['24-HOUR ANTI-FLAG LOGIN CHECKLIST', 'DAFTAR PERIKSA LOGIN ANTI-FLAG 24 JAM'],
             ['PROGRESS', 'PROGRES'],
             ['SPEED MODE', 'MODE KECEPATAN'],
@@ -60200,7 +60242,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
        Isi/fungsi tidak ada yang dihapus. Khusus HP <=959px; PC tetap. */
     @media (max-width: 959px) {
         body .xb-vlt-detail-compact { gap: 5px !important; }
-        body .main-area:has(.xb-vlt-detail-compact) { padding-bottom: 78px !important; }
+        body .main-area:has(.xb-vlt-detail-compact) { padding-bottom: 6px !important; }
+        body.xb-cart-bar-open .main-area:has(.xb-vlt-detail-compact) {
+            padding-bottom: calc(var(--xb-footer-top-offset, 70px) + 6px + var(--xb-cart-bar-h, 50px) + 6px - 2px) !important;
+        }
+        /* Detail 1 layar: posisi stabil, tidak naik/bounce saat di-scroll */
+        html:has(.xb-vlt-detail-compact), body:has(.xb-vlt-detail-compact) {
+            overscroll-behavior: none !important;
+        }
         body .xb-vlt-detail-compact > div { gap: 5px !important; }
         body .xb-vlt-detail-compact .xb-wal-card { padding: 7px 9px !important; border-radius: 12px !important; }
         body .xb-vlt-detail-compact .xb-wal-card > div:not(:last-child) { margin-bottom: 0 !important; }
@@ -60234,7 +60283,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         /* LIVE PROFILE HEALTH CHECK */
         body .xb-vlt-d-health { gap: 5px !important; }
         body .xb-vlt-d-health-ttl { font-size: 8.5px !important; letter-spacing: .3px !important; }
-        body .xb-vlt-d-health-head .xb-adm-mini-btn { height: 20px !important; padding: 0 8px !important; font-size: 9px !important; }
+        body .xb-vlt-d-health-head .xb-adm-mini-btn { height: 29px !important; padding: 0 12px !important; font-size: 10.5px !important; border-radius: 8px !important; }
         body .xb-vlt-d-health-body { padding: 4px 8px !important; font-family: 'Plus Jakarta Sans', sans-serif !important; font-size: 9.5px !important; line-height: 1.3 !important; border-radius: 8px !important; }
         /* 24H ANTI-FLAG checklist */
         body .xb-vlt-d-check { gap: 5px !important; }
