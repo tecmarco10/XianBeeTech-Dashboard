@@ -23936,6 +23936,76 @@ function renderXbExBody(forceFull = false) {
             }
         } catch (e) {}
 
+        // 📥 KATALOG TXT: dibangun dari stok live saat download diminta.
+        function xbBuildCatalogTxt() {
+            const seen = new Set();
+            const rows = [];
+            (Array.isArray(allLiveAccountsFlat) ? allLiveAccountsFlat : []).forEach(acc => {
+                const uname = String((acc && acc.username) || '').trim().replace(/^@/, '');
+                if (!uname) return;
+                const key = uname.toLowerCase();
+                if (seen.has(key)) return;
+                seen.add(key);
+                const cat = String(acc.category || acc._cat_key || acc.year || '2026').trim() || '2026';
+                rows.push({ acc, uname, cat });
+            });
+            rows.sort((a, b) => {
+                const ya = /^\d{4}$/.test(a.cat) ? parseInt(a.cat, 10) : 9999;
+                const yb = /^\d{4}$/.test(b.cat) ? parseInt(b.cat, 10) : 9999;
+                if (ya !== yb) return ya - yb;
+                const fd = (parseInt(b.acc.followers || 0) || 0) - (parseInt(a.acc.followers || 0) || 0);
+                if (fd !== 0) return fd;
+                return a.uname.toLowerCase().localeCompare(b.uname.toLowerCase());
+            });
+            const rate = (typeof liveUsdtIdrRate !== 'undefined' && liveUsdtIdrRate > 1000) ? liveUsdtIdrRate : 16250;
+            const lines = ['🛒 STORE CATALOG (ALL INVENTORY STOCK)', ''];
+            let curCat = null;
+            rows.forEach(({ acc, uname, cat }) => {
+                if (cat !== curCat) {
+                    curCat = cat;
+                    lines.push(/^\d{4}$/.test(cat) ? `📅 [ GITHUB YEAR ${cat} ]` : `📁 [ CATEGORY ${cat.toUpperCase()} ]`);
+                    lines.push('');
+                }
+                const price = parseFloat(acc._computed_usdt || acc.price_usd || computeAccountPrice(acc, cat)) || 0;
+                const idr = Math.round(price * rate).toLocaleString('id-ID');
+                lines.push(`❖ ID ▸ ${cat}-${uname}`);
+                lines.push(`📅 Year: ${cat}`);
+                lines.push(`🔗 Link ▸ ${acc.url || ('https://github.com/' + uname)}`);
+                lines.push(`📊 Followers ▸ ${parseInt(acc.followers || 0) || 0}`);
+                lines.push(`📁 Repos: ${parseInt(acc.repos || 0) || 0}`);
+                lines.push(`💰 Rate ▸ $${price.toFixed(2)} USDT (~Rp ${idr})`);
+                lines.push('');
+            });
+            return { text: lines.join('\n'), count: rows.length };
+        }
+        window.xbBuildCatalogTxt = xbBuildCatalogTxt;
+
+        async function xbDownloadCatalogTxt(btn) {
+            const isId = (window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID';
+            const oldHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = isId ? '⏳ Mengambil stok live...' : '⏳ Fetching live stock...'; }
+            try {
+                // Stok segar dulu: suspend/sold out keluar, stok baru masuk.
+                try { await Promise.race([syncGoogleSheetInventory(false), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
+                try { await Promise.race([fetchRealTimeUsdtIdrRate(), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
+                const built = xbBuildCatalogTxt();
+                if (!built.count) { showToast(isId ? 'Stok live masih kosong.' : 'Live stock is still empty.'); return; }
+                const blob = new Blob([built.text], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'XianBee-Store-Catalog.txt';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 4000);
+                showToast(isId ? `📥 Katalog TXT terunduh (${built.count} akun live).` : `📥 Catalog TXT downloaded (${built.count} live accounts).`);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
+            }
+        }
+        window.xbDownloadCatalogTxt = xbDownloadCatalogTxt;
+
         async function syncGoogleSheetInventory(notify = false, isRetry = false) {
             if (!isRetry && window._xbPullStockPromise) return window._xbPullStockPromise;
             const _p = _syncGoogleSheetInventoryInner(notify, isRetry);
@@ -27955,6 +28025,13 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     </div>
                 `;
                 topBento.appendChild(colBanner);
+
+                // 📥 DOWNLOAD KATALOG TXT (stok live saat klik)
+                const dlCatRow = document.createElement('div');
+                dlCatRow.style.cssText = 'margin:6px 0;';
+                const _dlIsId = (window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID';
+                dlCatRow.innerHTML = `<button type="button" id="xbDownloadCatalogBtn" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this)" style="width:100%;height:32px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:linear-gradient(135deg,rgba(2,132,199,0.28),rgba(219,39,119,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.66rem;font-weight:800;cursor:pointer;">📥 ${_dlIsId ? 'Unduh Katalog TXT' : 'Download Catalog TXT'} (${totalLiveAccounts || 0} ${_dlIsId ? 'Akun Live' : 'Live Accounts'})</button>`;
+                vp.appendChild(dlCatRow);
 
                 // FLASH SALE BANNER (AUTO-HIDES WHEN OFF OR EMPTY)
                 cleanupExpiredOrSoldFlashAccounts();
