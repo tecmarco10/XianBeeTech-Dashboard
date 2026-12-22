@@ -31564,7 +31564,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         }
         function xbOrderedVia(entry){
             const src=String((entry&&(entry.order_source||entry.orderSource||entry.source))||'').toLowerCase();
-            return (src==='telegram_bot'||src==='telegram'||src==='bot') ? 'Telegram Bot' : 'Web';
+            return (src==='telegram_bot'||src==='telegram'||src==='bot') ? 'Telegram Bot' : 'Web App Store';
         }
         function xbCredLines(e){
             const lines=[`Username: ${e.username||''}`,`Password: ${e.password||''}`];
@@ -31581,13 +31581,13 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         function xbCopyFallback(t,done){
             const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
             document.body.appendChild(ta);ta.select();
-            try{document.execCommand('copy');done();}catch(e){showToast('Copy gagal, tekan lama teksnya');}
+            try{document.execCommand('copy');done();}catch(e){showToast('Copy failed, long-press the text');}
             document.body.removeChild(ta);
         }
         function copyCredentialOnly(idx){
             const vault=JSON.parse(localStorage.getItem('xb_purchased_vault')||'[]');
             const e=vault[idx]; if(!e) return;
-            xbCopyText(xbCredLines(e).join('\n'),'Credential ke-copy ✓');
+            xbCopyText(xbCredLines(e).join('\n'),'Credential copied ✓');
         }
         function shareCredentialTelegram(idx){
             const vault=JSON.parse(localStorage.getItem('xb_purchased_vault')||'[]');
@@ -31596,24 +31596,27 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const service=plat==='github'?`GitHub Year ${e.category||''}`.trim():`${plat.toUpperCase()} ${e.category||''}`.trim();
             const via=xbOrderedVia(e);
             const shareText=[
+                '━━━━━━━━━━━━━━━',
                 '📦 ORDER COMPLETED',
-                '━━━━━━━━━━━━━━━━━━━━',
+                '━━━━━━━━━━━━━━━',
                 `🔸 Invoice: ${xbShortInvoice(e.invoice)}`,
                 `🔸 Acc ID: ${e.category||''}-${e.username||''}`,
                 `🔸 Service: ${service}`,
-                `🔸 Ordered via: ${via==='Web'?'Web':'@XianBeeTechStore_Bot'}`,
-                '━━━━━━━━━━━━━━━━━━━━',
+                `🔸 Ordered via: ${via==='Web App Store'?'Web App Store':'@XianBeeTechStore_Bot'}`,
+                '━━━━━━━━━━━━━━━',
                 '🔐 CREDENTIALS:',
                 xbCredLines(e).join('\n'),
-                '━━━━━━━━━━━━━━━━━━━━',
                 '⚠️ Please secure your account immediately!',
-                '🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.',
-                '━━━━━━━━━━━━━━━━━━━━',
+                '━━━━━━━━━━━━━━━',
                 '🛡️ Engineered by Abie Haryatmo',
                 '🤝 Powered by XianBee-Tech',
+                '🌐 Web: xianbeetech.loc.cc',
                 '🤖 Bot: @XianBeeTechStore_Bot'
             ].join('\n');
-            window.open('https://t.me/share/url?url='+encodeURIComponent('https://xianbeetech.loc.cc')+'&text='+encodeURIComponent(shareText),'_blank');
+            // url param diisi teksnya sendiri: Telegram menaruh nilai url
+            // di awal pesan, jadi tidak ada link/preview terpisah di atas;
+            // link web hanya di footer teks.
+            window.open('https://t.me/share/url?url='+encodeURIComponent(shareText),'_blank');
         }
         function xbCredQuoteHtml(entry,idx,showPass){
             const rows=[
@@ -31623,21 +31626,21 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             if(entry.twofa&&entry.twofa!=='-') rows.push(['2FA/Recovery',entry.twofa,'twofa']);
             if(entry.email&&entry.email!=='-') rows.push(['Email',entry.email,'email']);
             if(entry.extraCred&&entry.extraCred!=='-') rows.push([getVaultExtraCredLabel(entry.platform),(showPass===false?'••••••••••••••••':entry.extraCred),'extraCred']);
-            return `<div style="border-left:3px solid #22d3ee;background:var(--bg-input);border-radius:0 12px 12px 0;padding:8px 8px 6px;font-family:'JetBrains Mono',monospace;font-size:0.78rem;line-height:1.55;word-break:break-all;">`+
-                rows.map(r=>`<div onclick="copyVaultFieldByIdx(${idx},'${r[2]}','${xbCredEsc(r[0])}')" title="Tap to copy" style="display:flex;gap:8px;padding:7px 6px;border-radius:8px;cursor:pointer;align-items:baseline;"><span style="color:var(--text-muted);flex:0 0 104px;font-size:0.7rem;white-space:nowrap;">${xbCredEsc(r[0])}</span><span style="flex:1;font-weight:700;color:var(--text-primary);min-width:0;">${xbCredEsc(r[1])}</span><span style="color:#31566b;">⧉</span></div>`).join('')+
+            return `<div style="border-left:3px solid #22d3ee;background:var(--bg-input);border-radius:0 10px 10px 0;padding:3px 6px 2px;font-family:'JetBrains Mono',monospace;font-size:0.75rem;line-height:1.45;word-break:break-all;">`+
+                rows.map(r=>`<div onclick="copyVaultFieldByIdx(${idx},'${r[2]}','${xbCredEsc(r[0])}')" title="Tap to copy" style="display:flex;gap:8px;padding:4px 6px;border-radius:8px;cursor:pointer;align-items:baseline;"><span style="color:var(--text-muted);flex:0 0 108px;font-size:0.68rem;white-space:nowrap;">${xbCredEsc(r[0])}</span><span data-no-i18n="1" style="flex:1;font-weight:700;color:var(--text-primary);min-width:0;">${xbCredEsc(r[1])}</span><span style="color:#31566b;">⧉</span></div>`).join('')+
             `</div>`;
         }
         function xbCredMetaHtml(entry){
-            return `<div style="padding:4px 2px 2px;font-size:0.78rem;line-height:2;font-family:'Plus Jakarta Sans',sans-serif;">
+            return `<div style="padding:2px 2px 0;font-size:0.76rem;line-height:1.75;font-family:'Plus Jakarta Sans',sans-serif;">
                 <div><span style="color:var(--text-muted);display:inline-block;width:92px;">Invoice</span><span style="font-weight:700;color:var(--text-primary);">${xbShortInvoice(entry.invoice)}</span></div>
                 <div><span style="color:var(--text-muted);display:inline-block;width:92px;">Acc ID</span><span style="font-weight:700;color:var(--text-primary);">${xbCredEsc(entry.category||'')}-${xbCredEsc(entry.username||'')}</span></div>
                 <div><span style="color:var(--text-muted);display:inline-block;width:92px;">Ordered via</span><span style="font-weight:700;color:var(--text-primary);">${xbOrderedVia(entry)}</span></div>
             </div>`;
         }
         function xbCredButtonsHtml(idx){
-            return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
-                <button type="button" onclick="copyCredentialOnly(${idx})" style="border:1px solid #1d4b63;border-radius:12px;padding:13px 8px;font:inherit;font-size:0.82rem;font-weight:800;cursor:pointer;background:#0e2a3a;color:#7dd3fc;">⧉&nbsp; Copy Credential</button>
-                <button type="button" onclick="shareCredentialTelegram(${idx})" style="border:0;border-radius:12px;padding:13px 8px;font:inherit;font-size:0.82rem;font-weight:800;cursor:pointer;background:#229ed9;color:#fff;">✈&nbsp; Bagikan ke Telegram</button>
+            return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;">
+                <button type="button" class="btn-ui secondary" onclick="copyCredentialOnly(${idx})" style="min-width:0;height:29px;box-sizing:border-box;padding:7px 4px;font-size:0.64rem;border-radius:8px;white-space:nowrap;">⧉ Copy Credential</button>
+                <button type="button" onclick="shareCredentialTelegram(${idx})" style="min-width:0;height:29px;box-sizing:border-box;border:0;border-radius:8px;padding:7px 4px;font:inherit;font-size:0.64rem;font-weight:800;cursor:pointer;background:#229ed9;color:#fff;white-space:nowrap;">✈ Share to Telegram</button>
             </div>`;
         }
 
@@ -31647,8 +31650,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const plat = String(entry.platform || 'github').toLowerCase();
             const service = plat === 'github' ? `GitHub Year ${entry.category || ''}`.trim() : `${plat.toUpperCase()} ${entry.category || ''}`.trim();
             return `
-                <div class="item-card" style="border:1px solid var(--border-focus);border-left:4px solid var(--success);background:var(--bg-card);margin-bottom:10px;padding:14px;gap:8px;">
-                    <div style="display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border-subtle);">
+                <div class="item-card" style="border:1px solid var(--border-focus);border-left:4px solid var(--success);background:var(--bg-card);margin-bottom:10px;padding:11px;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--border-subtle);">
                         <div style="width:38px;height:38px;border-radius:10px;background:var(--bg-input);border:1px solid var(--border-subtle);display:grid;place-items:center;font-size:19px;flex-shrink:0;">📦</div>
                         <div style="min-width:0;flex:1;">
                             <div style="font-size:0.95rem;font-weight:800;letter-spacing:.4px;color:var(--text-primary);">ORDER COMPLETED</div>
@@ -31658,13 +31661,13 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                         <div class="price-chip" style="padding:3px 8px;font-size:0.66rem;border-radius:7px;flex-shrink:0;">$${entry.priceUsdt} USDT</div>
                     </div>
                     ${xbCredMetaHtml(entry)}
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 2px 7px;font-size:0.68rem;font-weight:800;letter-spacing:1.4px;color:#22d3ee;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 2px 4px;font-size:0.68rem;font-weight:800;letter-spacing:1.4px;color:#22d3ee;">
                         <span>🔐 CREDENTIALS</span>
-                        <span style="letter-spacing:0;font-weight:600;color:var(--text-muted);">tap baris = copy</span>
+                        <span style="letter-spacing:0;font-weight:600;color:var(--text-muted);">Tap a row = copy</span>
                     </div>
                     ${xbCredQuoteHtml(entry, idx, true)}
-                    <p style="font-size:0.75rem;color:#fbbf24;line-height:1.55;margin:11px 2px 2px;">⚠️ Please secure your account immediately!</p>
-                    <p style="font-size:0.75rem;color:var(--text-muted);line-height:1.55;margin:4px 2px 0;font-style:italic;">🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.</p>
+                    <p style="font-size:0.73rem;color:#fbbf24;line-height:1.45;margin:7px 2px 2px;">⚠️ Please secure your account immediately!</p>
+                    <p style="font-size:0.73rem;color:var(--text-muted);line-height:1.45;margin:2px 2px 0;font-style:italic;">🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.</p>
                     ${xbCredButtonsHtml(idx)}
                     <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;font-family:'Plus Jakarta Sans',sans-serif;">
                         ${safeSecret.length >= 8 ? `
@@ -31676,11 +31679,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             <button class="btn-ui buy-now" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;" onclick="downloadCredentialTxt(${idx})">💾 Save .TXT</button>
                             ${entry.url ? `<a href="${entry.url}" target="_blank" rel="noopener" class="btn-ui secondary" style="padding:7px 4px;font-size:0.66rem;min-width:0;border-radius:8px;white-space:nowrap;">🌐 ${String(entry.platform || 'github') === 'github' ? 'GitHub' : 'Profile'}</a>` : ''}
                         </div>
-                    </div>
-                    <div style="border-top:1px solid var(--border-subtle);margin-top:12px;padding-top:10px;font-size:0.75rem;line-height:1.9;color:var(--text-secondary);">
-                        🛡️ Engineered by Abie Haryatmo<br>
-                        🤝 Powered by XianBee-Tech<br>
-                        🤖 Bot : <a href="https://t.me/XianBeeTechStore_Bot" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;font-weight:700;">@XianBeeTechStore_Bot</a>
                     </div>
                 </div>
             `;
@@ -34216,7 +34214,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             <button type="button" class="btn-ui secondary" style="min-width:0;padding:7px 4px;font-size:0.64rem;border-radius:8px;white-space:nowrap;" onclick="copyCredentialOnly(${idx})">⧉ Copy Credential</button>
                             <button type="button" class="btn-ui buy-now" style="min-width:0;padding:7px 4px;font-size:0.64rem;border-radius:8px;white-space:nowrap;" onclick="downloadCredentialTxt(${idx})">💾 .TXT</button>
                         </div>
-                        <button type="button" onclick="shareCredentialTelegram(${idx})" style="width:100%;border:0;border-radius:12px;padding:12px 8px;font:inherit;font-size:0.8rem;font-weight:800;cursor:pointer;background:#229ed9;color:#fff;">✈&nbsp; Bagikan ke Telegram</button>
+                        <button type="button" onclick="shareCredentialTelegram(${idx})" style="width:100%;min-width:0;height:29px;box-sizing:border-box;border:0;border-radius:8px;padding:7px 4px;font:inherit;font-size:0.64rem;font-weight:800;cursor:pointer;background:#229ed9;color:#fff;white-space:nowrap;">✈ Share to Telegram</button>
                     </div>
                 `;
             }).join('');
@@ -34303,24 +34301,19 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             <button type="button" class="xb-adm-mini-btn" onclick="window._vltState.showPass=!window._vltState.showPass; renderViewport();">${st.showPass ? '🙈' : '👁️'}</button>
                         </div>
                         ${xbCredMetaHtml(entry)}
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 2px 0;font-size:0.68rem;font-weight:800;letter-spacing:1.4px;color:#22d3ee;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 2px 0;font-size:0.68rem;font-weight:800;letter-spacing:1.4px;color:#22d3ee;">
                             <span>🔐 CREDENTIALS</span>
-                            <span style="letter-spacing:0;font-weight:600;color:var(--text-muted);">tap baris = copy</span>
+                            <span style="letter-spacing:0;font-weight:600;color:var(--text-muted);">Tap a row = copy</span>
                         </div>
                         ${xbCredQuoteHtml(entry, idx, st.showPass)}
-                        <p style="font-size:0.75rem;color:#fbbf24;line-height:1.55;margin:4px 2px 0;">⚠️ Please secure your account immediately!</p>
-                        <p style="font-size:0.75rem;color:var(--text-muted);line-height:1.55;margin:0 2px;font-style:italic;">🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.</p>
+                        <p style="font-size:0.73rem;color:#fbbf24;line-height:1.45;margin:2px 2px 0;">⚠️ Please secure your account immediately!</p>
+                        <p style="font-size:0.73rem;color:var(--text-muted);line-height:1.45;margin:0 2px;font-style:italic;">🛡️ Saved in your Web Assets Vault. Wait 24h before changing security info.</p>
                         ${xbCredButtonsHtml(idx)}
                         <div style="display:grid;grid-template-columns:repeat(${entry.url || !entry.platform || entry.platform === 'github' ? 2 : 1},minmax(0,1fr));gap:5px;margin-top:3px;">
                             <button type="button" class="btn-ui buy-now" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;" onclick="downloadCredentialTxt(${idx})">💾 Save .TXT</button>
                             ${(entry.url || !entry.platform || entry.platform === 'github') ? `
                                 <a href="${entry.url || ('https://github.com/' + entry.username)}" target="_blank" rel="noopener" class="btn-ui primary" style="min-width:0;padding:8px 4px;font-size:0.65rem;border-radius:8px;">🌐 Open Link</a>
                             ` : ''}
-                        </div>
-                        <div style="border-top:1px solid var(--border-subtle);margin-top:6px;padding-top:10px;font-size:0.75rem;line-height:1.9;color:var(--text-secondary);">
-                            🛡️ Engineered by Abie Haryatmo<br>
-                            🤝 Powered by XianBee-Tech<br>
-                            🤖 Bot : <a href="https://t.me/XianBeeTechStore_Bot" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;font-weight:700;">@XianBeeTechStore_Bot</a>
                         </div>
                     </div>
 
@@ -53651,6 +53644,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             ['Scan Target', 'Pindai Target'],
             ['Copy All', 'Salin Semua'],
             ['Save .TXT', 'Simpan .TXT'],
+            // Kartu credential (full ID / full EN, jangan campur)
+            ['Order Completed', 'Pesanan Selesai'],
+            ['Credentials', 'Kredensial'],
+            ['Tap a row = copy', 'Ketuk baris = salin'],
+            ['Copy Credential', 'Salin Credential'],
+            ['Share to Telegram', 'Bagikan ke Telegram'],
+            ['Please secure your account immediately!', 'Segera amankan akun Anda!'],
+            ['Saved in your Web Assets Vault. Wait 24h before changing security info.', 'Tersimpan di Brankas Aset Web Anda. Tunggu 24 jam sebelum mengubah info keamanan.'],
+            ['Ordered via', 'Dipesan via'],
+            ['Telegram Bot', 'Bot Telegram'],
+            ['Inspect & Creds', 'Lihat & Kredensial'],
+            ['Credential copied ✓', 'Credential tersalin ✓'],
+            ['Copy failed, long-press the text', 'Gagal menyalin, tekan lama teksnya'],
             ['Get Live 6-Digit 2FA OTP (30s)', 'Ambil OTP 2FA 6-Digit Langsung (30d)'],
             ['Track in Vault', 'Lacak di Brankas'],
 
