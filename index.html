@@ -23937,50 +23937,127 @@ function renderXbExBody(forceFull = false) {
         } catch (e) {}
 
         // 📥 KATALOG TXT: dibangun dari stok live saat download diminta.
-        function xbBuildCatalogTxt() {
-            const seen = new Set();
-            const rows = [];
+        // Akun kategori spesial tampil di TAHUN ASALNYA (field year /
+        // all_categories dari stok live, mis. EliteDev silkdrop = 2012,
+        // tecmarco10 = 2008) DAN tetap di kategori spesialnya. Tiap judul
+        // kategori hanya sekali: tahun urut naik, lalu EliteDev, 6Badge
+        // satu bagian utuh, kategori spesial lain, Contrib paling bawah.
+        // Hanya field publik, credential tidak pernah ditulis.
+        function xbCatalogAccountSections(acc) {
+            const cat = String((acc && (acc.category || acc._cat_key)) || '').trim();
+            let year = String((acc && acc.year) || '').trim();
+            if (!/^\d{4}$/.test(year)) year = /^\d{4}$/.test(cat) ? cat : '';
+            const specials = new Set();
+            const addSpecial = (v) => {
+                const t = String(v || '').trim();
+                if (!t || /^\d{4}$/.test(t)) return;
+                if (['Followers', 'Legion640', 'Legion800', 'LegionCustom', 'Legion'].includes(t)) return;
+                if (t.includes('_')) return;
+                if (['canva', 'capcut', 'chatgpt', 'gemini'].includes(t.toLowerCase())) return;
+                specials.add(t);
+            };
+            if (acc && Array.isArray(acc.special_categories)) acc.special_categories.forEach(addSpecial);
+            if (acc && Array.isArray(acc.all_categories)) acc.all_categories.forEach(k => {
+                const t = String(k || '').trim();
+                if (!year && /^\d{4}$/.test(t)) year = t; else addSpecial(t);
+            });
+            addSpecial(cat);
+            return { year, specials: [...specials] };
+        }
+        function xbCatalogMergedAccounts() {
+            const byUname = new Map();
             (Array.isArray(allLiveAccountsFlat) ? allLiveAccountsFlat : []).forEach(acc => {
                 const uname = String((acc && acc.username) || '').trim().replace(/^@/, '');
                 if (!uname) return;
+                const { year, specials } = xbCatalogAccountSections(acc);
+                if (!year && specials.length === 0) return;
                 const key = uname.toLowerCase();
-                if (seen.has(key)) return;
-                seen.add(key);
-                const cat = String(acc.category || acc._cat_key || acc.year || '2026').trim() || '2026';
-                rows.push({ acc, uname, cat });
+                if (!byUname.has(key)) {
+                    byUname.set(key, { acc, uname, year, specials: new Set(specials) });
+                } else {
+                    const m = byUname.get(key);
+                    if (!m.year && year) m.year = year;
+                    specials.forEach(sp => m.specials.add(sp));
+                }
             });
+            return [...byUname.values()];
+        }
+        function xbCatalogCounts() {
+            const merged = xbCatalogMergedAccounts();
+            let rows = 0;
+            merged.forEach(m => { rows += (m.year ? 1 : 0) + m.specials.size; });
+            return { count: merged.length, rows };
+        }
+        window.xbCatalogCounts = xbCatalogCounts;
+        function xbCatalogRows() {
+            const merged = xbCatalogMergedAccounts();
+            const rows = [];
+            merged.forEach(m => {
+                if (m.year) rows.push({ acc: m.acc, uname: m.uname, section: m.year });
+                m.specials.forEach(sp => rows.push({ acc: m.acc, uname: m.uname, section: sp }));
+            });
+            const sectionRank = (sec) => {
+                if (/^\d{4}$/.test(sec)) return parseInt(sec, 10);
+                if (sec === 'EliteDev') return 9001;
+                if (sec === '6Badge') return 9002;
+                if (sec === 'Contrib') return 9999;
+                return 9100;
+            };
             rows.sort((a, b) => {
-                const ya = /^\d{4}$/.test(a.cat) ? parseInt(a.cat, 10) : 9999;
-                const yb = /^\d{4}$/.test(b.cat) ? parseInt(b.cat, 10) : 9999;
-                if (ya !== yb) return ya - yb;
+                const ra = sectionRank(a.section), rb = sectionRank(b.section);
+                if (ra !== rb) return ra - rb;
+                if (a.section !== b.section) return a.section.localeCompare(b.section);
                 const fd = (parseInt(b.acc.followers || 0) || 0) - (parseInt(a.acc.followers || 0) || 0);
                 if (fd !== 0) return fd;
                 return a.uname.toLowerCase().localeCompare(b.uname.toLowerCase());
             });
+            return { merged, rows };
+        }
+        function xbBuildCatalogTxt() {
+            const { merged, rows } = xbCatalogRows();
             const rate = (typeof liveUsdtIdrRate !== 'undefined' && liveUsdtIdrRate > 1000) ? liveUsdtIdrRate : 16250;
             const lines = ['🛒 STORE CATALOG (ALL INVENTORY STOCK)', ''];
-            let curCat = null;
-            rows.forEach(({ acc, uname, cat }) => {
-                if (cat !== curCat) {
-                    curCat = cat;
-                    lines.push(/^\d{4}$/.test(cat) ? `📅 [ GITHUB YEAR ${cat} ]` : `📁 [ CATEGORY ${cat.toUpperCase()} ]`);
+            let curSection = null;
+            rows.forEach(({ acc, uname, section }) => {
+                if (section !== curSection) {
+                    curSection = section;
+                    lines.push(/^\d{4}$/.test(section) ? `📅 [ GITHUB YEAR ${section} ]` : `📁 [ CATEGORY ${section.toUpperCase()} ]`);
                     lines.push('');
                 }
-                const price = parseFloat(acc._computed_usdt || acc.price_usd || computeAccountPrice(acc, cat)) || 0;
+                const price = parseFloat(acc._computed_usdt || acc.price_usd || computeAccountPrice(acc, section)) || 0;
                 const idr = Math.round(price * rate).toLocaleString('id-ID');
-                lines.push(`❖ ID ▸ ${cat}-${uname}`);
-                lines.push(`📅 Year: ${cat}`);
+                lines.push(`❖ ID ▸ ${section}-${uname}`);
+                lines.push(`📅 Year: ${section}`);
                 lines.push(`🔗 Link ▸ ${acc.url || ('https://github.com/' + uname)}`);
                 lines.push(`📊 Followers ▸ ${parseInt(acc.followers || 0) || 0}`);
                 lines.push(`📁 Repos: ${parseInt(acc.repos || 0) || 0}`);
                 lines.push(`💰 Rate ▸ $${price.toFixed(2)} USDT (~Rp ${idr})`);
                 lines.push('');
             });
-            return { text: lines.join('\n'), count: rows.length };
+            return { text: lines.join('\n'), count: merged.length, rows: rows.length };
         }
         window.xbBuildCatalogTxt = xbBuildCatalogTxt;
+        // 🔗 LINK ONLY: urutan tahun, judul tahun lalu link-link tahun itu,
+        // tahun berikutnya begitu seterusnya, kategori spesial di bawah
+        // (EliteDev, 6Badge satu bagian, Contrib paling bawah).
+        function xbBuildCatalogLinksTxt() {
+            const { merged, rows } = xbCatalogRows();
+            const lines = [];
+            let curSection = null;
+            rows.forEach(({ acc, uname, section }) => {
+                if (section !== curSection) {
+                    if (curSection !== null) lines.push('');
+                    curSection = section;
+                    lines.push(String(section));
+                }
+                lines.push(acc.url || ('https://github.com/' + uname));
+            });
+            if (lines.length) lines.push('');
+            return { text: lines.join('\n'), count: merged.length, rows: rows.length };
+        }
+        window.xbBuildCatalogLinksTxt = xbBuildCatalogLinksTxt;
 
-        async function xbDownloadCatalogTxt(btn) {
+        async function xbDownloadCatalogTxt(btn, mode) {
             const isId = (window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID';
             const oldHtml = btn ? btn.innerHTML : '';
             if (btn) { btn.disabled = true; btn.innerHTML = isId ? '⏳ Mengambil stok live...' : '⏳ Fetching live stock...'; }
@@ -23988,18 +24065,20 @@ function renderXbExBody(forceFull = false) {
                 // Stok segar dulu: suspend/sold out keluar, stok baru masuk.
                 try { await Promise.race([syncGoogleSheetInventory(false), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
                 try { await Promise.race([fetchRealTimeUsdtIdrRate(), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
-                const built = xbBuildCatalogTxt();
+                const built = (mode === 'links') ? xbBuildCatalogLinksTxt() : xbBuildCatalogTxt();
                 if (!built.count) { showToast(isId ? 'Stok live masih kosong.' : 'Live stock is still empty.'); return; }
                 const blob = new Blob([built.text], { type: 'text/plain;charset=utf-8' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = 'XianBee-Store-Catalog.txt';
+                a.download = (mode === 'links') ? 'XianBee-Store-Links.txt' : 'XianBee-Store-Catalog.txt';
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
                 setTimeout(() => URL.revokeObjectURL(url), 4000);
-                showToast(isId ? `📥 Katalog TXT terunduh (${built.count} akun live).` : `📥 Catalog TXT downloaded (${built.count} live accounts).`);
+                showToast(mode === 'links'
+                    ? (isId ? `🔗 Link TXT terunduh (${built.count} akun unik • ${built.rows} link).` : `🔗 Links TXT downloaded (${built.count} unique accounts • ${built.rows} links).`)
+                    : (isId ? `📥 Katalog TXT terunduh (${built.count} akun unik • ${built.rows} baris).` : `📥 Catalog TXT downloaded (${built.count} unique accounts • ${built.rows} rows).`));
             } finally {
                 if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
             }
@@ -28026,13 +28105,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 `;
                 topBento.appendChild(colBanner);
 
-                // 📥 DOWNLOAD KATALOG TXT (stok live saat klik)
-                const dlCatRow = document.createElement('div');
-                dlCatRow.style.cssText = 'margin:6px 0;';
-                const _dlIsId = (window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID';
-                dlCatRow.innerHTML = `<button type="button" id="xbDownloadCatalogBtn" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this)" style="width:100%;height:32px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:linear-gradient(135deg,rgba(2,132,199,0.28),rgba(219,39,119,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.66rem;font-weight:800;cursor:pointer;">📥 ${_dlIsId ? 'Unduh Katalog TXT' : 'Download Catalog TXT'} (${totalLiveAccounts || 0} ${_dlIsId ? 'Akun Live' : 'Live Accounts'})</button>`;
-                vp.appendChild(dlCatRow);
-
                 // FLASH SALE BANNER (AUTO-HIDES WHEN OFF OR EMPTY)
                 cleanupExpiredOrSoldFlashAccounts();
                 const flashConfig = JSON.parse(localStorage.getItem('xb_admin_flash_cfg') || '{"active":true}');
@@ -29914,6 +29986,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     ];
 
                     // LEFT CONTEXT SECTION BASED ON ACTIVE MODE
+                    const _dlCatCounts = (typeof xbCatalogCounts === 'function') ? xbCatalogCounts() : { count: 0, rows: 0 };
+                    const _dlCatIsId = (window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID';
                     let leftExtraHtml = '';
                     let leftFootHtml = '';
                     if (state.mode === 'accounts') {
@@ -29952,10 +30026,16 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             </div>
                         `;
                         leftFootHtml = `
-                            <button type="button" class="xb-pv-btn" style="width:100%;height:33px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="window._xbPvApi.exportAllTxt()">
-                                <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
-                                <span>Export All Assets (.TXT)</span>
-                            </button>
+                            <div style="display:flex;flex-direction:column;gap:6px;">
+                                <div style="display:flex;flex-direction:column;gap:6px;">
+                                    <button type="button" id="xbDownloadCatalogBtnPc" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'full')" style="flex:none;width:100%;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:linear-gradient(135deg,rgba(2,132,199,0.28),rgba(219,39,119,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.62rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📥 ${_dlCatIsId ? `Katalog TXT (${_dlCatCounts.count} Akun Unik)` : `Catalog TXT (${_dlCatCounts.count} Unique)`}</button>
+                                    <button type="button" id="xbDownloadCatalogLinksBtnPc" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'links')" style="flex:none;width:100%;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:linear-gradient(135deg,rgba(5,150,105,0.26),rgba(2,132,199,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.62rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔗 ${_dlCatIsId ? `Link Saja TXT (${_dlCatCounts.rows} Link)` : `Links Only TXT (${_dlCatCounts.rows})`}</button>
+                                </div>
+                                <button type="button" class="xb-pv-btn" style="width:100%;height:33px;border-color:rgba(56,189,248,0.45);color:#38bdf8;" onclick="window._xbPvApi.exportAllTxt()">
+                                    <img src="https://img.icons8.com/ios-filled/48/ffffff/download.png" alt="" class="xb-pv-png" style="width:12px;height:12px;">
+                                    <span>Export All Assets (.TXT)</span>
+                                </button>
+                            </div>
                         `;
                     } else if (state.mode === 'boosts') {
                         leftExtraHtml = `
@@ -34746,6 +34826,9 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             const tfaCount = vault.filter(a => a && String(a.twofa || '').replace(/[^A-Za-z2-7]/gi, '').length >= 8).length;
             const safeSearch = String(st.search || '').replace(/"/g, '&quot;');
 
+            const _catCounts = (typeof xbCatalogCounts === 'function') ? xbCatalogCounts() : { count: totalLiveAccounts || 0, rows: 0 };
+            const _catIsId = (window.currentLang || localStorage.getItem('xb_lang_mode') || 'EN') === 'ID';
+
             const filterChips = [
                 { k: 'ALL', lbl: 'All' },
                 { k: 'OLD', lbl: '2011–2019' },
@@ -34803,6 +34886,12 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                 <div class="xb-wal-kpi-val" style="color:#c084fc;">${fmtPrice(totalValUsdt)}</div>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- 📥 DOWNLOAD KATALOG TXT STOK LIVE: 2 tombol di Assets (bukan Market) -->
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" id="xbDownloadCatalogBtn" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'full')" style="flex:1;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:linear-gradient(135deg,rgba(2,132,199,0.28),rgba(219,39,119,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.64rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📥 ${_catIsId ? `Katalog TXT (${_catCounts.count} Akun Unik)` : `Catalog TXT (${_catCounts.count} Unique)`}</button>
+                        <button type="button" id="xbDownloadCatalogLinksBtn" data-no-i18n="1" onclick="xbDownloadCatalogTxt(this,'links')" style="flex:1;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:linear-gradient(135deg,rgba(5,150,105,0.26),rgba(2,132,199,0.22));color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.64rem;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔗 ${_catIsId ? `Link Saja TXT (${_catCounts.rows} Link)` : `Links Only TXT (${_catCounts.rows})`}</button>
                     </div>
 
                     <!-- 2. 3-SEGMENT VAULT SWITCHER (ACCOUNTS • BOOSTS • FREE TOOLS) -->
