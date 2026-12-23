@@ -311,6 +311,8 @@
     #xbSplash, #xbSplash .xb-fseg, #xbSplash .xb-fcorner, #xbSplash .frame-dot, #xbSplash .frame-svg, #xbSplash .draw, #xbSplash .ring, #xbSplash .ring2, #xbSplash .shine-move, #xbSplash .ripple, #xbSplash .logo-art, #xbSplash .brand, #xbSplash .brand .name i, #xbSplash .tagline, #xbSplash .bar, #xbSplash .bar i, #xbSplash .logo-wrap svg { animation-duration: .01s !important; animation-delay: 0s !important; }
   }
 </style>
+    <link rel="preconnect" href="https://script.google.com">
+    <link rel="dns-prefetch" href="https://img.icons8.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <title>XianBee-Tech Store</title>
@@ -16204,13 +16206,13 @@
                                 try { isWebCloudAuthenticated = true; } catch (e) {}
                                 if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
                                 if (typeof syncCloudStateWithGSheet === 'function') {
-                                    try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
                                 }
                             }
                         }).catch(function () {});
                     } catch (e) {}
                 } else if (!window.__xbProvisionalSession && typeof syncCloudStateWithGSheet === 'function') {
-                    try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
                 }
                 if (typeof showToast === 'function') showToast('✅ Welcome back! Signed in with Telegram.');
                 return true;
@@ -19339,7 +19341,7 @@ function renderXbExBody(forceFull = false) {
                 try { if (typeof updateTopBalance === 'function') updateTopBalance(); } catch (e) {}
                 try { if (typeof renderXbExBody === 'function') renderXbExBody(true); } catch (e) {}
                 try { if (typeof activeTab !== 'undefined' && (activeTab === 'wallet' || activeTab === 'profile') && typeof renderViewport === 'function') renderViewport(); } catch (e) {}
-                try { window.pullWebCloudSyncState(true); } catch (e) {}
+                try { if (typeof syncCloudStateWithGSheet === 'function') syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 2000 }); } catch (e) {}
             }
 
             async function xbExCheckPendingRefundsNow() {
@@ -19769,6 +19771,7 @@ function renderXbExBody(forceFull = false) {
             }
 
             async function xbWebDepCheckNow(manual = false) {
+                if (!manual && document.hidden) return;
                 const pending = xbWebDepGetPending();
                 if (!pending || _xbWebDepChecking) return;
                 _xbWebDepChecking = true;
@@ -21832,6 +21835,34 @@ function renderXbExBody(forceFull = false) {
                     }
                 }
             };
+            // PRIORITAS JALUR BUYER: aksi foreground ditandai; polling
+            // latar (cloud/presence/preload/tema) mengalah selama aksi
+            // login/checkout/transfer/deposit/order sedang jalan.
+            window._xbFgBusy = 0;
+            const _xbFetchPrioritas = window.fetch;
+            const XB_FG_ACTIONS = { web_auth_login: 1, google_login: 1,
+                xb_telegram_auth: 1, secure_store_checkout: 1,
+                web_transfer_balance: 1, xb_exchange_order: 1,
+                web_auth_register_otp_request: 1,
+                web_auth_register_otp_verify: 1 };
+            window.fetch = function (input, init) {
+                let fg = false;
+                try {
+                    const b = init && typeof init.body === 'string' ? init.body : '';
+                    if (b && b.indexOf('"action"') !== -1) {
+                        const o = JSON.parse(b);
+                        const sub = String(o.sub_action || '');
+                        fg = !!XB_FG_ACTIONS[o.action] ||
+                            ((o.action === 'smm_indosmm' || o.action === 'vip_reseller') && sub === 'place_order') ||
+                            (o.action === 'web_oxapay_deposit' && sub === 'create');
+                    }
+                } catch (e) {}
+                if (!fg) return _xbFetchPrioritas(input, init);
+                window._xbFgBusy++;
+                return _xbFetchPrioritas(input, init).finally(function () {
+                    window._xbFgBusy = Math.max(0, window._xbFgBusy - 1);
+                });
+            };
             let xbAuthWarmTs = 0;
             window.xbAuthWarmup = function () {
                 const now = Date.now();
@@ -22106,7 +22137,7 @@ function renderXbExBody(forceFull = false) {
 
         let _cloudSyncTimer = null;
         let _cloudSyncExtra = {};
-        function scheduleCloudStatePush(extraPayload = {}) {
+        function scheduleCloudStatePush(extraPayload = {}, delayMs = 250) {
             // extraPayload digabung, bukan ditimpa debounce berikutnya.
             _cloudSyncExtra = Object.assign({}, _cloudSyncExtra, extraPayload || {});
             clearTimeout(_cloudSyncTimer);
@@ -22114,7 +22145,7 @@ function renderXbExBody(forceFull = false) {
                 const payload = _cloudSyncExtra;
                 _cloudSyncExtra = {};
                 syncCloudStateWithGSheet('push', payload);
-            }, 250);
+            }, delayMs);
         }
 
         function getNotifTimestampMs(nItem) {
@@ -22126,8 +22157,40 @@ function renderXbExBody(forceFull = false) {
 
         
 
+        // JALUR FOKUS (Abie): tiap keperluan hanya menarik bagiannya.
+        // scope dikirim ke backend (backend lama mengabaikan field ini,
+        // backend baru bisa menjawab hanya bagian itu: balance/notif/
+        // cart/vault/nego/session). defer_ms: pull sesi sesudah login
+        // tidak nempel di jalur login; di-flush seketika bila buyer
+        // membuka cart/notif/wallet/assets/profile lebih dulu.
+        window.xbFlushDeferredPull = function () {
+            if (!window._xbDeferredPullTimer) return null;
+            clearTimeout(window._xbDeferredPullTimer);
+            window._xbDeferredPullTimer = null;
+            return syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' });
+        };
         async function syncCloudStateWithGSheet(mode = 'pull', extraPayload = {}) {
             if (mode === 'pull') {
+                if (extraPayload && extraPayload.defer_ms) {
+                    clearTimeout(window._xbDeferredPullTimer);
+                    window._xbDeferredPullTimer = setTimeout(() => {
+                        window._xbDeferredPullTimer = null;
+                        syncCloudStateWithGSheet('pull', { force_sync: true, scope: extraPayload.scope || 'session' });
+                    }, Number(extraPayload.defer_ms) || 1500);
+                    return null;
+                }
+                // Guest belum punya user_state: jangan tarik cloud besar.
+                const _xbHasSession = localStorage.getItem('xb_web_logged_in') === 'true' ||
+                    Boolean(window.__xbProvisionalSession) ||
+                    Boolean(localStorage.getItem('xb_session_token')) ||
+                    Boolean(sessionStorage.getItem('xb_admin_secret')) ||
+                    (typeof window.xbTelegramInitDataRaw === 'function' && Boolean(window.xbTelegramInitDataRaw()));
+                if (!_xbHasSession) return null;
+                // Pull non-force yang baru saja jalan tidak diulang
+                // (fokus jendela/modal); nego tetap cepat (deal 3 menit).
+                if (!(extraPayload && extraPayload.force_sync) &&
+                    (!extraPayload || extraPayload.scope !== 'nego') &&
+                    Date.now() - Number(window._xbCloudPulledAt || 0) < 8000) return null;
                 if (window._xbCloudPullPromise) {
                     // force_sync tidak hilang di dedupe pull berjalan.
                     if (extraPayload && extraPayload.force_sync) {
@@ -22185,7 +22248,7 @@ function renderXbExBody(forceFull = false) {
                 }
                 // extraPayload whitelist: kunci identitas/saldo/global
                 // dari pemanggil tidak pernah menimpa payload dasar.
-                const _xbExtraOk = { force_sync: 1, new_pin: 1, old_pin: 1,
+                const _xbExtraOk = { force_sync: 1, scope: 1, new_pin: 1, old_pin: 1,
                     tx_id: 1, tx_note: 1, cleared_ids: 1,
                     clear_buyer_notifs_ts: 1, clear_admin_notifs_ts: 1,
                     buyer_notifs: 1, admin_notifs: 1 };
@@ -22209,6 +22272,7 @@ function renderXbExBody(forceFull = false) {
                 if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(data);
                 if (data && data.pin_changed && typeof window.xbSetHasPin === 'function') window.xbSetHasPin(true);
                 if (!data || !data.result) return data;
+                window._xbCloudPulledAt = Date.now();
                 // Respons akun lama tidak diterapkan sesudah ganti akun.
                 if (String(currentUserId) !== _syncUidSnapshot) return data;
 
@@ -22503,7 +22567,7 @@ function renderXbExBody(forceFull = false) {
             if (document.hidden) return;
             const until = parseInt(sessionStorage.getItem('xb_pending_nego_until') || '0', 10);
             if (until > Date.now() && !getActiveBuyerNegoDeal()) {
-                syncCloudStateWithGSheet('pull');
+                syncCloudStateWithGSheet('pull', { scope: 'nego' });
             }
         }, 5000);
 
@@ -22792,7 +22856,7 @@ function renderXbExBody(forceFull = false) {
 
         // Sync decisions & notifications across HP and PC from Cloud
         async function syncSharedActionStatesFromCloud() {
-            await syncCloudStateWithGSheet('pull');
+            await syncCloudStateWithGSheet('pull', { scope: 'notif' });
             try {
                 const resolvedMap = JSON.parse(localStorage.getItem('xb_resolved_actions') || '{}');
                 const adminList = JSON.parse(localStorage.getItem('xb_admin_notifs') || '[]');
@@ -23787,12 +23851,19 @@ function renderXbExBody(forceFull = false) {
         let currentCurrency = localStorage.getItem('xb_curr_mode') || 'USDT';
         let currentTheme = localStorage.getItem('xb_theme_mode') || 'obsidian';
 
-        async function fetchRealTimeUsdtIdrRate() {
+        function fetchRealTimeUsdtIdrRate() {
+            if (window._xbRatePromise) return window._xbRatePromise;
+            if (Date.now() - Number(window._xbRateAt || 0) < 45000) return Promise.resolve();
+            window._xbRatePromise = _fetchRealTimeUsdtIdrRateInner()
+                .finally(() => { window._xbRatePromise = null; window._xbRateAt = Date.now(); });
+            return window._xbRatePromise;
+        }
+        async function _fetchRealTimeUsdtIdrRateInner() {
             // Prioritas 1 langsung ke CoinGecko / Open ER-API (bebas CORS)
 
             // 2. Prioritas 2: CoinGecko Live Tether (USDT) to IDR
             try {
-                const r1 = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=idr');
+                const r1 = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=idr', { signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(4000) : undefined });
                 if (r1.ok) {
                     const d1 = await r1.json();
                     if (d1 && d1.tether && d1.tether.idr) {
@@ -23806,7 +23877,7 @@ function renderXbExBody(forceFull = false) {
 
             // 3. Prioritas 3: Open ExchangeRate Live USD/IDR
             try {
-                const r2 = await fetch('https://open.er-api.com/v6/latest/USD');
+                const r2 = await fetch('https://open.er-api.com/v6/latest/USD', { signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(4000) : undefined });
                 if (r2.ok) {
                     const d2 = await r2.json();
                     if (d2 && d2.rates && d2.rates.IDR) {
@@ -23826,7 +23897,7 @@ function renderXbExBody(forceFull = false) {
             if (authTickerEl) authTickerEl.innerText = formattedIdr;
             updateTopBalance();
         }
-        setInterval(() => { if (!document.hidden) fetchRealTimeUsdtIdrRate(); }, 30000);
+        setInterval(() => { if (!document.hidden) fetchRealTimeUsdtIdrRate(); }, 60000);
 
         function fmtPrice(usdtVal) {
             const val = parseFloat(usdtVal) || 0;
@@ -24167,9 +24238,14 @@ function renderXbExBody(forceFull = false) {
             const oldHtml = btn ? btn.innerHTML : '';
             if (btn) { btn.disabled = true; btn.innerHTML = isId ? '⏳ Mengambil stok live...' : '⏳ Fetching live stock...'; }
             try {
-                // Stok segar dulu: suspend/sold out keluar, stok baru masuk.
-                try { await Promise.race([syncGoogleSheetInventory(false), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
-                try { await Promise.race([fetchRealTimeUsdtIdrRate(), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
+                // Fokus katalog: Links tidak butuh kurs sama sekali;
+                // Catalog TXT menarik stok+kurs paralel, bukan berurutan.
+                // Stok yang baru ditarik <15 dtk lalu langsung dipakai.
+                const _xbStockFresh = Date.now() - Number(window._xbStockPulledAt || 0) < 15000;
+                const _xbJobs = [];
+                if (!_xbStockFresh) _xbJobs.push(Promise.race([syncGoogleSheetInventory(false), new Promise(r => setTimeout(r, 6000))]).catch(() => {}));
+                if (mode !== 'links') _xbJobs.push(Promise.race([fetchRealTimeUsdtIdrRate(), new Promise(r => setTimeout(r, 2500))]).catch(() => {}));
+                if (_xbJobs.length) await Promise.all(_xbJobs);
                 const built = (mode === 'links') ? xbBuildCatalogLinksTxt() : xbBuildCatalogTxt();
                 if (!built.count) { showToast(isId ? 'Stok live masih kosong.' : 'Live stock is still empty.'); return; }
                 const blob = new Blob([built.text], { type: 'text/plain;charset=utf-8' });
@@ -24204,7 +24280,7 @@ function renderXbExBody(forceFull = false) {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'pull_stock' })
+                    body: JSON.stringify({ action: 'pull_stock', scope: 'catalog' })
                 });
                 const json = await res.json();
                 if (json && typeof xbStripStockCreds === 'function') {
@@ -24325,7 +24401,16 @@ function renderXbExBody(forceFull = false) {
                     applyStockArrayToMemory(json.data);
                     cleanupExpiredOrSoldFlashAccounts();
                     updateAuthPortalTickers();
-                    if (activeTab === 'home' || activeTab === 'github') renderViewport();
+                    window._xbStockPulledAt = Date.now();
+                    // Render Market berat: hanya gambar ulang bila isi
+                    // katalog benar-benar berubah sejak pull sebelumnya.
+                    const _xbStockSig = json.data.length + ':' +
+                        json.data.map(a => String(a.username || '') + '@' + String(a.price_usdt || a.usdt || '')).join(',') +
+                        ':' + (Array.isArray(json.digital_data) ? json.digital_data.length : 0) +
+                        ':' + (json.global_flash_sale && json.global_flash_sale.active ? 'F1' : 'F0');
+                    const _xbStockChanged = window._xbStockSig !== _xbStockSig;
+                    window._xbStockSig = _xbStockSig;
+                    if (_xbStockChanged && (activeTab === 'home' || activeTab === 'github')) renderViewport();
                     if (notify) showToast(`Synced ${totalLiveAccounts} live accounts from Google Sheet!`);
                 } else if (!isRetry) {
                     setTimeout(() => syncGoogleSheetInventory(notify, true), 2200);
@@ -24338,7 +24423,7 @@ function renderXbExBody(forceFull = false) {
             }
         }
         syncGoogleSheetInventory(false);
-        setInterval(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 45000);
+        setInterval(() => { if (document.hidden) return; if (window._xbFgBusy > 0) { setTimeout(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 5000); return; } syncGoogleSheetInventory(false); }, 45000);
 
         // Remove Flash Sale accounts automatically when expired or sold out
         function cleanupExpiredOrSoldFlashAccounts() {
@@ -24952,25 +25037,31 @@ function renderXbExBody(forceFull = false) {
             });
             if (pending.length === 0) return;
 
-            // Jalankan 3 worker paralel diam-diam di latar belakang (cepat & aman untuk Apps Script)
+            // 2 worker latar, hanya selama buyer masih di marketplace
+            // ini dan tidak ada aksi foreground (login/checkout/order).
             let cursor = 0;
             const runWorker = async () => {
                 while (cursor < pending.length) {
+                    const _xbInVipPath = typeof activeTab !== 'undefined' && activeTab === 'home' &&
+                        typeof _mpPlatform !== 'undefined' &&
+                        (_mpPlatform === 'pro_apps' || _mpPlatform === 'games_ppob') &&
+                        !document.querySelector('.auth-gate-overlay.active');
+                    if (!_xbInVipPath) { delete window._vipPreloadDone[scopeKey]; return; }
+                    if (window._xbFgBusy > 0) { await new Promise(r => setTimeout(r, 1500)); continue; }
                     const task = pending[cursor++];
                     try {
                         await xbFetchVipBrand(task.kat, task.br, { force: false, silent: true });
                     } catch (e) {}
                 }
             };
-            const workers = Math.min(3, pending.length);
+            const workers = Math.min(2, pending.length);
             for (let w = 0; w < workers; w++) runWorker();
        }
 
-       // Otomatis preload semua 13 Pro Apps & AI diam-diam 2.5 detik setelah web terbuka
-       if (!window._vipAutoPreloadArmed) {
-            window._vipAutoPreloadArmed = true;
-            setTimeout(() => startVipBackgroundPreload('pro_apps'), 2500);
-       }
+       // Preload VIP TIDAK jalan saat boot: buyer Market GitHub/login
+       // tidak boleh berebut Apps Script dengan 13 katalog Pro Apps.
+       // Preload hanya dipicu renderVipResellerMarketplace saat buyer
+       // benar-benar masuk jalur Pro Apps / Games & PPOB.
 
        function renderVipResellerMarketplace(vp, modeKey) {
             const st = hydrateVipCacheFromStorage();
@@ -26505,6 +26596,7 @@ function renderXbExBody(forceFull = false) {
         function xbCartPresenceFastTick() {
             setTimeout(xbCartPresenceFastTick, 3000 + Math.floor(Math.random() * 400));
             if (!xbIsHpWidth() || document.visibilityState !== 'visible') return;
+            if (window._xbFgBusy > 0) return;
             if (typeof activeTab === 'undefined' || (activeTab !== 'home' && activeTab !== 'github')) return;
             const vp = document.getElementById('mainViewport');
             if (!vp || !vp.childElementCount || !vp.getClientRects().length) return;
@@ -27981,6 +28073,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             if (tabName === 'catalog') tabName = 'boost';
             activeTab = tabName;
             activeSub = 'ALL';
+            if (['wallet', 'vault', 'profile'].includes(tabName) &&
+                typeof window.xbFlushDeferredPull === 'function') window.xbFlushDeferredPull();
             document.getElementById('inPageVaultDrawer').style.display = 'none';
 
             document.querySelectorAll('.bnav-btn').forEach(btn => {
@@ -33908,10 +34002,9 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
         async function _syncWalletBalanceInWebInner() {
             document.querySelectorAll('#btnWebSyncBal').forEach(b => { b.innerText = '⏳ Syncing...'; });
 
-            await fetchRealTimeUsdtIdrRate();
-            // Tarik langsung saldo resmi dari Sheet2 (Master Wallet Ledger)
-            await syncCloudStateWithGSheet('pull', { force_sync: true });
-            await syncGoogleSheetInventory(false);
+            // Fokus saldo saja: stok katalog & kurs tidak ikut ditarik.
+            await syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'balance' });
+            if (currentCurrency === 'IDR') fetchRealTimeUsdtIdrRate();
 
             updateTopBalance();
             if (activeTab === 'wallet' || activeTab === 'profile') renderViewport();
@@ -34299,7 +34392,14 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             renderViewport();
         }
 
-        async function syncVaultMyBoostQueue() {
+        async function syncVaultMyBoostQueue(force = false) {
+            if (window._xbVaultBoostPromise) return window._xbVaultBoostPromise;
+            if (!force && Date.now() - Number(window._xbVaultBoostAt || 0) < 20000) return;
+            window._xbVaultBoostPromise = _syncVaultMyBoostQueueInner()
+                .finally(() => { window._xbVaultBoostPromise = null; window._xbVaultBoostAt = Date.now(); });
+            return window._xbVaultBoostPromise;
+        }
+        async function _syncVaultMyBoostQueueInner() {
             const uidStr = String(currentUserId || '').trim();
             const unmStr = String(currentUsername || '').replace(/^@/, '').trim();
             const isAdm = ADMIN_IDS.includes(uidStr);
@@ -34843,7 +34943,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 <div style="display:flex;flex-direction:column;gap:8px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;">
                         <span style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;font-weight:800;color:#38bdf8;">📡 MY GITHUB BOOST ORDERS (${merged.length})</span>
-                        <button type="button" class="xb-adm-mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);" onclick="syncVaultMyBoostQueue(); showToast('↻ Syncing live boost progress...');">↻ Refresh</button>
+                        <button type="button" class="xb-adm-mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);" onclick="syncVaultMyBoostQueue(true); showToast('↻ Syncing live boost progress...');">↻ Refresh</button>
                     </div>
                     ${ordersHtml}
                     ${smmCardsHtml}
@@ -36343,10 +36443,11 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             const btn = document.getElementById('btnPrfForceSync');
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Syncing Cloud...'; }
             try {
-                await fetchRealTimeUsdtIdrRate();
-                await syncCloudStateWithGSheet('pull', { force_sync: true });
-                await pullUserAvatarFromCloud(true);
-                await syncGoogleSheetInventory(false);
+                fetchRealTimeUsdtIdrRate();
+                await Promise.allSettled([
+                    syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'profile' }),
+                    pullUserAvatarFromCloud(true)
+                ]);
                 updateTopBalance();
                 showToast('☁️ Cloud Profile, Avatar & Vault synced!');
             } catch (e) {
@@ -39276,8 +39377,8 @@ let _ghAgeCheckerResults = [];
                 }
             } catch (e) {}
         }
-        setTimeout(pullGlobalStoreBoxVisibility, 350);
-        setInterval(() => { if (!document.hidden) pullGlobalStoreBoxVisibility(); }, 30000);
+        setTimeout(pullGlobalStoreBoxVisibility, 8000);
+        setInterval(() => { if (!document.hidden && !(window._xbFgBusy > 0)) pullGlobalStoreBoxVisibility(); }, 120000);
 
         function toggleAdminStoreBoxVis(key) {
             const cfg = getStoreBoxVisibilityCfg();
@@ -43525,11 +43626,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 } catch (eBarSpace) {}
             }
         }
-        setTimeout(() => { updateCartUI(true); syncCloudStateWithGSheet('pull'); if (typeof xbCartPresencePull === 'function') xbCartPresencePull(); if (typeof xbCartPresencePush === 'function') xbCartPresencePush(); }, 80);
+        setTimeout(() => { updateCartUI(true); syncCloudStateWithGSheet('pull', { scope: 'session', defer_ms: 1500 }); if (typeof xbCartPresencePull === 'function') xbCartPresencePull(); if (typeof xbCartPresencePush === 'function') xbCartPresencePush(); }, 80);
         setInterval(() => {
             if (document.hidden) return;
+            if (window._xbFgBusy > 0) return;
             if (document.getElementById('paymentGatewayModal')?.classList.contains('active')) return;
-            syncCloudStateWithGSheet('pull');
+            if (document.querySelector('.auth-gate-overlay.active')) return;
+            // Di Market/Boost cloud cukup 45 dtk (katalog/boost punya
+            // jalur sendiri); di wallet/assets/profile/notif tetap 15 dtk.
+            window._xbCloudTick = (window._xbCloudTick || 0) + 1;
+            const _xbFastTab = ['wallet', 'vault', 'profile'].includes(activeTab) ||
+                document.getElementById('notificationsModal')?.classList.contains('active') ||
+                parseInt(sessionStorage.getItem('xb_pending_nego_until') || '0', 10) > Date.now();
+            if (!_xbFastTab && window._xbCloudTick % 3 !== 0) return;
+            syncCloudStateWithGSheet('pull', { scope: 'session' });
         }, 15000);
         window.addEventListener('focus', () => { syncCloudStateWithGSheet('pull'); if (typeof xbCartPresencePull === 'function') xbCartPresencePull(); });
 
@@ -44107,10 +44217,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 renderViewport();
                 showInstantReceiptModal(invId, summaryTitle, targetStr, finalCharged, 'Wallet Balance (PIN Verified)', unlockedAccounts);
 
-                Promise.allSettled([
-                    syncUserCrmToGSheetFromWeb('acc', finalCharged),
-                    syncCloudStateWithGSheet('push', {})
-                ]);
+                syncUserCrmToGSheetFromWeb('acc', finalCharged);
+                scheduleCloudStatePush({}, 1500);
             } catch (errCheckout) {
                 console.error('Checkout execution error:', errCheckout);
                 _pendingBalanceCheckout = checkoutSnapshot;
@@ -46105,6 +46213,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function syncBuyerBoostMonitorTerminal(manual = false) {
+            if (window._xbBoostMonBusy && !manual) return;
+            window._xbBoostMonBusy = true;
+            try { return await _syncBuyerBoostMonitorTerminalInner(manual); }
+            finally { window._xbBoostMonBusy = false; }
+        }
+        async function _syncBuyerBoostMonitorTerminalInner(manual = false) {
             xbHydrateBoostMonitorState();
             window._bstMonState.lastSyncTs = Date.now();
             window._bstMonState.prevDoneMap = window._bstMonState.prevDoneMap || {};
@@ -47690,7 +47804,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     st.selectedSvcByPlat[platKey] = list[0];
                     st.qty = list[0].min;
                 }
-                return;
+                // Cache segar: instan tanpa network. Cache lama: tetap
+                // tampil instan, refresh diam-diam di latar (harga
+                // tidak basi selamanya).
+                const _xbSmmAge = Date.now() - Number((st._tsByPlat || {})[platKey] || 0);
+                if (_xbSmmAge < 600000 || st.loadingPlat === platKey) return;
             }
             if (st.loadingPlat === platKey) return;
             st.loadingPlat = platKey;
@@ -47714,6 +47832,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const json = await res.json();
                 if (json && json.result && Array.isArray(json.services)) {
                     st.cacheByPlat[platKey] = json.services;
+                    st._tsByPlat = st._tsByPlat || {}; st._tsByPlat[platKey] = Date.now();
                     st._stale = json.stale === true;
                     if (st._stale) {
                         st.loadErr = window.xbStatusText('catalogStale');
@@ -48063,7 +48182,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
                             <button type="button" class="btn-ui secondary" style="height:39px;font-size:0.7rem;border-radius:10px;" onclick="closeXbExModal(); renderViewport();">Stay Here</button>
-                            <button type="button" class="btn-ui primary" style="height:39px;font-size:0.7rem;border-radius:10px;" onclick="closeXbExModal(); window._vltState.seg='boosts'; switchTab('vault'); syncVaultMyBoostQueue();">📡 Track in Vault</button>
+                            <button type="button" class="btn-ui primary" style="height:39px;font-size:0.7rem;border-radius:10px;" onclick="closeXbExModal(); window._vltState.seg='boosts'; switchTab('vault'); syncVaultMyBoostQueue(true);">📡 Track in Vault</button>
                         </div>
                     </div>
                 `;
@@ -48526,6 +48645,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function openCartModal() {
+            if (typeof window.xbFlushDeferredPull === 'function') window.xbFlushDeferredPull();
             cart = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
             updateCartUI(true);
             const box = document.getElementById('cartItemsContainer');
@@ -51749,7 +51869,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 checkInitialAuthGate();
                 renderViewport();
                 if (gData.is_new) showToast(`✅ Account created, @${currentUsername}! Welcome to XianBee-Tech.`);
-                try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
             };
             // SET PASSWORD SETELAH CREATE ACCOUNT WITH GOOGLE:
             // akun Google lahir tanpa password -> page Create Password;
@@ -51984,7 +52104,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         isWebCloudAuthenticated = true;
                         localStorage.setItem('xb_web_logged_in', 'true');
                         checkAdminVisibility();
-                        try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                        try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
                     } else {
                         window.xbSetProvisionalSession(false);
                         isWebCloudAuthenticated = false;
@@ -52941,7 +53061,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             setTimeout(function () {
                 ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
                 pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `Your cloud account <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>) is now active and synced with Google Cloud Vault.`);
-                syncCloudStateWithGSheet('pull', { force_sync: true }).then(function () {
+                syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); Promise.resolve().then(function () {
                     updateTopBalance();
                     renderViewport();
                 }).catch(function () {});
@@ -53340,7 +53460,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     );
                     ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
                     pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `Your cloud account <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>) is now active and synced with Google Cloud Vault.`);
-                    try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
                     updateTopBalance();
                     checkAdminVisibility();
                 } catch (err) {
@@ -53423,7 +53543,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password: rawPwd })
+                    body: JSON.stringify({ action: 'web_auth_login', scope: 'auth', username: rawUname, password: rawPwd })
                 });
                 const data = await res.json();
                 if (data && data.result && data.user) {
@@ -53435,7 +53555,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         setAuthoritativeBalance(parseFloat(data.user.balance || 0), true);
                         updateTopBalance();
                     }
-                    try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
                     return;
                 }
                 if (data && (data.busy || /server busy/i.test(String(data.error || '')))) return;
@@ -53468,7 +53588,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'web_auth_login', username: rawUname, password: rawPwd })
+                    body: JSON.stringify({ action: 'web_auth_login', scope: 'auth', username: rawUname, password: rawPwd })
                 });
                 const data = await res.json();
                 if (!data || !data.result || !data.user) {
@@ -53498,7 +53618,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 xbLoginCacheSave(rawUname, pwdHash, data.user);
                 xbApplyWebLoginSession(data.user, rawUname);
                 showToast(`✅ Welcome back, @${currentUsername}! Balance: ${fmtPrice(userBalanceUsdt)}`);
-                try { syncCloudStateWithGSheet('pull', { force_sync: true }); } catch (e) {}
+                try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
             } catch (err) {
                 showToast('⚠️ Error connecting to Cloud DB. Please try again.');
             } finally {
@@ -56394,8 +56514,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const userPicked = localStorage.getItem('xb_user_picked_theme');
             if (cfg.locked) applyXbCustomTheme(cfg.theme, false);
             else if (userPicked && XB_THEME_CATALOG.some(t => t.key === userPicked)) applyXbCustomTheme(userPicked, false);
-            setTimeout(() => pullGlobalThemeConfig(true), 600);
-            setInterval(() => { if (!document.hidden) pullGlobalThemeConfig(true); }, 60000);
+            setTimeout(() => pullGlobalThemeConfig(true), 9000);
+            setInterval(() => { if (!document.hidden && !(window._xbFgBusy > 0)) pullGlobalThemeConfig(true); }, 300000);
         })();
     </script>
     <script>
@@ -57064,7 +57184,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     page.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
     /* Tarik stok terbaru dari spreadsheet, grid diperbarui saat tiba. */
-    if (typeof syncGoogleSheetInventory === 'function') { try { syncGoogleSheetInventory(false); } catch (e) {} }
+    if (typeof syncGoogleSheetInventory === 'function' && Date.now() - Number(window._xbStockPulledAt || 0) >= 15000) { try { syncGoogleSheetInventory(false); } catch (e) {} }
   };
   window.xbCloseLiveStockPage = function () {
     closeSheet();
