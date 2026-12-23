@@ -24271,9 +24271,30 @@ function renderXbExBody(forceFull = false) {
         // Data live dari allLiveAccountsFlat (unik, spesial tidak dobel).
         // Warna kotak tahun = warna potongan donut tahun itu.
         // =========================================================
-        // Peringkat warna dari total nilai tertinggi: Mythic emas, Special fuchsia,
-        // Elite rose, Epic violet, Rare cyan, lalu menurun seterusnya.
-        const XB_SV_COLORS = ['#facc15','#e879f9','#fb7185','#a78bfa','#22d3ee','#38bdf8','#34d399','#f59e0b','#f472b6','#818cf8','#2dd4bf','#fb923c','#60a5fa','#c084fc','#4ade80','#f87171','#93c5fd','#f0abfc','#5eead4','#fda4af'];
+        // Warna persis tier dashboard store (getAssetRarityTier):
+        // <=2011 SPECIAL cyan, 2012-2015 MYTHIC crimson, 2016-2019 LEGEND gold,
+        // 2020-2023 EPIC violet, 2024+ RARE emerald. EliteDev SPECIAL,
+        // 6Badge/Contrib LEGEND.
+        function xbSvTier(label) {
+            if (typeof getAssetRarityTier === 'function') {
+                try { const t = getAssetRarityTier(label); if (t && t.acc) return { label: t.label, color: t.acc }; } catch (e) {}
+            }
+            const k = String(label || '').trim();
+            if (k === 'EliteDev' || k === 'Legion800') return { label: 'SPECIAL', color: '#22D3EE' };
+            if (k === 'Followers' || k === 'Legion640') return { label: 'MYTHIC', color: '#F43F5E' };
+            if (k === 'Contrib' || k === '6Badge') return { label: 'LEGEND', color: '#F59E0B' };
+            if (k === 'Arctic' || k === 'LegionCustom') return { label: 'EPIC', color: '#A855F7' };
+            if (k === 'StudentPack') return { label: 'RARE', color: '#10B981' };
+            const n = parseInt(k, 10);
+            if (!isNaN(n)) {
+                if (n <= 2011) return { label: 'SPECIAL', color: '#22D3EE' };
+                if (n <= 2015) return { label: 'MYTHIC', color: '#F43F5E' };
+                if (n <= 2019) return { label: 'LEGEND', color: '#F59E0B' };
+                if (n <= 2023) return { label: 'EPIC', color: '#A855F7' };
+                return { label: 'RARE', color: '#10B981' };
+            }
+            return { label: 'EPIC', color: '#A855F7' };
+        }
         function xbSvEsc(s) {
             return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         }
@@ -24311,9 +24332,9 @@ function renderXbExBody(forceFull = false) {
                 });
             });
             const yearList = [...years.values()].sort((a, b) => Number(a.label) - Number(b.label));
-            [...yearList].sort((a, b) => b.value - a.value).forEach((y, i) => { y.color = XB_SV_COLORS[i % XB_SV_COLORS.length]; });
+            yearList.forEach(y => { const t = xbSvTier(y.label); y.color = t.color; y.tier = t.label; });
             const specialList = [...specials.values()].sort((a, b) => b.value - a.value);
-            specialList.forEach((s, i) => { s.color = XB_SV_COLORS[i % XB_SV_COLORS.length]; });
+            specialList.forEach(sp => { const t = xbSvTier(sp.label); sp.color = t.color; sp.tier = t.label; });
             const topYear = yearList.reduce((best, y) => (!best || y.value > best.value) ? y : best, null);
             return { total, count, average: count ? total / count : 0, topValue, topYear, years: yearList, specials: specialList };
         }
@@ -24328,7 +24349,7 @@ function renderXbExBody(forceFull = false) {
                     <div class="xb-sv-yr">${xbSvEsc(x.label)}</div>
                     <div class="xb-sv-qty" style="color:${x.color};">${x.qty} ACCOUNTS</div>
                     <div class="xb-sv-amt">${xbSvMoney(x.value)}</div>
-                    <div class="xb-sv-share">${total > 0 ? (x.value / total * 100).toFixed(1) : '0.0'}% of total</div>
+                    <div class="xb-sv-share"><span style="color:${x.color};font-weight:900;">${xbSvEsc(x.tier || '')}</span> · ${total > 0 ? (x.value / total * 100).toFixed(1) : '0.0'}%</div>
                 </div>`).join('');
         }
 
@@ -24503,7 +24524,7 @@ function renderXbExBody(forceFull = false) {
                     g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = '800 29px "Plus Jakarta Sans",system-ui,sans-serif';
                     g.fillText(y.label, x + 16, yy + 52);
                     g.fillStyle = y.color; g.font = '800 16px "Plus Jakarta Sans",system-ui,sans-serif';
-                    g.fillText(y.qty + ' ACCOUNTS', x + 16, yy + 76);
+                    g.fillText(y.qty + ' ACCOUNTS · ' + (y.tier || ''), x + 16, yy + 76);
                     g.fillStyle = '#ffffff'; g.font = '800 23px "Plus Jakarta Sans",system-ui,sans-serif';
                     g.fillText(xbSvMoney(y.value), x + 16, yy + 103);
                 });
