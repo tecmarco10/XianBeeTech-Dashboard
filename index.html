@@ -44541,7 +44541,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const amt = parseFloat(m.amountUsdt || 0);
 
             if (decision === 'approve') {
-                const okMsg = (
+                let okMsg = (
                     `╭━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
                     `   🎉 <b>I D R  P A Y M E N T  A P P R O V E D</b>\n` +
                     `╰━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
@@ -44607,6 +44607,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     showToast(`ℹ️ ${m.invId} was already approved — no duplicate credit.`);
                     return;
                 }
+                // Bonus top-up IDR dikredit backend dalam ledger yang
+                // sama; tampilkan total nyata dari respons server.
+                const _crBonus = parseFloat(crData.bonus_usdt || 0);
+                const _crCredited = parseFloat(crData.credited_usdt || 0) || amt;
+                if (_crBonus > 0) {
+                    okMsg = okMsg.replace(
+                        `💰 <b>Credited Amount:</b> <b>+$${amt.toFixed(2)} USDT</b>`,
+                        `💰 <b>Credited Amount:</b> <b>+$${_crCredited.toFixed(2)} USDT</b>\n🎁 <b>Includes Top-Up Bonus:</b> +$${_crBonus.toFixed(2)} USDT (Top-Up $${amt.toFixed(2)})`);
+                }
                 if (String(m.buyerId) === String(currentUserId) || cleanBuyerU.toLowerCase() === String(currentUsername || '').replace(/^@/, '').toLowerCase()) {
                     const updatedSelfBal = (crData && crData.new_balance !== undefined) ? parseFloat(crData.new_balance) : (userBalanceUsdt + amt);
                     setAuthoritativeBalance(updatedSelfBal, true);
@@ -44626,7 +44635,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 delete notif.meta;
                 localStorage.setItem('xb_admin_notifs', JSON.stringify(adminList));
                 renderNotificationsList();
-                showToast(`✅ Approved ${m.invId} (+$${amt.toFixed(2)} USDT)!`);
+                showToast(`✅ Approved ${m.invId} (+$${_crCredited.toFixed(2)} USDT)!`);
             } else {
                 const rejMsg = (
                     `╭━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
