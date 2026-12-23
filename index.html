@@ -24266,6 +24266,273 @@ function renderXbExBody(forceFull = false) {
         }
         window.xbDownloadCatalogTxt = xbDownloadCatalogTxt;
 
+        // =========================================================
+        // 📊 ADMIN TOTAL STOCK VALUE (Command Center tab Store)
+        // Data live dari allLiveAccountsFlat (unik, spesial tidak dobel).
+        // Warna kotak tahun = warna potongan donut tahun itu.
+        // =========================================================
+        // Peringkat warna dari total nilai tertinggi: Mythic emas, Special fuchsia,
+        // Elite rose, Epic violet, Rare cyan, lalu menurun seterusnya.
+        const XB_SV_COLORS = ['#facc15','#e879f9','#fb7185','#a78bfa','#22d3ee','#38bdf8','#34d399','#f59e0b','#f472b6','#818cf8','#2dd4bf','#fb923c','#60a5fa','#c084fc','#4ade80','#f87171','#93c5fd','#f0abfc','#5eead4','#fda4af'];
+        function xbSvEsc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function xbSvMoney(v) {
+            return '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        function xbStockValueData() {
+            const seen = new Set();
+            const years = new Map();
+            const specials = new Map();
+            let total = 0, count = 0, topValue = 0;
+            (Array.isArray(allLiveAccountsFlat) ? allLiveAccountsFlat : []).forEach(acc => {
+                const uname = String((acc && acc.username) || '').trim().replace(/^@/, '').toLowerCase();
+                if (!uname || seen.has(uname)) return;
+                seen.add(uname);
+                let price = parseFloat(acc._computed_usdt);
+                if (!(price > 0)) price = (typeof computeAccountPrice === 'function') ? computeAccountPrice(acc, acc.category || acc.year) : parseFloat(acc.price_usd) || 0;
+                if (!(price > 0)) price = 0;
+                total += price; count += 1;
+                if (price > topValue) topValue = price;
+                let year = '', spec = [];
+                if (typeof xbCatalogAccountSections === 'function') {
+                    const s = xbCatalogAccountSections(acc);
+                    year = s.year || ''; spec = s.specials || [];
+                } else {
+                    year = /^\d{4}$/.test(String(acc.year || '')) ? String(acc.year) : '';
+                }
+                if (/^\d{4}$/.test(year)) {
+                    const y = years.get(year) || { label: year, qty: 0, value: 0 };
+                    y.qty += 1; y.value += price; years.set(year, y);
+                }
+                spec.forEach(name => {
+                    const sp = specials.get(name) || { label: name, qty: 0, value: 0 };
+                    sp.qty += 1; sp.value += price; specials.set(name, sp);
+                });
+            });
+            const yearList = [...years.values()].sort((a, b) => Number(a.label) - Number(b.label));
+            [...yearList].sort((a, b) => b.value - a.value).forEach((y, i) => { y.color = XB_SV_COLORS[i % XB_SV_COLORS.length]; });
+            const specialList = [...specials.values()].sort((a, b) => b.value - a.value);
+            specialList.forEach((s, i) => { s.color = XB_SV_COLORS[i % XB_SV_COLORS.length]; });
+            const topYear = yearList.reduce((best, y) => (!best || y.value > best.value) ? y : best, null);
+            return { total, count, average: count ? total / count : 0, topValue, topYear, years: yearList, specials: specialList };
+        }
+        window.xbStockValueData = xbStockValueData;
+
+        function xbSvTilesHtml(list, total, bigFirst) {
+            const max = Math.max(1, ...list.map(x => x.value));
+            return list.map((x, i) => `
+                <div class="xb-sv-tile ${bigFirst && i < 2 ? 'big' : ''}" style="border-color:${x.color};">
+                    <div class="xb-sv-glow" style="height:${Math.max(12, x.value / max * 100)}%;"></div>
+                    <div class="xb-sv-topbar" style="background:${x.color};"></div>
+                    <div class="xb-sv-yr">${xbSvEsc(x.label)}</div>
+                    <div class="xb-sv-qty" style="color:${x.color};">${x.qty} ACCOUNTS</div>
+                    <div class="xb-sv-amt">${xbSvMoney(x.value)}</div>
+                    <div class="xb-sv-share">${total > 0 ? (x.value / total * 100).toFixed(1) : '0.0'}% of total</div>
+                </div>`).join('');
+        }
+
+        function xbStockValueHtml() {
+            const d = xbStockValueData();
+            let accDeg = 0;
+            const donutBg = d.total > 0 && d.years.length
+                ? 'conic-gradient(' + d.years.map(y => {
+                    const s = accDeg / d.total * 360; accDeg += y.value;
+                    const e = accDeg / d.total * 360;
+                    return `${y.color} ${s.toFixed(2)}deg ${e.toFixed(2)}deg`;
+                }).join(',') + ')'
+                : 'conic-gradient(#334155 0deg 360deg)';
+            const oldest = d.years.length ? d.years[0].label : '-';
+            const newest = d.years.length ? d.years[d.years.length - 1].label : '-';
+            return `
+            <style>
+                .xb-sv{font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#f8fafc;margin-top:6px;}
+                .xb-sv-panel{border-radius:14px;border:2px solid transparent;background:linear-gradient(135deg,#22104d 0%,#131a36 55%,#2b0f33 100%) padding-box,linear-gradient(90deg,#22d3ee,#818cf8,#e879f9,#fb7185) border-box;box-shadow:0 0 14px rgba(232,121,249,.45),0 0 26px rgba(34,211,238,.25),inset 0 0 18px rgba(129,140,248,.18);padding:14px 12px;position:relative;overflow:hidden;}
+                .xb-sv-panel:before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(148,163,184,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.10) 1px,transparent 1px);background-size:18px 18px;pointer-events:none;}
+                .xb-sv-inner{position:relative;z-index:2;}
+                .xb-sv-title{font-size:17.5px;font-weight:800;text-align:center;background:linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent;}
+                .xb-sv-sub{font-family:'JetBrains Mono',monospace;font-size:8.6px;font-weight:700;color:#f0abfc;text-align:center;margin-top:2px;}
+                .xb-sv-hero{display:grid;grid-template-columns:150px 1fr;gap:40px;align-items:center;margin-top:18px;padding:0 10px;}
+                .xb-sv-donut{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;position:relative;box-shadow:0 0 24px rgba(124,58,237,.45);}
+                .xb-sv-donut:after{content:'';position:absolute;inset:20px;border-radius:50%;background:#0d1328;border:1px solid rgba(148,163,184,.3);}
+                .xb-sv-center{position:relative;z-index:2;text-align:center;}
+                .xb-sv-center b{display:block;font-size:19px;color:#fff;}
+                .xb-sv-center span{font-size:7.5px;letter-spacing:.6px;color:#94a3b8;font-weight:800;}
+                .xb-sv-stats{display:grid;gap:6px;}
+                .xb-sv-stat{background:rgba(5,7,14,.55);border:1px solid rgba(148,163,184,.25);border-radius:9px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
+                .xb-sv-stat span{font-size:9px;letter-spacing:.5px;color:#94a3b8;font-weight:800;text-transform:uppercase;}
+                .xb-sv-stat b{font-size:14px;color:#fff;white-space:nowrap;}
+                .xb-sv-tabs{display:flex;gap:6px;margin-top:6px;padding:6px;border-radius:12px;border:1px solid rgba(148,163,184,.28);background:rgba(13,18,36,.92);}
+                .xb-sv-tabs button{flex:1;height:38px;border-radius:9px;border:0;background:transparent;color:#94a3b8;font:800 11.5px 'Plus Jakarta Sans',sans-serif;cursor:pointer;}
+                .xb-sv-tabs button.on{background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777);color:#fff;box-shadow:0 0 12px rgba(192,38,211,.45);}
+                .xb-sv-dl{width:100%;height:40px;margin-top:6px;border-radius:12px;border:1px solid rgba(56,189,248,.55);background:linear-gradient(90deg,#0891b2,#7c3aed,#db2777);color:#fff;font:800 12px 'Plus Jakarta Sans',sans-serif;cursor:pointer;box-shadow:0 0 14px rgba(124,58,237,.4);}
+                .xb-sv-card{margin-top:6px;border-radius:14px;border:1px solid rgba(148,163,184,.30);background:linear-gradient(150deg,rgba(34,16,77,.92),rgba(13,18,36,.96) 60%,rgba(43,15,51,.92));padding:12px;position:relative;overflow:hidden;}
+                .xb-sv-card:before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,#22d3ee,#e879f9,transparent);opacity:.75;}
+                .xb-sv-card h3{margin:0 0 3px;font-size:13.5px;color:#fff;}
+                .xb-sv-card p{margin:0 0 10px;font-size:10px;color:#94a3b8;}
+                .xb-sv-tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;}
+                .xb-sv-tile{grid-column:span 2;border-radius:11px;border:1px solid rgba(148,163,184,.28);padding:9px 8px;height:84px;position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(34,16,77,.85),rgba(13,18,36,.95));}
+                .xb-sv-tile.big{grid-column:span 3;height:84px;padding:9px 10px;}
+                .xb-sv-glow{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(34,211,238,0),rgba(124,58,237,.28));pointer-events:none;}
+                .xb-sv-topbar{position:absolute;top:0;left:0;right:0;height:5px;}
+                .xb-sv-tile>*:not(.xb-sv-glow):not(.xb-sv-topbar){position:relative;z-index:2;}
+                .xb-sv-yr{font-size:15px;font-weight:900;color:#fff;margin-top:3px;}
+                .xb-sv-qty{font-size:9px;font-weight:800;letter-spacing:.4px;}
+                .xb-sv-amt{margin-top:6px;font-size:13px;font-weight:900;color:#fff;}
+                .xb-sv-share{font-size:9px;color:#cbd5e1;font-weight:700;}
+                .xb-sv-legend{display:flex;justify-content:space-between;font-size:9px;color:#94a3b8;font-weight:800;margin-top:12px;padding-top:9px;border-top:1px solid rgba(148,163,184,.28);}
+                @media (max-width:959px){
+                    .xb-sv-hero{grid-template-columns:100px 1fr;gap:28px;padding:0 4px;}
+                    .xb-sv-donut{width:100px;height:100px;}
+                    .xb-sv-donut:after{inset:14px;}
+                    .xb-sv-center b{font-size:15px;}
+                    .xb-sv-stat b{font-size:13px;}
+                }
+            </style>
+            <div class="xb-sv" data-no-i18n="1">
+                <div class="xb-sv-panel"><div class="xb-sv-inner">
+                    <div class="xb-sv-title">Total Stock Value</div>
+                    <div class="xb-sv-sub">EXECUTIVE ADMIN COMMAND CENTER</div>
+                    <div class="xb-sv-hero">
+                        <div class="xb-sv-donut" style="background:${donutBg};"><div class="xb-sv-center"><b>${xbSvMoney(d.total)}</b><span>TOTAL VALUE</span></div></div>
+                        <div class="xb-sv-stats">
+                            <div class="xb-sv-stat"><span>Accounts</span><b>${d.count}</b></div>
+                            <div class="xb-sv-stat"><span>Average</span><b>${xbSvMoney(d.average)}</b></div>
+                            <div class="xb-sv-stat"><span>Top Value</span><b>${xbSvMoney(d.topValue)}</b></div>
+                            <div class="xb-sv-stat"><span>Top Year</span><b>${d.topYear ? xbSvEsc(d.topYear.label) + ' · ' + xbSvMoney(d.topYear.value) : '-'}</b></div>
+                        </div>
+                    </div>
+                </div></div>
+                <div class="xb-sv-tabs">
+                    <button type="button" id="xbSvTabYear" class="on" onclick="xbSvSetTab('year')">Year Map</button>
+                    <button type="button" id="xbSvTabSpecial" onclick="xbSvSetTab('special')">Special</button>
+                </div>
+                <button type="button" class="xb-sv-dl" onclick="xbDownloadStockValueImage(this)">⬇ Download Image</button>
+                <div class="xb-sv-card">
+                    <h3 id="xbSvCardTitle">Year Value Map</h3>
+                    <p>Oldest to newest · two oldest years wider, same height</p>
+                    <div class="xb-sv-tiles" id="xbSvYearTiles">${xbSvTilesHtml(d.years, d.total, true)}</div>
+                    <div class="xb-sv-tiles" id="xbSvSpecialTiles" style="display:none;">${xbSvTilesHtml(d.specials, d.total, false)}</div>
+                    <div class="xb-sv-legend"><span>${xbSvEsc(oldest)} OLDEST</span><span>${xbSvEsc(newest)} NEWEST</span></div>
+                </div>
+            </div>`;
+        }
+        window.xbStockValueHtml = xbStockValueHtml;
+
+        function xbSvSetTab(tab) {
+            const y = document.getElementById('xbSvYearTiles');
+            const s = document.getElementById('xbSvSpecialTiles');
+            const by = document.getElementById('xbSvTabYear');
+            const bs = document.getElementById('xbSvTabSpecial');
+            const t = document.getElementById('xbSvCardTitle');
+            if (!y || !s) return;
+            const isYear = tab !== 'special';
+            y.style.display = isYear ? 'grid' : 'none';
+            s.style.display = isYear ? 'none' : 'grid';
+            if (by) by.classList.toggle('on', isYear);
+            if (bs) bs.classList.toggle('on', !isYear);
+            if (t) t.textContent = isYear ? 'Year Value Map' : 'Special Category Map';
+        }
+        window.xbSvSetTab = xbSvSetTab;
+
+        async function xbDownloadStockValueImage(btn) {
+            const oldHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Fetching live stock...'; }
+            try {
+                const fresh = Date.now() - Number(window._xbStockPulledAt || 0) < 15000;
+                if (!fresh && typeof syncGoogleSheetInventory === 'function') {
+                    await Promise.race([syncGoogleSheetInventory(false), new Promise(r => setTimeout(r, 6000))]).catch(() => {});
+                }
+                const d = xbStockValueData();
+                if (!d.count) { if (typeof showToast === 'function') showToast('Live stock is still empty.'); return; }
+                const W = 1080, H = 1420;
+                const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+                const g = cv.getContext('2d');
+                const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+                g.fillStyle = '#060913'; g.fillRect(0, 0, W, H);
+                // Panel atas
+                rr(36, 36, W - 72, 464, 28); g.fillStyle = '#131a36'; g.fill(); g.strokeStyle = '#818cf8'; g.lineWidth = 3; g.stroke();
+                g.textAlign = 'center'; g.fillStyle = '#7dd3fc'; g.font = '800 52px "Plus Jakarta Sans",system-ui,sans-serif';
+                g.fillText('Total Stock Value', W / 2, 124);
+                g.fillStyle = '#f0abfc'; g.font = '700 24px "JetBrains Mono",monospace';
+                g.fillText('XIANBEE-TECH STORE', W / 2, 164);
+                // Donut
+                const cx = 225, cy = 335, R = 130, rIn = 88;
+                let a0 = -Math.PI / 2;
+                d.years.forEach(y => {
+                    const a1 = a0 + (d.total > 0 ? y.value / d.total * Math.PI * 2 : 0);
+                    g.beginPath(); g.arc(cx, cy, R, a0, a1); g.arc(cx, cy, rIn, a1, a0, true); g.closePath();
+                    g.fillStyle = y.color; g.fill(); a0 = a1;
+                });
+                g.beginPath(); g.arc(cx, cy, rIn, 0, Math.PI * 2); g.fillStyle = '#0d1328'; g.fill();
+                g.strokeStyle = 'rgba(148,163,184,.5)'; g.lineWidth = 2; g.stroke();
+                g.fillStyle = '#ffffff'; g.font = '800 31px "Plus Jakarta Sans",system-ui,sans-serif';
+                g.fillText(xbSvMoney(d.total), cx, cy + 2);
+                g.fillStyle = '#94a3b8'; g.font = '800 16px "Plus Jakarta Sans",system-ui,sans-serif';
+                g.fillText('TOTAL VALUE', cx, cy + 30);
+                // Stats
+                const stats = [['ACCOUNTS', String(d.count)], ['AVERAGE', xbSvMoney(d.average)], ['TOP VALUE', xbSvMoney(d.topValue)], ['TOP YEAR', d.topYear ? d.topYear.label + ' · ' + xbSvMoney(d.topYear.value) : '-']];
+                let sy = 215;
+                stats.forEach(([k, v]) => {
+                    rr(500, sy, W - 580, 52, 14); g.fillStyle = '#05070e'; g.fill(); g.strokeStyle = '#475569'; g.lineWidth = 2; g.stroke();
+                    g.textAlign = 'left'; g.fillStyle = '#94a3b8'; g.font = '800 20px "Plus Jakarta Sans",system-ui,sans-serif';
+                    g.fillText(k, 525, sy + 34);
+                    g.textAlign = 'right'; g.fillStyle = '#ffffff'; g.font = '800 26px "Plus Jakarta Sans",system-ui,sans-serif';
+                    g.fillText(v, W - 105, sy + 36);
+                    sy += 64;
+                });
+                // Kartu peta tahun
+                rr(36, 530, W - 72, H - 566, 28); g.fillStyle = '#0d1224'; g.fill(); g.strokeStyle = '#475569'; g.lineWidth = 2; g.stroke();
+                g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = '800 36px "Plus Jakarta Sans",system-ui,sans-serif';
+                g.fillText('Year Value Map', 70, 596);
+                g.fillStyle = '#94a3b8'; g.font = '400 22px "Plus Jakarta Sans",system-ui,sans-serif';
+                g.fillText('Oldest to newest', 70, 632);
+                const x0 = 64, y0 = 670, gap = 14, unit = (W - 128 - gap * 5) / 6, th = 112;
+                const pos = [];
+                if (d.years.length > 0) pos.push([0, 0, 3]);
+                if (d.years.length > 1) pos.push([3, 0, 3]);
+                let idx = 2;
+                for (let r = 1; idx < d.years.length; r++) {
+                    for (let c = 0; c < 6 && idx < d.years.length; c += 2) { pos.push([c, r, 2]); idx += 1; }
+                }
+                d.years.forEach((y, i) => {
+                    const [c, r, span] = pos[i];
+                    const x = x0 + c * (unit + gap), yy = y0 + r * (th + gap), w = span * unit + (span - 1) * gap;
+                    rr(x, yy, w, th, 18); g.fillStyle = '#141830'; g.fill(); g.strokeStyle = y.color; g.lineWidth = 3; g.stroke();
+                    g.save(); rr(x, yy, w, th, 18); g.clip(); g.fillStyle = y.color; g.fillRect(x, yy, w, 13); g.restore();
+                    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = '800 29px "Plus Jakarta Sans",system-ui,sans-serif';
+                    g.fillText(y.label, x + 16, yy + 52);
+                    g.fillStyle = y.color; g.font = '800 16px "Plus Jakarta Sans",system-ui,sans-serif';
+                    g.fillText(y.qty + ' ACCOUNTS', x + 16, yy + 76);
+                    g.fillStyle = '#ffffff'; g.font = '800 23px "Plus Jakarta Sans",system-ui,sans-serif';
+                    g.fillText(xbSvMoney(y.value), x + 16, yy + 103);
+                });
+                const rows = pos.length ? Math.max(...pos.map(p => p[1])) + 1 : 0;
+                const ly = y0 + rows * (th + gap) + 10;
+                g.strokeStyle = 'rgba(148,163,184,.45)'; g.lineWidth = 2;
+                g.beginPath(); g.moveTo(64, ly); g.lineTo(W - 64, ly); g.stroke();
+                g.fillStyle = '#94a3b8'; g.font = '800 20px "Plus Jakarta Sans",system-ui,sans-serif';
+                g.textAlign = 'left'; g.fillText((d.years[0] ? d.years[0].label : '-') + ' OLDEST', 64, ly + 36);
+                g.textAlign = 'right'; g.fillText((d.years.length ? d.years[d.years.length - 1].label : '-') + ' NEWEST', W - 64, ly + 36);
+                const now = new Date();
+                const stamp = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
+                const fileName = 'XianBee-Total-Stock-Value-' + stamp + '.png';
+                const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+                if (!blob) throw new Error('PNG failed');
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = fileName;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 4000);
+                if (typeof showToast === 'function') showToast('⬇ Stock value image downloaded (' + d.count + ' unique accounts).');
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('⚠️ Download image failed. Try again.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
+            }
+        }
+        window.xbDownloadStockValueImage = xbDownloadStockValueImage;
+
         async function syncGoogleSheetInventory(notify = false, isRetry = false) {
             if (!isRetry && window._xbPullStockPromise) return window._xbPullStockPromise;
             const _p = _syncGoogleSheetInventoryInner(notify, isRetry);
@@ -37162,7 +37429,8 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                         <button type="button" class="xb-adm-dev-btn" onclick="execAdminCmd('set_test_bal')">💳 Test Balance</button>
                     </div>
                 ` : '';
-                mainPanelHtml = `<div class="xb-bento-grid">${cardsHtml}</div>${sysDevToolsHtml}`;
+                const xbSvHtml = (_adminActiveSubTab === 'store' && typeof xbStockValueHtml === 'function') ? xbStockValueHtml() : '';
+                mainPanelHtml = `<div class="xb-bento-grid">${cardsHtml}</div>${sysDevToolsHtml}${xbSvHtml}`;
             }
 
             container.innerHTML = `
