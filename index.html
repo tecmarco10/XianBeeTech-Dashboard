@@ -33042,6 +33042,15 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 if (mid) tgMsgIdsMap[admId] = mid;
             }
 
+            // PaketUang: tidak ada admin yang menerima bukti = GAGAL.
+            // Jangan toast sukses, jangan buang bukti/invoice, jangan
+            // hapus pending invoice: buyer bisa kirim ulang dari sini.
+            if (Object.keys(tgMsgIdsMap).length === 0) {
+                if (btn) { btn.disabled = false; btn.innerText = `📤 Submit Payment Proof (+${inv.usdtAmt.toFixed(2)} USDT)`; }
+                showToast('❌ Failed to send proof to admin. Your proof is kept — please check your connection and tap Submit again.');
+                return;
+            }
+
             const metaObj = {
                 type: 'idr_proof',
                 actionKey: actionKey,
@@ -44463,6 +44472,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 }
             }
 
+            // PaketUang: semua kirim gagal = GAGAL jujur. Bukti,
+            // invoice, modal, dan cart dipertahankan untuk retry;
+            // cart tidak dibersihkan pada jalur gagal.
+            if (Object.keys(tgMsgIdsMap).length === 0) {
+                if (btn) { btn.disabled = false; btn.innerText = '✅ Submit Payment Screenshot to Admin'; }
+                showToast('❌ Failed to send proof to admin. Your proof and cart are kept — please check your connection and submit again.');
+                return;
+            }
+
             const proofMeta = {
                 type: 'idr_proof',
                 actionKey: actionKey,
@@ -44541,6 +44559,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     method: 'IDR Payment (Approved)',
                     date: new Date().toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })
                 };
+                let crData = null;
+                try {
                 const crRes = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -44556,7 +44576,28 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         notif_obj: buyerNotifObj
                     })
                 });
-                const crData = await crRes.json();
+                crData = await crRes.json();
+                } catch (eCr) { crData = null; }
+                // PaketUang: keputusan admin wajib cek result server.
+                // Kredit gagal/belum terkonfirmasi = jangan tandai
+                // resolved, jangan hapus meta, jangan notif buyer
+                // seolah approved; admin bisa ulangi keputusannya.
+                if (!crData || (!crData.result && crData.duplicate !== true)) {
+                    showToast('❌ Approve failed on server' + ((crData && crData.error) ? (': ' + crData.error) : ' (no confirmation)') + '. Order stays open — please retry.');
+                    return;
+                }
+                if (crData.duplicate === true) {
+                    // Sudah pernah terkredit (replay/respons hilang):
+                    // tutup antrean tanpa kredit/notif dobel.
+                    const dupTitle = `✅ APPROVED IDR (${m.invId} • $${amt.toFixed(2)})`;
+                    markActionResolvedEverywhere(m.actionKey, dupTitle);
+                    notif.title = dupTitle;
+                    delete notif.meta;
+                    localStorage.setItem('xb_admin_notifs', JSON.stringify(adminList));
+                    renderNotificationsList();
+                    showToast(`ℹ️ ${m.invId} was already approved — no duplicate credit.`);
+                    return;
+                }
                 if (String(m.buyerId) === String(currentUserId) || cleanBuyerU.toLowerCase() === String(currentUsername || '').replace(/^@/, '').toLowerCase()) {
                     const updatedSelfBal = (crData && crData.new_balance !== undefined) ? parseFloat(crData.new_balance) : (userBalanceUsdt + amt);
                     setAuthoritativeBalance(updatedSelfBal, true);
@@ -44586,7 +44627,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     `⚠️ <i>Your uploaded payment screenshot could not be verified. Please contact Live Support or re-upload a valid transfer receipt.</i>`
                 );
                 pushInWebNotification('buyer', `❌ IDR PAYMENT REJECTED (${m.invId})`, rejMsg);
-                await sendTelegramSilentPush(m.buyerId, rejMsg, true);
+                const rejPushId = await sendTelegramSilentPush(m.buyerId, rejMsg, true);
 
                 if (m.tgMsgIds) {
                     await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `❌ <b>STATUS: REJECTED VIA WEB (DECLINED)</b>`, true);
@@ -44598,7 +44639,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 delete notif.meta;
                 localStorage.setItem('xb_admin_notifs', JSON.stringify(adminList));
                 renderNotificationsList();
-                showToast(`❌ Rejected ${m.invId}!`);
+                showToast(rejPushId
+                    ? `❌ Rejected ${m.invId}!`
+                    : `❌ Rejected ${m.invId}, but the Telegram notice to the buyer failed to send.`);
             }
         }
 
