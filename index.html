@@ -21654,6 +21654,9 @@ function renderXbExBody(forceFull = false) {
                 pair_active_pats_to_sheets: 1, run_master_match: 1,
                 scan_dead_pats_all_sheets: 1, live_support_chat: 1 };
             function xbSessionToast(action) {
+                // Di Mini App Telegram sesi di-refresh otomatis dari
+                // initData; toast sign-out hanya bikin loop tiap buka.
+                if (window.xbTelegramInitDataRaw && window.xbTelegramInitDataRaw()) return;
                 if (xbSessionToastShown || XB_SESSION_BG_ACTIONS[action]) return;
                 if (typeof showToast !== 'function') return;
                 try {
@@ -21673,6 +21676,8 @@ function renderXbExBody(forceFull = false) {
                     const j = JSON.parse(txt);
                     if (j && j.session_token) {
                         localStorage.setItem('xb_session_token', String(j.session_token));
+                        window.__xbProvisionalSession = false;
+                        if (window.__xbProvTimer) { clearTimeout(window.__xbProvTimer); window.__xbProvTimer = null; }
                         if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
                     }
                     if (typeof window.xbCaptureHasPin === 'function') window.xbCaptureHasPin(j);
@@ -21787,7 +21792,11 @@ function renderXbExBody(forceFull = false) {
                 if (!storedToken && isProtected && window.xbTelegramInitDataRaw()) {
                     try {
                         await Promise.race([window.xbTelegramVerifyInBackground(),
-                            xbSleep(4000)]);
+                            xbSleep(20000)]);
+                        if (!localStorage.getItem('xb_session_token')) {
+                            await Promise.race([window.xbTelegramVerifyInBackground(),
+                                xbSleep(10000)]);
+                        }
                     } catch (e) {}
                     storedToken = localStorage.getItem('xb_session_token') || '';
                 }
@@ -21823,14 +21832,14 @@ function renderXbExBody(forceFull = false) {
                         if (safe && !init.signal && typeof AbortController !== 'undefined') {
                             const ctrl = new AbortController();
                             opts = Object.assign({}, init, { signal: ctrl.signal });
-                            timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, XB_MONEY_TIMEOUT[action] ? 75000 : 15000);
+                            timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, XB_MONEY_TIMEOUT[action] ? 75000 : (action === 'pull_stock' ? 45000 : (action === 'xb_telegram_auth' ? 30000 : 15000)));
                         }
                         const res = await nativeFetch(input, opts);
                         if (timer) clearTimeout(timer);
                         let respTxt = '';
                         try { respTxt = await res.clone().text(); } catch (e) {}
                         xbCaptureSession(respTxt);
-                        if (attempt < XB_RETRY_DELAYS.length) {
+                        if (attempt < (action === 'pull_stock' ? 1 : XB_RETRY_DELAYS.length)) {
                             let busy = false;
                             try {
                                 if (respTxt && respTxt.length < 4000) {
@@ -21872,7 +21881,7 @@ function renderXbExBody(forceFull = false) {
                         } catch (e) {}
                         return res;
                     } catch (err) {
-                        if (safe && attempt < XB_RETRY_DELAYS.length) {
+                        if (safe && attempt < (action === 'pull_stock' ? 1 : XB_RETRY_DELAYS.length)) {
                             await xbSleep(XB_RETRY_DELAYS[attempt]);
                             continue;
                         }
@@ -24151,7 +24160,8 @@ function renderXbExBody(forceFull = false) {
             const cachedRaw = localStorage.getItem('xb_cached_live_stock_arr');
             if (cachedRaw) {
                 const parsedCache = JSON.parse(cachedRaw);
-                if (Array.isArray(parsedCache) && parsedCache.length > 0) {
+                const _xbCacheAge = Date.now() - Number(localStorage.getItem('xb_cached_stock_ts') || 0);
+                if (Array.isArray(parsedCache) && parsedCache.length > 0 && _xbCacheAge < 600000) {
                     const _xbUnav = new Set((JSON.parse(localStorage.getItem('xb_cached_unavailable_unames') || '[]') || []).map(x => String(x).toLowerCase()));
                     const _xbCacheFiltered = parsedCache.filter(a => !_xbUnav.has(String((a && a.username) || '').toLowerCase()));
                     applyStockArrayToMemory(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(_xbCacheFiltered) : _xbCacheFiltered);
@@ -24770,7 +24780,9 @@ function renderXbExBody(forceFull = false) {
             }
         }
         syncGoogleSheetInventory(false);
-        setInterval(() => { if (document.hidden) return; if (window._xbFgBusy > 0) { setTimeout(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 5000); return; } syncGoogleSheetInventory(false); }, 45000);
+        setInterval(() => { if (document.hidden) return; if (window._xbFgBusy > 0) { setTimeout(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 5000); return; } syncGoogleSheetInventory(false); }, 15000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) syncGoogleSheetInventory(false); });
+        window.addEventListener('focus', () => syncGoogleSheetInventory(false));
 
         // Remove Flash Sale accounts automatically when expired or sold out
         function cleanupExpiredOrSoldFlashAccounts() {
