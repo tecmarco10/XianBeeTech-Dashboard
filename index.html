@@ -15940,7 +15940,12 @@
                         });
                 }
                 loadStock();
-                setInterval(function () { if (!document.hidden) loadStock(); }, 60000);
+                setInterval(function () {
+                    if (document.hidden) return;
+                    if (typeof window.xbCheckoutGateActive === 'function' &&
+                        window.xbCheckoutGateActive()) return;
+                    loadStock();
+                }, 60000);
             })();
         </script>
 
@@ -21646,7 +21651,14 @@ function renderXbExBody(forceFull = false) {
             // bertumpuk membuat Confirm terasa macet.
             const XB_COMMIT_RETRY_DELAYS = [300, 600, 900];
             function xbRetryDelaysFor(action) {
-                if (action === 'secure_store_checkout_commit') return XB_COMMIT_RETRY_DELAYS;
+                // Preprepare/activate TIDAK di-retry wrapper: busy/
+                // fallback activate ditangani orkestrator checkout
+                // (activate ulang sekali, lalu prepare invoice sama).
+                // Retry wrapper di sini hanya menumpuk antre lock.
+                if (action === 'secure_store_checkout_preprepare' ||
+                    action === 'secure_store_checkout_activate') return [];
+                if (action === 'secure_store_checkout_commit' ||
+                    action === 'secure_store_checkout_prepare') return XB_COMMIT_RETRY_DELAYS;
                 if (action === 'pull_stock') return [600];
                 return XB_RETRY_DELAYS;
             }
@@ -21757,6 +21769,8 @@ function renderXbExBody(forceFull = false) {
                 if (/^admin_/.test(action) || /^set_.*_config$/.test(action)) return true;
                 const XB_PROTECTED = { web_cloud_sync_state: 1, web_sync_vault: 1,
                     secure_store_checkout: 1,
+                    secure_store_checkout_preprepare: 1,
+                    secure_store_checkout_activate: 1,
                     secure_store_checkout_prepare: 1,
                     secure_store_checkout_commit: 1,
                     secure_store_checkout_cancel: 1,
@@ -21863,14 +21877,14 @@ function renderXbExBody(forceFull = false) {
                         let respTxt = '';
                         try { respTxt = await res.clone().text(); } catch (e) {}
                         xbCaptureSession(respTxt);
-                        if (action !== 'secure_store_checkout_prepare' &&
-                            attempt < xbRetryDelays.length) {
+                        if (attempt < xbRetryDelays.length) {
                             let busy = false;
                             try {
                                 if (respTxt && respTxt.length < 4000) {
                                     const j = JSON.parse(respTxt);
                                     busy = !!(j && (j.busy === true || /server busy/i.test(String(j.error || '')) ||
-                                        (action === 'secure_store_checkout_commit' &&
+                                        ((action === 'secure_store_checkout_commit' ||
+                                          action === 'secure_store_checkout_prepare') &&
                                          (String(j.code || '') === 'PREPARE_BUSY' ||
                                           String(j.code || '') === 'CHECKOUT_COMMITTING'))));
                                 }
@@ -21924,6 +21938,8 @@ function renderXbExBody(forceFull = false) {
             const _xbFetchPrioritas = window.fetch;
             const XB_FG_ACTIONS = { web_auth_login: 1, google_login: 1,
                 xb_telegram_auth: 1, secure_store_checkout: 1,
+                secure_store_checkout_preprepare: 1,
+                secure_store_checkout_activate: 1,
                 secure_store_checkout_prepare: 1,
                 secure_store_checkout_commit: 1,
                 web_transfer_balance: 1, xb_exchange_order: 1,
@@ -21988,6 +22004,300 @@ function renderXbExBody(forceFull = false) {
                 }
             } catch (e) {}
         })();
+
+        // ===== CHECKOUT AKAR: PREPREPARE SAAT BUY (2026-12-24) =====
+        // Kontrak backend final (backend/LAPORAN.md):
+        // 1) Klik Buy (modal direct/cart/boost dibuka): invoice_id
+        //    BARU + secure_store_checkout_preprepare payload PERSIS
+        //    yang nanti dipakai activate/prepare (items server yang
+        //    dibekukan di sini + promo_code + nego_offer_id +
+        //    order_source + buyer). Respons TIDAK ditunggu untuk
+        //    membuka modal. Fingerprint lokal di bawah hanya kunci
+        //    cocok/tidak kandidat di web; backend menghitung
+        //    fingerprint-nya sendiri dari payload, jadi payload
+        //    preprepare/activate/prepare wajib identik.
+        // 2) Pay Balance: secure_store_checkout_activate payload
+        //    sama + modal PIN langsung, tanpa menunggu activate.
+        // 3) Confirm PIN: tunggu activate, lalu commit invoice
+        //    sama. fallback_prepare/timeout/busy/jaringan =
+        //    secure_store_checkout_prepare invoice sama lalu
+        //    commit. STOCK_*/INSUFFICIENT_BALANCE ditampilkan,
+        //    tidak di-loop. Mutasi cart/promo/nego/target/qty =
+        //    kandidat lama dibuang lokal (cache preprepare backend
+        //    kedaluwarsa sendiri, tidak ada hold yang dilepas),
+        //    invoice baru + preprepare baru dari isi terbaru.
+        window._xbCheckoutCandidate = null;
+        function xbAkarPromoNego() {
+            let promo = '', nego = '';
+            try {
+                promo = (typeof cartDiscountPct !== 'undefined' && cartDiscountPct > 0)
+                    ? (window._appliedCartPromoCode || 'XIANBEE5') : '';
+            } catch (e) {}
+            try {
+                const deal = (typeof getActiveBuyerNegoDeal === 'function')
+                    ? getActiveBuyerNegoDeal() : null;
+                nego = deal ? String(deal.nego_id || '') : '';
+            } catch (e) {}
+            return { promo_code: promo, nego_offer_id: nego };
+        }
+        function xbAkarCanonicalItems(itemsList) {
+            return (Array.isArray(itemsList) ? itemsList : []).map(it => {
+                it = it || {};
+                let uname = (it.accountData && it.accountData.username)
+                    ? String(it.accountData.username) : '';
+                if (!uname) {
+                    const m = String(it.target || '').match(/@([a-zA-Z0-9\-_]+)/);
+                    if (m && it.isAccount) uname = m[1];
+                }
+                return {
+                    id: String(it.id || '').replace(/-\d{10,}$/, ''),
+                    isAccount: Boolean(it.isAccount),
+                    isUnit: Boolean(it.isUnit),
+                    isBuilder: Boolean(it.isBuilder),
+                    builderSpec: it.builderSpec || '',
+                    hasBuilderPat: Boolean(String(it.builderPat || '').trim()),
+                    platform: String(it.platform ||
+                        (it.accountData && it.accountData.platform) || 'github').toLowerCase(),
+                    yearKey: it.yearKey || '',
+                    username: uname,
+                    ghType: it.ghType || '',
+                    speed: it.speed || 'reg',
+                    qty: Number(it.qty || 1),
+                    title: it.title || '',
+                    target: it.target || '',
+                    usdt: Number(Number(it.usdt || 0).toFixed(2))
+                };
+            });
+        }
+        function xbAkarHash(str) {
+            // cyrb53 x2 seed + FNV-1a: deterministik, bukan rahasia.
+            let h1 = 0xdeadbeef, h2 = 0x41c6ce57, fnv = 0x811c9dc5;
+            for (let i = 0; i < str.length; i++) {
+                const ch = str.charCodeAt(i);
+                h1 = Math.imul(h1 ^ ch, 2654435761);
+                h2 = Math.imul(h2 ^ ch, 1597334677);
+                fnv = Math.imul(fnv ^ ch, 0x01000193);
+            }
+            h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+            h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+            const hex = n => (n >>> 0).toString(16).padStart(8, '0');
+            return 'xbfp1_' + hex(h2) + hex(h1) + hex(fnv);
+        }
+        function xbCheckoutFingerprint(itemsList, totalUsdt, promoNego) {
+            const pn = promoNego || xbAkarPromoNego();
+            let uid = '';
+            try { uid = String(currentUserId || '').trim(); } catch (e) {}
+            return xbAkarHash(JSON.stringify({
+                v: 1, buyer_uid: uid,
+                promo_code: pn.promo_code || '',
+                nego_offer_id: pn.nego_offer_id || '',
+                total_usdt: Number(Number(totalUsdt || 0).toFixed(2)),
+                items: xbAkarCanonicalItems(itemsList)
+            }));
+        }
+        window.xbCheckoutFingerprint = xbCheckoutFingerprint;
+        function xbAkarHasSession() {
+            try {
+                return Boolean(localStorage.getItem('xb_session_token')) ||
+                    localStorage.getItem('xb_web_logged_in') === 'true' ||
+                    Boolean(window.__xbProvisionalSession) ||
+                    (typeof window.xbTelegramInitDataRaw === 'function' &&
+                     Boolean(window.xbTelegramInitDataRaw()));
+            } catch (e) { return false; }
+        }
+        function xbCancelCheckoutCandidate(reason) {
+            const cand = window._xbCheckoutCandidate;
+            if (!cand || cand.state === 'consumed') return;
+            window._xbCheckoutCandidate = null;
+            if (cand.debounceTimer) clearTimeout(cand.debounceTimer);
+            // Kandidat belum activate = belum ada hold/kunci apa
+            // pun di backend; cache preprepare invoice ini
+            // kedaluwarsa sendiri (10 menit). JANGAN kirim cancel
+            // di sini: cancel hanya untuk activate/prepare yang
+            // sudah hold (xbCancelPreparedCheckout).
+        }
+        window.xbCancelCheckoutCandidate = xbCancelCheckoutCandidate;
+        // Mutasi isi/harga checkout: kandidat lama tidak sah lagi.
+        window.xbCheckoutCandidateMutated = function (reason) {
+            xbCancelCheckoutCandidate(reason || 'mutation');
+        };
+        function xbPreprepareCheckout(itemsList, totalUsdt, source) {
+            try {
+                if (!Array.isArray(itemsList) || itemsList.length === 0) {
+                    xbCancelCheckoutCandidate('empty');
+                    return null;
+                }
+                const total = Number(Number(totalUsdt || 0).toFixed(2));
+                if (!(total > 0)) return null;
+                if (window.xbGuestBlocked && window.xbGuestBlocked()) return null;
+                if (!xbAkarHasSession()) return null;
+                const pn = xbAkarPromoNego();
+                const fp = xbCheckoutFingerprint(itemsList, total, pn);
+                const prev = window._xbCheckoutCandidate;
+                if (prev && prev.fingerprint === fp &&
+                    (prev.state === 'pending' || prev.state === 'ready')) {
+                    return prev; // isi sama: invoice sama, jangan kirim ulang (rate limit backend)
+                }
+                if (prev && prev.state !== 'consumed') {
+                    xbCancelCheckoutCandidate('replaced');
+                }
+                // Bekukan SEKARANG persis yang akan dikirim activate/
+                // prepare: invoice baru, items server, promo/nego,
+                // buyer. Items dibekukan lewat xbCheckoutServerItems
+                // yang sama dengan jalur Pay, jadi fingerprint
+                // backend preprepare = activate = prepare.
+                let uid = '', uname = 'Client';
+                try {
+                    uid = String(currentUserId || '').trim();
+                    uname = String(currentUsername || 'Client').replace(/^@+/, '').trim();
+                } catch (e) {}
+                let built = { serverItems: null, unavailableAccs: [] };
+                try {
+                    if (typeof xbCheckoutServerItems === 'function') {
+                        built = xbCheckoutServerItems(itemsList);
+                    }
+                } catch (eBuilt) {}
+                if (!built.serverItems) return null;
+                const cand = {
+                    invId: window.xbNewInvoiceId('INV-XIAN'),
+                    fingerprint: fp, source: String(source || ''),
+                    itemsList: itemsList, totalUsdt: total,
+                    serverItems: built.serverItems,
+                    unavailableAccs: built.unavailableAccs || [],
+                    promo_code: pn.promo_code, nego_offer_id: pn.nego_offer_id,
+                    buyer_uid: uid, buyer_username: uname,
+                    state: 'pending', expiresAt: 0, promise: null,
+                    preparedTotal: null, preprepareError: null,
+                    preprepareErrorCode: ''
+                };
+                window._xbCheckoutCandidate = cand;
+                const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                let timer = null;
+                // Fire-and-forget: pemanggil (modal Buy) tidak
+                // menunggu promise ini sama sekali.
+                const run = (async () => {
+                    try {
+                        const fetchP = fetch(GSHEET_WEBHOOK_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            signal: ctrl ? ctrl.signal : undefined,
+                            body: JSON.stringify({
+                                action: 'secure_store_checkout_preprepare',
+                                invoice_id: cand.invId,
+                                buyer_uid: cand.buyer_uid,
+                                buyer_username: cand.buyer_username,
+                                promo_code: cand.promo_code,
+                                nego_offer_id: cand.nego_offer_id,
+                                order_source: 'web',
+                                items: cand.serverItems
+                            })
+                        }).then(async res => {
+                            let data = null;
+                            try { data = await res.json(); } catch (eJson) {}
+                            return data;
+                        });
+                        const timeoutP = new Promise((_, rej) => {
+                            timer = setTimeout(() => {
+                                try { if (ctrl) ctrl.abort(); } catch (eAbort) {}
+                                rej(new Error('preprepare timeout'));
+                            }, 15000);
+                        });
+                        const data = await Promise.race([fetchP, timeoutP]);
+                        if (window._xbCheckoutCandidate !== cand) return cand;
+                        if (data && data.result && data.preprepared) {
+                            cand.state = 'ready';
+                            const rawExp = Number(data.expires_at || 0);
+                            const ttl = Number(data.ttl_sec || 0);
+                            cand.expiresAt = rawExp > Date.now() ? rawExp
+                                : (ttl > 0 ? Date.now() + ttl * 1000 : 0);
+                            const prepTotal = data.total_charged !== undefined
+                                ? data.total_charged : data.total_usdt;
+                            if (prepTotal !== undefined && !isNaN(parseFloat(prepTotal))) {
+                                cand.preparedTotal = Number(parseFloat(prepTotal).toFixed(2));
+                            }
+                        } else {
+                            // Gagal preprepare tidak menggagalkan
+                            // checkout: Pay Balance tetap activate
+                            // invoice ini, fallback prepare bila
+                            // backend menjawab fallback_prepare.
+                            cand.state = 'unavailable';
+                            cand.preprepareErrorCode = String((data && data.code) || '');
+                            cand.preprepareError = String((data && data.error) || '');
+                            // Saldo/stok dini boleh ditampilkan
+                            // sekali; error lain diam saja.
+                            if ((/^STOCK_/.test(cand.preprepareErrorCode) ||
+                                 cand.preprepareErrorCode === 'INSUFFICIENT_BALANCE' ||
+                                 /just sold|no longer available/i.test(cand.preprepareError)) &&
+                                cand.preprepareError &&
+                                typeof showToast === 'function') {
+                                showToast('⚠️ ' + cand.preprepareError);
+                            }
+                        }
+                    } catch (e) {
+                        if (window._xbCheckoutCandidate === cand) cand.state = 'unavailable';
+                    } finally {
+                        if (timer) clearTimeout(timer);
+                    }
+                    return cand;
+                })();
+                cand.promise = run;
+                return cand;
+            } catch (e) { return null; }
+        }
+        window.xbPreprepareCheckout = xbPreprepareCheckout;
+        window.xbPreprepareCart = function () {
+            try {
+                if (typeof cart === 'undefined' || !Array.isArray(cart) || cart.length === 0) {
+                    xbCancelCheckoutCandidate('empty_cart');
+                    return null;
+                }
+                const rawSum = cart.reduce((a, b) => a + (parseFloat(b.usdt) || 0), 0);
+                const disc = (typeof cartDiscountPct !== 'undefined') ? cartDiscountPct : 0;
+                return xbPreprepareCheckout([...cart], rawSum * (1 - disc / 100), 'cart');
+            } catch (e) { return null; }
+        };
+        // Modal direct berubah (target/notes/qty/tier): batalkan
+        // kandidat lama, preprepare ulang isi terbaru (debounce
+        // ketikan). Hanya saat modal direct memang terbuka.
+        let _xbDirectMutateTimer = null;
+        window.xbDirectModalMutated = function () {
+            try {
+                const modal = document.getElementById('directOrderModal');
+                if (!modal || !modal.classList.contains('active')) return;
+                xbCancelCheckoutCandidate('direct_mutation');
+                if (_xbDirectMutateTimer) clearTimeout(_xbDirectMutateTimer);
+                _xbDirectMutateTimer = setTimeout(() => {
+                    _xbDirectMutateTimer = null;
+                    try {
+                        const m2 = document.getElementById('directOrderModal');
+                        if (!m2 || !m2.classList.contains('active')) return;
+                        if (typeof buildCurrentModalOrderObj !== 'function') return;
+                        const ord = buildCurrentModalOrderObj();
+                        xbPreprepareCheckout([ord], ord.usdt, 'direct');
+                    } catch (e) {}
+                }, 500);
+            } catch (e) {}
+        };
+        // Gate polling selama checkout: foreground sibuk, modal
+        // pembayaran/PIN/receipt aktif, atau checkout balance
+        // pending. Semua polling (stock/cloud/nego/cart presence,
+        // pemicu focus/visibility/pageshow/online/activated/
+        // interval) lewat gate ini dan digabung jadi satu jalan
+        // sesudah checkout bebas, bukan dibuang.
+        window.xbCheckoutGateActive = function () {
+            if (window._xbFgBusy > 0) return true;
+            try {
+                // Pending saja tidak cukup (modal bisa ditutup saat
+                // processing gagal): yang menahan gate adalah
+                // processing berjalan / modal pembayaran aktif.
+                if (typeof _isProcessingBalanceCheckout !== 'undefined' &&
+                    _isProcessingBalanceCheckout) return true;
+            } catch (e) {}
+            try {
+                return Boolean(document.getElementById('paymentGatewayModal')?.classList.contains('active'));
+            } catch (e) { return false; }
+        };
+        // ===== AKHIR CHECKOUT AKAR (kandidat+gate) =====
 
         function getAdminSecret() {
             localStorage.removeItem('xb_admin_secret');
@@ -22262,6 +22572,34 @@ function renderXbExBody(forceFull = false) {
             return syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' });
         };
         async function syncCloudStateWithGSheet(mode = 'pull', extraPayload = {}) {
+            if (mode === 'pull' &&
+                typeof window.xbCheckoutGateActive === 'function' &&
+                window.xbCheckoutGateActive()) {
+                // Selama checkout polling cloud/nego ditahan dan
+                // digabung: scope nego/force tidak hilang, satu
+                // pull jalan sesudah gate bebas (cek tiap 500ms).
+                const _prevDef = window._xbCloudPullDeferred || {};
+                window._xbCloudPullDeferred = {
+                    force_sync: Boolean(_prevDef.force_sync ||
+                        (extraPayload && extraPayload.force_sync)),
+                    scope: ((_prevDef.scope === 'nego') ||
+                        (extraPayload && extraPayload.scope === 'nego'))
+                        ? 'nego' : ((extraPayload && extraPayload.scope) ||
+                            _prevDef.scope || 'session')
+                };
+                if (!window._xbCloudPullDeferredPromise) {
+                    window._xbCloudPullDeferredPromise = (async () => {
+                        while (window.xbCheckoutGateActive()) {
+                            await new Promise(r => setTimeout(r, 500));
+                        }
+                        const _def = window._xbCloudPullDeferred || {};
+                        window._xbCloudPullDeferred = null;
+                        window._xbCloudPullDeferredPromise = null;
+                        return syncCloudStateWithGSheet('pull', _def);
+                    })();
+                }
+                return window._xbCloudPullDeferredPromise;
+            }
             if (mode === 'pull') {
                 if (extraPayload && extraPayload.defer_ms) {
                     clearTimeout(window._xbDeferredPullTimer);
@@ -22376,6 +22714,15 @@ function renderXbExBody(forceFull = false) {
                         localStorage.setItem('xb_saved_cart', JSON.stringify(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(cart) : cart));
                         localStorage.setItem('xb_cart_updated_ts', String(cloudCartTs));
                         updateCartUI(true);
+                        // Cart diganti cloud = mutasi: kandidat lama
+                        // batal; cart modal terbuka -> preprepare isi baru.
+                        if (typeof window.xbCheckoutCandidateMutated === 'function') {
+                            window.xbCheckoutCandidateMutated('cloud_cart');
+                            if (document.getElementById('cartModal')?.classList.contains('active') &&
+                                typeof window.xbPreprepareCart === 'function') {
+                                window.xbPreprepareCart();
+                            }
+                        }
                     }
 
                     // Sinkronisasi Buyer Notifications (hormati tombol Clear & ID yang sudah dihapus)
@@ -22657,6 +23004,8 @@ function renderXbExBody(forceFull = false) {
         // Fast-poll 5 detik saat pembeli baru saja mengirim penawaran (maks 10 menit)
         setInterval(() => {
             if (document.hidden) return;
+            if (typeof window.xbCheckoutGateActive === 'function' &&
+                window.xbCheckoutGateActive()) return;
             const until = parseInt(sessionStorage.getItem('xb_pending_nego_until') || '0', 10);
             if (until > Date.now() && !getActiveBuyerNegoDeal()) {
                 syncCloudStateWithGSheet('pull', { scope: 'nego' });
@@ -24669,6 +25018,9 @@ function renderXbExBody(forceFull = false) {
         // yang datang saat ditahan digabung jadi satu pull sesudah
         // foreground bebas, dengan cek ulang tiap 1 dtk.
         function xbStockPullFgBlocked() {
+            if (typeof window.xbCheckoutGateActive === 'function') {
+                return window.xbCheckoutGateActive();
+            }
             if (window._xbFgBusy > 0) return true;
             try {
                 return Boolean(document.getElementById('paymentGatewayModal')?.classList.contains('active'));
@@ -27064,6 +27416,24 @@ function renderXbExBody(forceFull = false) {
             _xbCartPresencePushT = setTimeout(xbCartPresencePushNow, 80);
         }
         function xbCartPresencePull() {
+            if (typeof window.xbCheckoutGateActive === 'function' &&
+                window.xbCheckoutGateActive()) {
+                // Polling cart presence ditahan selama checkout,
+                // digabung jadi satu pull sesudah gate bebas.
+                if (!window._xbCartPresenceDeferred) {
+                    window._xbCartPresenceDeferred = true;
+                    const _waitGate = () => {
+                        if (window.xbCheckoutGateActive()) {
+                            setTimeout(_waitGate, 500);
+                            return;
+                        }
+                        window._xbCartPresenceDeferred = false;
+                        xbCartPresencePull();
+                    };
+                    setTimeout(_waitGate, 500);
+                }
+                return;
+            }
             if (!xbIsHpWidth() || document.hidden || _xbCartPresencePullBusy) return;
             _xbCartPresencePullBusy = true;
             xbCartPresenceCall('pull').catch(() => null).then(() => { _xbCartPresencePullBusy = false; });
@@ -44078,6 +44448,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let oxaPollTimer = null;
 
         function updateCartUI(skipCloudPush = false) {
+            // Mutasi cart nyata (add/remove/clear/nego/voucher
+            // lewat jalur ini) membatalkan kandidat preprepare;
+            // openCartModal sesudahnya preprepare isi terbaru.
+            if (!skipCloudPush &&
+                typeof window.xbCheckoutCandidateMutated === 'function') {
+                window.xbCheckoutCandidateMutated('cart_mutation');
+            }
             localStorage.setItem('xb_saved_cart', JSON.stringify(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(cart) : cart));
             if (typeof xbRefreshLiveCartBadges === 'function') xbRefreshLiveCartBadges();
             if (!skipCloudPush) {
@@ -44146,9 +44523,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function openDirectOrderModal(item) {
-            // Klik Buy: hangatkan Apps Script sekarang, sebelum
-            // buyer klik Pay Balance dan prepare mulai.
-            try { if (window.xbAuthWarmup) window.xbAuthWarmup(); } catch (eWarm) {}
+            // Klik Buy: kandidat di-preprepare di akhir fungsi ini
+            // (isi modal final), bukan warmup kosong lagi.
             modalProduct = item;
             const _isLegionItem = Boolean(item && (item.id === 'legion_custom' || item.yearKey === 'Legion' || item.yearKey === 'Legion640' || item.yearKey === 'Legion800'));
             const _ordModalEl = document.getElementById('directOrderModal');
@@ -44236,6 +44612,25 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             recalcDirectModal();
             document.getElementById('directOrderModal').classList.add('active');
+            // Preprepare deterministik sejak modal dibuka; mutasi
+            // target/notes sesudah ini membatalkan + preprepare ulang.
+            try {
+                ['ordTargetInput', 'ordNotesInput'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el && !el.dataset.xbAkarMutate) {
+                        el.dataset.xbAkarMutate = '1';
+                        el.addEventListener('input', () => {
+                            if (typeof window.xbDirectModalMutated === 'function') {
+                                window.xbDirectModalMutated();
+                            }
+                        });
+                    }
+                });
+                const _ord0 = buildCurrentModalOrderObj();
+                if (typeof window.xbPreprepareCheckout === 'function') {
+                    window.xbPreprepareCheckout([_ord0], _ord0.usdt, 'direct');
+                }
+            } catch (ePre) {}
         }
 
         function recalcDirectModal() {
@@ -44253,6 +44648,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             document.getElementById('ordModalTotal').innerText = fmtPrice(totalUsdt);
             document.getElementById('ordModalUserBal').innerText = fmtPrice(userBalanceUsdt);
+            // Tier/qty berubah sesudah modal terbuka = mutasi
+            // kandidat (recalc saat open belum active, dilewati).
+            if (typeof window.xbDirectModalMutated === 'function') {
+                window.xbDirectModalMutated();
+            }
         }
 
         let previewTimer = null;
@@ -44526,26 +44926,31 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let _pendingBalanceCheckout = null;
         let _isProcessingBalanceCheckout = false;
 
-        // ===== URUTAN CHECKOUT BARU (2026-12-24) =====
-        // Kontrak nyata backend (LAPORAN backend checkout-urutan):
-        // 1) secure_store_checkout_prepare dipanggil SEBELUM PIN:
-        //    modal PIN tampil bersamaan, buyer mengetik PIN sambil
-        //    backend cek sesi, kunci stok, kunci harga, tahan saldo,
-        //    dan menyiapkan kredensial tersegel DI BACKEND (respons
-        //    prepare tanpa kredensial).
-        // 2) PIN benar -> secure_store_checkout_commit (cukup
-        //    invoice_id + pin): potong saldo + kredensial langsung
-        //    tampil; sold/MyAssets/notif menyusul background backend.
-        // 3) Batal/tutup modal/timeout/pagehide ->
-        //    secure_store_checkout_cancel (cukup invoice_id) melepas
-        //    kunci stok + tahan saldo.
-        // Fallback secure_store_checkout lama HANYA bila prepare
-        // gagal sebelum prepare aktif: unknown action backend lama,
-        // busy/PREPARE_BUSY, atau jaringan. Gagal stok/saldo/diskon
-        // tidak fallback. Prepare sukses hanya commit/cancel.
-        // Commit hilang/busy/committing -> retry commit invoice sama.
-        // PREPARE_EXPIRED/PREPARE_NOT_FOUND -> prepare ulang invoice
-        // yang sama (items/promo/nego persis) lalu commit lagi.
+        // ===== CHECKOUT AKAR: ACTIVATE/PREPARE/COMMIT (2026-12-24) =====
+        // Kontrak backend final (backend/LAPORAN.md):
+        // 1) Buy: preprepare invoice baru (lihat blok kandidat di
+        //    atas), modal tidak menunggu responsnya.
+        // 2) Pay Balance: secure_store_checkout_activate payload
+        //    PERSIS preprepare + modal PIN tampil LANGSUNG tanpa
+        //    menunggu activate; activate tertutup waktu ketik PIN.
+        // 3) Confirm PIN: tunggu activate selesai, baru
+        //    secure_store_checkout_commit invoice sama + PIN.
+        //    Activate fallback_prepare:true (NOT_FOUND/MISMATCH/
+        //    PRICE_CHANGED/DISCOUNT_*/TOO_LARGE), timeout, busy
+        //    sesudah satu activate ulang, atau jaringan =
+        //    secure_store_checkout_prepare invoice yang sama
+        //    (payload persis), tampilkan total prepare bila
+        //    berubah, lalu commit. STOCK_UNAVAILABLE/STOCK_LOCKED/
+        //    INSUFFICIENT_BALANCE/PREPARE_LIMIT dari activate atau
+        //    prepare ditampilkan apa adanya, TIDAK di-loop dan
+        //    TIDAK fallback ke secure_store_checkout lama.
+        // 4) Batal/tutup modal PIN/timeout/pagehide ->
+        //    secure_store_checkout_cancel invoice sama melepas
+        //    hold/kunci activate/prepare; cache preprepare tidak
+        //    dihapus backend.
+        // Commit busy/committing/hilang -> retry commit invoice
+        // sama (wrapper). PREPARE_EXPIRED/NOT_FOUND saat commit ->
+        // prepare ulang invoice sama sekali, lalu commit lagi.
         function xbCheckoutServerItems(itemsList) {
             // Lengkapi accountData otomatis jika item dari Cloud
             // Cart / Offer (logika lama, dipakai prepare+fallback).
@@ -44597,22 +45002,25 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function xbCheckoutBasePayload(action, snap, serverItems) {
-            // Promo/nego dibekukan pada pemakaian pertama (prepare):
-            // retry prepare dan fallback wajib items/promo/nego
-            // persis sama, kalau tidak backend menolak
-            // INVOICE_MISMATCH. order_source web eksplisit, sama di
-            // prepare dan fallback.
+            // Payload dibekukan pada pemakaian pertama (preprepare
+            // di Buy, atau activate bila tanpa kandidat): promo/
+            // nego/buyer/items persis sama di preprepare, activate,
+            // dan fallback prepare, kalau tidak backend menolak
+            // PREPREPARE_MISMATCH/INVOICE_MISMATCH. order_source web
+            // eksplisit di ketiganya.
             if (!snap.checkoutPayloadBase) {
                 snap.checkoutPayloadBase = {
                     promo_code: cartDiscountPct > 0 ? (window._appliedCartPromoCode || 'XIANBEE5') : '',
-                    nego_offer_id: (typeof getActiveBuyerNegoDeal === 'function' && getActiveBuyerNegoDeal()) ? getActiveBuyerNegoDeal().nego_id : ''
+                    nego_offer_id: (typeof getActiveBuyerNegoDeal === 'function' && getActiveBuyerNegoDeal()) ? getActiveBuyerNegoDeal().nego_id : '',
+                    buyer_uid: String(currentUserId || '').trim(),
+                    buyer_username: String(currentUsername || 'Client').replace(/^@+/, '').trim()
                 };
             }
             return {
                 action: action,
                 invoice_id: snap.invId,
-                buyer_uid: String(currentUserId || '').trim(),
-                buyer_username: String(currentUsername || 'Client').replace(/^@+/, '').trim(),
+                buyer_uid: snap.checkoutPayloadBase.buyer_uid,
+                buyer_username: snap.checkoutPayloadBase.buyer_username,
                 promo_code: snap.checkoutPayloadBase.promo_code,
                 nego_offer_id: snap.checkoutPayloadBase.nego_offer_id,
                 order_source: 'web',
@@ -44620,30 +45028,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             };
         }
 
-        function xbPrepareIsUnavailable(data, status) {
-            // Backend lama belum kenal action prepare: belum ada
-            // prepare aktif, fallback jalur lama aman.
-            if (status === 404 || status === 405 || status === 501) return true;
-            if (!data) return true;
-            const code = String(data.code || '');
-            if (/PREPARE_NOT_SUPPORTED|UNKNOWN_ACTION|UNSUPPORTED_ACTION|NOT_IMPLEMENTED/i.test(code)) return true;
-            return /unknown action|unsupported action|not implemented|invalid action/i.test(String(data.error || ''));
-        }
-
         function xbPrepareIsBusy(data) {
-            // Busy/PREPARE_BUSY dari prepare = gagal SEBELUM prepare
-            // aktif (backend melepas rollback-nya sendiri), jadi
-            // fallback jalur lama invoice sama diperbolehkan.
             if (!data) return false;
             return data.busy === true || String(data.code || '') === 'PREPARE_BUSY';
-        }
-
-        function xbPrepareFailureIsTerminal(snap) {
-            // Stok/saldo/diskon/sesi/invoice/limit: hasil prepare
-            // ulang dan fallback lama akan sama, jangan dicoba.
-            const code = String(snap.prepareErrorCode || '');
-            if (/^(ACCOUNT_SOLD|STOCK_LOCKED|STOCK_UNAVAILABLE|INSUFFICIENT_BALANCE|DISCOUNT_USED|INVOICE_REQUIRED|INVOICE_MISMATCH|PREPARE_LIMIT|SESSION_REQUIRED|SESSION_INVALID)$/.test(code)) return true;
-            return /just sold|insufficient|discount was already used|sign in again|session/i.test(String(snap.prepareError || ''));
         }
 
         function xbNormalizePrepareExpiry(data) {
@@ -44681,7 +45068,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function xbCancelPreparedCheckout(snap, reason) {
             if (!snap) return;
             xbClearPrepareTimer(snap);
+            // Orkestrator yang masih jalan berhenti sebelum
+            // activate ulang/fallback prepare berikutnya; cancel
+            // dikirim sesudah promise-nya tahu hasil, supaya hold
+            // activate/prepare yang ternyata aktif tetap dilepas.
+            snap.cancelled = true;
+            const gen = (snap._cancelGen = (snap._cancelGen || 0) + 1);
             const send = () => {
+                // Percobaan baru (Confirm/Pay lagi) sesudah cancel
+                // ini menaikkan generasi: cancel lama jangan
+                // melepas hold percobaan baru.
+                if (snap._cancelGen !== gen) return;
                 // Duplicate = order sudah selesai; committing =
                 // backend menolak cancel. Keduanya jangan di-cancel.
                 if (snap.prepareState === 'duplicate' ||
@@ -44691,11 +45088,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 try {
                     // Payload persis backend: invoice_id saja,
                     // session_token dilampirkan wrapper, identitas
-                    // ditimpa token. Idempoten: cancel prepare yang
-                    // tidak ada mengembalikan released:false. Tetap
-                    // dikirim walau prepare gagal jaringan, karena
-                    // prepare mungkin sebenarnya sudah aktif di
-                    // backend dan harus dilepas.
+                    // ditimpa token. Idempoten: cancel invoice yang
+                    // belum activate/prepare mengembalikan
+                    // released:false dan cache preprepare tetap
+                    // hidup di backend.
                     fetch(GSHEET_WEBHOOK_URL, {
                         method: 'POST',
                         keepalive: true,
@@ -44707,7 +45103,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     }).catch(() => {});
                 } catch (eCancel) {}
             };
-            // Prepare masih jalan: batalkan begitu hasilnya tahu.
             if (snap.preparePromise) snap.preparePromise.then(send).catch(() => {});
             else send();
         }
@@ -44720,24 +45115,116 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbCancelPreparedCheckout(snap, reason || 'user_cancel');
         };
 
+        // Satu percobaan activate/prepare. Mengembalikan
+        // klasifikasi, tidak mengubah state snap selain hasil
+        // sukses/duplicate/committing yang disimpan pemanggil.
+        async function xbCheckoutActivatePrepareOnce(snap, action) {
+            const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            let timer = null;
+            try {
+                const fetchP = (async () => {
+                    const res = await fetch(GSHEET_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        signal: ctrl ? ctrl.signal : undefined,
+                        body: JSON.stringify(xbCheckoutBasePayload(action, snap, snap.serverItems))
+                    });
+                    let data = null;
+                    try { data = await res.json(); } catch (eJson) {}
+                    return { res: res, data: data };
+                })();
+                const timeoutP = new Promise((_, rej) => {
+                    timer = setTimeout(() => {
+                        try { if (ctrl) ctrl.abort(); } catch (eAbort) {}
+                        rej(new Error('Checkout ' + action + ' timed out'));
+                    }, 15000);
+                });
+                const out = await Promise.race([fetchP, timeoutP]);
+                return { kind: 'response', res: out.res, data: out.data };
+            } catch (eOnce) {
+                // Timeout/jaringan: hasil tidak diketahui. Untuk
+                // activate ini berarti fallback prepare invoice
+                // sama (prepare mengecek meta aktif, jadi activate
+                // yang ternyata berhasil tidak dobel hold).
+                return { kind: 'network', error: eOnce };
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        function xbApplyPreparedResult(snap, data) {
+            // Respons activate/prepare sukses tanpa kredensial;
+            // simpan ringkasan harga/hold/expiry persis backend.
+            snap.prepared = {
+                invoice_id: String(data.invoice_id || snap.invId),
+                total_usdt: Number(data.total_usdt || 0),
+                total_charged: Number(data.total_charged || 0),
+                subtotal_usdt: Number(data.subtotal_usdt || 0),
+                balance: Number(data.balance || 0),
+                balance_at_prepare: Number(data.balance_at_prepare || 0),
+                available_balance: Number(data.available_balance || 0),
+                hold_amount: Number(data.hold_amount || 0),
+                new_balance_after: Number(data.new_balance_after || 0),
+                expires_at: xbNormalizePrepareExpiry(data),
+                ttl_sec: Number(data.ttl_sec || 0),
+                item_count: Number(data.item_count || 0),
+                account_count: Number(data.account_count || 0),
+                accounts: Array.isArray(data.accounts) ? data.accounts : []
+            };
+            snap.prepareState = 'ready';
+            const prepTotal = data.total_charged !== undefined ? data.total_charged : data.total_usdt;
+            if (prepTotal !== undefined && !isNaN(parseFloat(prepTotal))) {
+                snap.preparedTotal = Number(parseFloat(prepTotal).toFixed(2));
+                // Total server berubah dari yang tampil di modal:
+                // tampilkan total baru sebelum commit menagihnya.
+                if (Math.abs(snap.preparedTotal - Number(snap.totalUsdt || 0)) > 0.005) {
+                    snap.totalUsdt = snap.preparedTotal;
+                    if (typeof showToast === 'function') {
+                        showToast('🧾 Total updated by server: ' + fmtPrice(snap.preparedTotal));
+                    }
+                }
+            }
+            xbSchedulePrepareExpiry(snap);
+            return snap.prepared;
+        }
+
         async function xbPrepareBalanceCheckout(snap) {
             if (!snap) return null;
             if (snap.preparePromise) return snap.preparePromise;
+            // Hasil terminal/siap tidak diulang: failed (stok/
+            // saldo/dll) tampil apa adanya, ready/duplicate/
+            // committing langsung commit. Jalur ulang yang sah
+            // (busy, PREPARE_EXPIRED, cancel) mengembalikan state
+            // ke idle/busy dulu sebelum memanggil ini lagi.
+            if (snap.prepareState === 'failed' ||
+                snap.prepareState === 'duplicate' ||
+                snap.prepareState === 'committing') return null;
+            if (snap.prepareState === 'ready') return snap.prepared;
+            // Percobaan eksplisit baru (Pay Balance/Confirm lagi):
+            // batalkan cancel tertunda dari percobaan sebelumnya.
+            snap.cancelled = false;
+            snap._cancelGen = (snap._cancelGen || 0) + 1;
             snap.prepareState = 'pending';
             snap.prepareError = null;
             snap.prepareErrorCode = '';
             const run = (async () => {
                 try {
-                    // Items dibekukan sekali: retry prepare wajib
-                    // items persis sama (fingerprint backend).
-                    if (!snap.serverItems) {
+                    // Items dibekukan sekali (di Buy bila kandidat
+                    // cocok): activate/prepare wajib items persis.
+                    const builtFresh = !snap.serverItems;
+                    if (builtFresh) {
                         const built = xbCheckoutServerItems(snap.itemsList);
                         snap.serverItems = built.serverItems;
                         snap.unavailableAccs = built.unavailableAccs;
                     }
-                    if (snap.unavailableAccs && snap.unavailableAccs.length > 0) {
+                    // unavailableAccs beku dari waktu Buy tidak
+                    // memblokir activate: stok bisa berubah dan
+                    // backend revalidasi yang memutuskan
+                    // STOCK_*. Cek lokal hanya untuk items yang
+                    // baru dibangun di sini (tanpa kandidat).
+                    if (builtFresh && snap.unavailableAccs && snap.unavailableAccs.length > 0) {
                         snap.prepareState = 'failed';
-                        snap.prepareErrorCode = 'ACCOUNT_SOLD';
+                        snap.prepareErrorCode = 'STOCK_UNAVAILABLE';
                         snap.prepareError = 'Account @' + snap.unavailableAccs[0].accountData.username + ' was just sold! Refreshing stock...';
                         if (_pendingBalanceCheckout === snap && !_isProcessingBalanceCheckout) {
                             _pendingBalanceCheckout = null;
@@ -44747,115 +45234,122 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         }
                         return null;
                     }
-                    // Timeout prepare 15 dtk (dulu tanpa timeout:
-                    // sisa prepare ditunggu tanpa batas sesudah
-                    // Confirm). Lewat batas -> abort -> catch di
-                    // bawah -> state 'unavailable' -> fallback
-                    // secure_store_checkout invoice yang sama;
-                    // bila prepare ternyata aktif di backend,
-                    // fallback dijawab CHECKOUT_PREPARED_USE_COMMIT
-                    // dan finalize beralih ke commit. Tidak ada
-                    // invoice baru, tidak ada potong dobel.
-                    const _prepCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-                    let _prepTimer = null;
-                    const _prepFetch = (async () => {
-                        const _res = await fetch(GSHEET_WEBHOOK_URL, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            signal: _prepCtrl ? _prepCtrl.signal : undefined,
-                            body: JSON.stringify(xbCheckoutBasePayload('secure_store_checkout_prepare', snap, snap.serverItems))
-                        });
-                        let _data = null;
-                        try { _data = await _res.json(); } catch (eJson) {}
-                        return { res: _res, data: _data };
-                    })();
-                    const _prepTimeout = new Promise((_, _rej) => {
-                        _prepTimer = setTimeout(() => {
-                            try { if (_prepCtrl) _prepCtrl.abort(); } catch (eAbort) {}
-                            _rej(new Error('Checkout prepare timed out'));
-                        }, 15000);
-                    });
-                    let res, data;
-                    try {
-                        const _prepOut = await Promise.race([_prepFetch, _prepTimeout]);
-                        res = _prepOut.res;
-                        data = _prepOut.data;
-                    } finally {
-                        if (_prepTimer) clearTimeout(_prepTimer);
-                    }
-                    if (data && data.result && data.prepared) {
-                        // Sukses: hanya commit/cancel sesudah ini.
-                        // Respons tanpa kredensial; simpan ringkasan
-                        // harga/hold/expiry persis field backend.
-                        snap.prepared = {
-                            invoice_id: String(data.invoice_id || snap.invId),
-                            total_usdt: Number(data.total_usdt || 0),
-                            total_charged: Number(data.total_charged || 0),
-                            subtotal_usdt: Number(data.subtotal_usdt || 0),
-                            balance: Number(data.balance || 0),
-                            balance_at_prepare: Number(data.balance_at_prepare || 0),
-                            available_balance: Number(data.available_balance || 0),
-                            hold_amount: Number(data.hold_amount || 0),
-                            new_balance_after: Number(data.new_balance_after || 0),
-                            expires_at: xbNormalizePrepareExpiry(data),
-                            ttl_sec: Number(data.ttl_sec || 0),
-                            item_count: Number(data.item_count || 0),
-                            account_count: Number(data.account_count || 0),
-                            accounts: Array.isArray(data.accounts) ? data.accounts : []
-                        };
-                        snap.prepareState = 'ready';
-                        const prepTotal = data.total_charged !== undefined ? data.total_charged : data.total_usdt;
-                        if (prepTotal !== undefined && !isNaN(parseFloat(prepTotal))) {
-                            snap.preparedTotal = Number(parseFloat(prepTotal).toFixed(2));
+                    // Urutan: activate dulu (kecuali fallback prepare
+                    // sudah pernah dipakai invoice ini, mis. prepare
+                    // ulang sesudah PREPARE_EXPIRED saat commit).
+                    // Busy activate = ulangi activate SEKALI, lalu
+                    // fallback prepare. fallback_prepare/timeout/
+                    // jaringan activate = prepare invoice sama.
+                    let stage = snap.fallbackPrepareUsed
+                        ? 'secure_store_checkout_prepare'
+                        : 'secure_store_checkout_activate';
+                    let activateBusyRetried = false;
+                    for (;;) {
+                        if (snap.cancelled) {
+                            snap.prepareState = 'idle';
+                            return null;
                         }
-                        xbSchedulePrepareExpiry(snap);
-                        return snap.prepared;
-                    }
-                    if (data && data.result && data.duplicate) {
-                        // Invoice sudah selesai sebelumnya: tidak ada
-                        // prepare aktif dan tidak ada kredensial di
-                        // respons ini. Commit PIN invoice sama yang
-                        // mengembalikan kredensial recovery; jangan
-                        // fallback jalur lama, jangan cancel.
-                        snap.prepared = null;
-                        snap.prepareState = 'duplicate';
-                        if (data.total_charged !== undefined && !isNaN(parseFloat(data.total_charged))) {
-                            snap.preparedTotal = Number(parseFloat(data.total_charged).toFixed(2));
+                        const once = await xbCheckoutActivatePrepareOnce(snap, stage);
+                        if (once.kind === 'network') {
+                            if (stage === 'secure_store_checkout_activate') {
+                                snap.fallbackPrepareUsed = true;
+                                stage = 'secure_store_checkout_prepare';
+                                continue;
+                            }
+                            // Prepare jaringan/timeout: status hold
+                            // tidak diketahui, jangan commit buta.
+                            // Tap Confirm lagi = prepare invoice sama
+                            // (meta aktif dijawab prepared, tidak
+                            // dobel). Bukan fallback jalur lama.
+                            snap.prepareState = 'busy';
+                            snap.prepareErrorCode = 'PREPARE_BUSY';
+                            snap.prepareError = 'Connection interrupted while preparing checkout. Tap Confirm & Pay again — same invoice, balance was NOT deducted.';
+                            return null;
+                        }
+                        const data = once.data;
+                        if (data && data.result && data.prepared) {
+                            return xbApplyPreparedResult(snap, data);
+                        }
+                        if (data && data.result && data.duplicate) {
+                            // Invoice sudah selesai: tidak ada hold
+                            // dan tidak ada kredensial di respons
+                            // ini. Commit PIN invoice sama yang
+                            // mengembalikan kredensial recovery.
+                            snap.prepared = null;
+                            snap.prepareState = 'duplicate';
+                            if (data.total_charged !== undefined && !isNaN(parseFloat(data.total_charged))) {
+                                snap.preparedTotal = Number(parseFloat(data.total_charged).toFixed(2));
+                            }
+                            return null;
+                        }
+                        const code = String((data && data.code) || '');
+                        if (code === 'CHECKOUT_COMMITTING') {
+                            snap.prepareState = 'committing';
+                            snap.prepareErrorCode = code;
+                            snap.prepareError = String(data.error || 'This checkout is already being completed. Please retry with the same invoice.');
+                            return null;
+                        }
+                        if (stage === 'secure_store_checkout_activate' &&
+                            (!data || once.res.status === 404 ||
+                             once.res.status === 405 || once.res.status === 501 ||
+                             /unknown action|unsupported action|not implemented|invalid action/i
+                                 .test(String((data && data.error) || '')) ||
+                             (data.fallback_prepare === true &&
+                              !/^(STOCK_|INSUFFICIENT_)/.test(code)))) {
+                            // NOT_FOUND/MISMATCH/PRICE_CHANGED/
+                            // DISCOUNT_*/TOO_LARGE/dll: quote segar
+                            // lewat prepare invoice yang sama.
+                            snap.fallbackPrepareUsed = true;
+                            stage = 'secure_store_checkout_prepare';
+                            continue;
+                        }
+                        if (xbPrepareIsBusy(data)) {
+                            if (stage === 'secure_store_checkout_activate' &&
+                                !activateBusyRetried) {
+                                activateBusyRetried = true;
+                                continue; // activate ulang sekali
+                            }
+                            if (stage === 'secure_store_checkout_activate') {
+                                snap.fallbackPrepareUsed = true;
+                                stage = 'secure_store_checkout_prepare';
+                                continue;
+                            }
+                            // Prepare busy sesudah retry pendek
+                            // wrapper: tap Confirm lagi prepare
+                            // invoice sama, bukan loop di sini.
+                            snap.prepareState = 'busy';
+                            snap.prepareErrorCode = code || 'PREPARE_BUSY';
+                            snap.prepareError = String((data && data.error) ||
+                                'Server busy. Tap Confirm & Pay again — same invoice, balance was NOT deducted.');
+                            return null;
+                        }
+                        if (stage === 'secure_store_checkout_prepare' && !data) {
+                            // Respons prepare tidak terbaca: status
+                            // hold tidak diketahui, tap Confirm lagi
+                            // prepare invoice sama.
+                            snap.prepareState = 'busy';
+                            snap.prepareErrorCode = 'PREPARE_BUSY';
+                            snap.prepareError = 'Server response could not be read while preparing checkout. Tap Confirm & Pay again — same invoice, balance was NOT deducted.';
+                            return null;
+                        }
+                        // Penolakan nyata: STOCK_UNAVAILABLE/
+                        // STOCK_LOCKED/INSUFFICIENT_BALANCE/
+                        // PREPARE_LIMIT/diskon/sesi/invoice, atau
+                        // respons tidak dikenal. Tampilkan, jangan
+                        // loop, jangan fallback jalur lama.
+                        snap.prepareState = 'failed';
+                        snap.prepareErrorCode = code;
+                        snap.prepareError = String((data && data.error) ||
+                            'Server rejected checkout preparation. Balance was NOT deducted.');
+                        if (_pendingBalanceCheckout === snap && !_isProcessingBalanceCheckout) {
+                            setPinModalFeedback('❌ ' + snap.prepareError, true);
                         }
                         return null;
                     }
-                    if (data && String(data.code || '') === 'CHECKOUT_COMMITTING') {
-                        // Sedang diselesaikan: hanya retry commit
-                        // invoice sama, jangan fallback/cancel.
-                        snap.prepareState = 'committing';
-                        snap.prepareErrorCode = 'CHECKOUT_COMMITTING';
-                        snap.prepareError = String(data.error || 'This checkout is already being completed. Please retry with the same invoice.');
-                        return null;
-                    }
-                    if (xbPrepareIsUnavailable(data, res.status) || xbPrepareIsBusy(data)) {
-                        // Unknown/busy sebelum prepare aktif:
-                        // satu-satunya jalur fallback lama.
-                        snap.prepareState = 'unavailable';
-                        return null;
-                    }
-                    // Penolakan nyata (STOCK_LOCKED,
-                    // STOCK_UNAVAILABLE, INSUFFICIENT_BALANCE,
-                    // DISCOUNT_USED, INVOICE_MISMATCH,
-                    // PREPARE_LIMIT, sesi, dll): jangan fallback.
-                    snap.prepareState = 'failed';
-                    snap.prepareErrorCode = String((data && data.code) || '');
-                    snap.prepareError = String((data && data.error) || 'Server rejected checkout preparation. Balance was NOT deducted.');
-                    if (_pendingBalanceCheckout === snap && !_isProcessingBalanceCheckout) {
-                        setPinModalFeedback('❌ ' + snap.prepareError, true);
-                    }
-                    return null;
                 } catch (ePrep) {
-                    // Jaringan putus saat prepare: status prepare
-                    // tidak diketahui. Fallback jalur lama invoice
-                    // sama; bila prepare sebenarnya aktif, backend
-                    // menjawab CHECKOUT_PREPARED_USE_COMMIT dan web
-                    // beralih ke commit (lihat finalize).
-                    snap.prepareState = 'unavailable';
+                    snap.prepareState = 'busy';
+                    snap.prepareErrorCode = 'PREPARE_BUSY';
+                    snap.prepareError = 'Checkout preparation was interrupted. Tap Confirm & Pay again — same invoice, balance was NOT deducted.';
                     return null;
                 }
             })();
@@ -44895,27 +45389,35 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     showToast('❌ Invalid order total!');
                     return;
                 }
-                // Urutan baru: prepare sudah jalan sebelum PIN,
-                // tunggu hasilnya di sini (biasanya sudah selesai
-                // saat buyer selesai mengetik PIN). Prepare hanya
-                // dimulai dari idle; state lain adalah hasil nyata
-                // prepare sebelumnya dan tidak diulang membabi buta.
+                // Confirm PIN: activate sudah jalan sejak Pay
+                // Balance (tertutup waktu ketik PIN); tunggu
+                // hasilnya di sini. Orkestrator menyelesaikan
+                // fallback_prepare/timeout/busy menjadi prepare
+                // invoice sama sebelum kembali. Hanya dimulai
+                // dari idle/busy; state lain adalah hasil nyata
+                // percobaan sebelumnya (failed terminal tidak
+                // diulang, ready/duplicate/committing langsung
+                // commit).
                 if (!checkoutSnapshot.preparePromise &&
                     (!checkoutSnapshot.prepareState ||
-                     checkoutSnapshot.prepareState === 'idle')) {
+                     checkoutSnapshot.prepareState === 'idle' ||
+                     checkoutSnapshot.prepareState === 'busy')) {
                     xbPrepareBalanceCheckout(checkoutSnapshot);
                 }
                 if (checkoutSnapshot.preparePromise) {
                     try { await checkoutSnapshot.preparePromise; } catch (ePrepWait) {}
                 }
-                // Prepare gagal non-terminal: coba sekali lagi
-                // prepare yang sama sebelum menyerah (PIN belum
-                // terpakai). Stok/saldo/diskon/sesi terminal tidak
-                // diulang dan tidak fallback.
-                if (checkoutSnapshot.prepareState === 'failed' &&
-                    !xbPrepareFailureIsTerminal(checkoutSnapshot)) {
-                    checkoutSnapshot.preparePromise = null;
-                    await xbPrepareBalanceCheckout(checkoutSnapshot);
+                if (checkoutSnapshot.prepareState === 'busy') {
+                    const busyErr = checkoutSnapshot.prepareError ||
+                        'Server busy. Tap Confirm & Pay again — same invoice, balance was NOT deducted.';
+                    _pendingBalanceCheckout = checkoutSnapshot;
+                    setPinModalFeedback('⏳ ' + busyErr, true);
+                    showToast('⏳ ' + busyErr);
+                    const btnPayBusy = document.getElementById('btnConfirmPinPay');
+                    if (btnPayBusy) { btnPayBusy.disabled = false; btnPayBusy.style.pointerEvents = 'auto'; btnPayBusy.style.opacity = '1'; btnPayBusy.innerText = '✅ Confirm & Pay'; }
+                    const pinElBusy = document.getElementById('checkoutPinInput');
+                    if (pinElBusy) pinElBusy.readOnly = false;
+                    return;
                 }
                 if (checkoutSnapshot.prepareState === 'failed') {
                     const prepErr = checkoutSnapshot.prepareError || 'Server rejected checkout. Balance was NOT deducted.';
@@ -44947,41 +45449,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 }
 
                 let chkData = null;
-                let lastUseCommit = false;
                 let reprepareUsed = false;
                 for (let attemptCheckout = 0; attemptCheckout < 8; attemptCheckout++) {
-                    // Prepare sukses/duplicate/committing: HANYA
-                    // commit. Fallback lama hanya state unavailable
-                    // (unknown/busy/jaringan sebelum prepare aktif).
-                    const useCommit = checkoutSnapshot.prepareState === 'ready' ||
-                        checkoutSnapshot.prepareState === 'duplicate' ||
-                        checkoutSnapshot.prepareState === 'committing';
-                    lastUseCommit = useCommit;
-                    let checkoutPayload;
-                    if (useCommit) {
-                        // Payload persis backend: invoice + PIN saja
-                        // (session_token dari wrapper, identitas
-                        // ditimpa token). Harga/stok/saldo sudah
-                        // dikunci prepare.
-                        checkoutPayload = {
-                            action: 'secure_store_checkout_commit',
-                            invoice_id: invId,
-                            pin: window._verifiedCheckoutPin || ''
-                        };
-                    } else {
-                        // Fallback jalur lama invoice/items/promo/
-                        // nego yang sama persis dengan prepare.
-                        const builtFallback = xbCheckoutServerItems(itemsList);
-                        if (builtFallback.unavailableAccs.length > 0) {
-                            _pendingBalanceCheckout = null;
-                            closeModal('paymentGatewayModal');
-                            showToast(`⚠️ Account @${builtFallback.unavailableAccs[0].accountData.username} was just sold! Refreshing stock...`);
-                            await syncGoogleSheetInventory(false);
-                            return;
-                        }
-                        checkoutPayload = xbCheckoutBasePayload('secure_store_checkout', checkoutSnapshot, checkoutSnapshot.serverItems || builtFallback.serverItems);
-                        checkoutPayload.pin = window._verifiedCheckoutPin || '';
-                    }
+                    // Sesudah activate/prepare: HANYA commit invoice
+                    // yang sama. Tidak ada fallback
+                    // secure_store_checkout lama di jalur ini.
+                    // Payload persis backend: invoice + PIN saja
+                    // (session_token dari wrapper, identitas
+                    // ditimpa token). Harga/stok/saldo sudah
+                    // dikunci activate/prepare.
+                    const checkoutPayload = {
+                        action: 'secure_store_checkout_commit',
+                        invoice_id: invId,
+                        pin: window._verifiedCheckoutPin || ''
+                    };
                     const chkRes = await fetch(GSHEET_WEBHOOK_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -44993,29 +45474,22 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     // Prepare kedaluwarsa/tidak ditemukan sebelum
                     // debit: prepare ulang invoice yang sama sekali,
                     // lalu commit lagi; PIN masih di memori.
-                    if (useCommit && !reprepareUsed &&
+                    if (!reprepareUsed &&
                         (chkCode === 'PREPARE_EXPIRED' || chkCode === 'PREPARE_NOT_FOUND')) {
                         reprepareUsed = true;
                         xbClearPrepareTimer(checkoutSnapshot);
                         checkoutSnapshot.prepared = null;
                         checkoutSnapshot.prepareState = 'idle';
                         checkoutSnapshot.preparePromise = null;
+                        // Langsung prepare invoice sama, bukan
+                        // activate lagi dari cache yang sudah lewat.
+                        checkoutSnapshot.fallbackPrepareUsed = true;
                         await xbPrepareBalanceCheckout(checkoutSnapshot);
-                        if (checkoutSnapshot.prepareState === 'failed') {
-                            chkData = { result: false, code: checkoutSnapshot.prepareErrorCode || '', error: checkoutSnapshot.prepareError || 'Server rejected checkout. Balance was NOT deducted.' };
+                        if (checkoutSnapshot.prepareState === 'failed' ||
+                            checkoutSnapshot.prepareState === 'busy') {
+                            chkData = { result: false, busy: checkoutSnapshot.prepareState === 'busy', code: checkoutSnapshot.prepareErrorCode || '', error: checkoutSnapshot.prepareError || 'Server rejected checkout. Balance was NOT deducted.' };
                             break;
                         }
-                        continue;
-                    }
-                    // Fallback lama ternyata prepare sebenarnya
-                    // aktif (respons prepare hilang di jaringan):
-                    // backend menolak jalur lama, beralih ke commit
-                    // invoice yang sama, bukan invoice baru.
-                    if (!useCommit && chkCode === 'CHECKOUT_PREPARED_USE_COMMIT') {
-                        if (!checkoutSnapshot.prepared) {
-                            checkoutSnapshot.prepared = { invoice_id: invId, expires_at: 0 };
-                        }
-                        checkoutSnapshot.prepareState = 'ready';
                         continue;
                     }
                     // Commit busy/sedang diselesaikan: retry commit
@@ -45071,7 +45545,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         }
                         if (checkoutSnapshot.prepared) checkoutSnapshot.prepareState = 'ready';
                     } else if (errCode === 'PREPARE_BUSY' || errCode === 'CHECKOUT_COMMITTING' ||
-                               (chkData && chkData.busy === true && lastUseCommit)) {
+                               (chkData && chkData.busy === true)) {
                         // Status commit belum pasti: pertahankan
                         // state, retry berikutnya commit invoice
                         // sama. Jangan cancel/fallback/prepare ulang.
@@ -45090,7 +45564,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     } else if (errCode === 'SESSION_REQUIRED' || errCode === 'SESSION_INVALID') {
                         // Cancel tanpa sesi sah tidak akan jalan;
                         // prepare lepas sendiri saat expiry backend.
-                    } else if (lastUseCommit && checkoutSnapshot.prepareState === 'ready') {
+                    } else if (checkoutSnapshot.prepareState === 'ready') {
                         // Penolakan commit lain: lepas prepare lewat
                         // cancel; retry berikutnya prepare ulang.
                         xbCancelPreparedCheckout(checkoutSnapshot, 'commit_rejected');
@@ -45239,8 +45713,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function renderBalancePinModalView() {
             if (!_pendingBalanceCheckout) return;
-            // Warmup TIDAK di sini: prepare sudah jalan bersamaan
-            // modal PIN ini, warmup bareng prepare hanya berebut
+            // Warmup TIDAK di sini: activate sudah jalan bersamaan
+            // modal PIN ini, warmup bareng activate hanya berebut
             // Apps Script. Warmup digeser ke klik Buy / buka cart
             // (openDirectOrderModal/openCartModal).
             const { totalUsdt, itemsList } = _pendingBalanceCheckout;
@@ -45319,23 +45793,76 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             // A. PAY WITH BALANCE (STRICTLY VERIFIES 6-DIGIT SECURITY PIN)
             if (method === 'balance') {
-                if (userBalanceUsdt < totalUsdt) {
-                    showToast(`Insufficient Balance! Need ${fmtPrice(totalUsdt)}. Redirecting to Deposit...`);
+                // Kandidat preprepare cocok (isi/promo/nego/total
+                // sama persis): pakai invoice + items server +
+                // promo/nego/buyer beku kandidat, supaya payload
+                // activate persis payload preprepare. Tidak cocok/
+                // tidak ada kandidat: invoice baru, activate tetap
+                // dikirim dan fallback_prepare-nya menjadi prepare
+                // invoice yang sama di orkestrator.
+                let _cand = null;
+                let _prevCand = null;
+                try {
+                    const _fp = (typeof window.xbCheckoutFingerprint === 'function')
+                        ? window.xbCheckoutFingerprint(itemsList, totalUsdt) : '';
+                    _prevCand = window._xbCheckoutCandidate;
+                    if (_prevCand && _fp && _prevCand.fingerprint === _fp &&
+                        _prevCand.state !== 'consumed') {
+                        _cand = _prevCand;
+                    }
+                } catch (eAkar) {}
+                const _payTotal = (_cand && _cand.preparedTotal > 0)
+                    ? _cand.preparedTotal : totalUsdt;
+                if (userBalanceUsdt < _payTotal) {
+                    // Kandidat belum dikonsumsi: sesudah topup,
+                    // Buy/Pay lagi masih bisa activate invoice ini.
+                    showToast(`Insufficient Balance! Need ${fmtPrice(_payTotal)}. Redirecting to Deposit...`);
                     switchTab('wallet');
                     return;
                 }
+                if (_cand) {
+                    _cand.state = 'consumed';
+                    window._xbCheckoutCandidate = null;
+                } else if (_prevCand && typeof window.xbCancelCheckoutCandidate === 'function') {
+                    window.xbCancelCheckoutCandidate('pay_mismatch');
+                }
                 _isProcessingBalanceCheckout = false;
                 if (_pendingBalanceCheckout) xbCancelPreparedCheckout(_pendingBalanceCheckout, 'replaced');
-                _pendingBalanceCheckout = { invId, summaryTitle, targetStr, totalUsdt, itemsList, isFromCart, prepared: null, preparedTotal: null, prepareState: 'idle', preparePromise: null, prepareTimer: null, serverItems: null, unavailableAccs: null, checkoutPayloadBase: null, prepareError: null, prepareErrorCode: '' };
-                // secure_store_checkout_prepare SEBELUM PIN:
-                // jalan bersamaan modal PIN tampil, buyer mengetik
-                // sambil backend cek sesi/kunci stok/harga/tahan
-                // saldo/kredensial tersegel.
+                _pendingBalanceCheckout = {
+                    invId: _cand ? _cand.invId : invId,
+                    summaryTitle: summaryTitle, targetStr: targetStr,
+                    totalUsdt: _payTotal,
+                    itemsList: _cand ? _cand.itemsList : itemsList,
+                    isFromCart: isFromCart,
+                    prepared: null,
+                    preparedTotal: _cand ? _cand.preparedTotal : null,
+                    prepareState: 'idle', preparePromise: null,
+                    prepareTimer: null,
+                    serverItems: _cand ? _cand.serverItems : null,
+                    unavailableAccs: _cand ? _cand.unavailableAccs : null,
+                    checkoutPayloadBase: _cand ? {
+                        promo_code: _cand.promo_code,
+                        nego_offer_id: _cand.nego_offer_id,
+                        buyer_uid: _cand.buyer_uid,
+                        buyer_username: _cand.buyer_username
+                    } : null,
+                    fallbackPrepareUsed: false, cancelled: false,
+                    prepareError: null, prepareErrorCode: ''
+                };
+                // Activate SEKARANG, modal PIN LANGSUNG sesudahnya
+                // tanpa menunggu activate selesai: buyer mengetik
+                // PIN sambil backend activate/fallback prepare.
                 xbPrepareBalanceCheckout(_pendingBalanceCheckout);
                 renderBalancePinModalView();
                 return;
             }
 
+            // Bayar bukan balance: kandidat preprepare tidak dipakai.
+            try {
+                if (typeof window.xbCancelCheckoutCandidate === 'function') {
+                    window.xbCancelCheckoutCandidate('non_balance');
+                }
+            } catch (eAkar) {}
             syncUserCrmToGSheetFromWeb('acc', totalUsdt);
 
             // B. PAY WITH USDT CRYPTO (INSTANT OXAPAY API GATEWAY)
@@ -48441,9 +48968,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function openBoostTerminalCheckout() {
             const ord = buildBoostTerminalOrder();
             if (!ord) return;
-            // Klik checkout boost: warmup sebelum Pay Balance.
-            try { if (window.xbAuthWarmup) window.xbAuthWarmup(); } catch (eWarm) {}
             window._pendingBoostTermOrd = ord;
+            // Preprepare deterministik sejak modal checkout boost
+            // dibuka, sebelum buyer memilih Pay Balance.
+            try {
+                if (typeof window.xbPreprepareCheckout === 'function') {
+                    window.xbPreprepareCheckout([ord], ord.usdt, 'boost');
+                }
+            } catch (ePre) {}
 
             const modal = document.getElementById('paymentGatewayModal');
             const body = document.getElementById('paymentGatewayBody');
@@ -49617,8 +50149,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function openCartModal() {
-            // Buka cart = niat checkout: warmup sebelum Pay Balance.
-            try { if (window.xbAuthWarmup) window.xbAuthWarmup(); } catch (eWarm) {}
+            // Buka cart = niat checkout: kandidat di-preprepare di
+            // akhir fungsi ini dari isi cart final.
             if (typeof window.xbFlushDeferredPull === 'function') window.xbFlushDeferredPull();
             cart = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
             updateCartUI(true);
@@ -49686,6 +50218,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             document.getElementById('cartUserBal').innerText = fmtPrice(userBalanceUsdt);
             document.getElementById('cartModal').classList.add('active');
+            // Preprepare deterministik isi cart (termasuk sesudah
+            // voucher/remove/clear/nego yang membuka ulang modal
+            // ini: fingerprint beda = kandidat lama batal sendiri).
+            try {
+                if (typeof window.xbPreprepareCart === 'function') {
+                    window.xbPreprepareCart();
+                }
+            } catch (ePre) {}
         }
 
         function claimWalletVoucher() {
@@ -49693,6 +50233,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (!code) return showToast('Please enter a promo code!');
             if (code === 'XIANBEE5' || code === 'VIP5') {
                 cartDiscountPct = 5;
+                if (typeof window.xbCheckoutCandidateMutated === 'function') {
+                    window.xbCheckoutCandidateMutated('voucher');
+                }
                 return showToast('5% Discount Voucher Activated for your next checkout!');
             }
             xbValidateCustomVoucher(code).then(found => {
@@ -49702,6 +50245,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 }
                 cartDiscountPct = found.disc;
                 window._appliedCartPromoCode = code;
+                if (typeof window.xbCheckoutCandidateMutated === 'function') {
+                    window.xbCheckoutCandidateMutated('voucher');
+                }
                 showToast(`✅ ${found.disc}% Discount Voucher Activated for your next checkout!`);
             });
         }
@@ -49711,6 +50257,31 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function closeModal(id) {
             const el = document.getElementById(id);
             if (el) el.classList.remove('active', 'pc-wide-modal', 'xb-fullpage-modal');
+            // Tutup modal checkout = batal kandidat/pending, kecuali
+            // klik Pay yang menutup modal lalu processPaymentFlow
+            // jalan sinkron sesudahnya (cek ditunda satu tick:
+            // kandidat consumed / pending baru = lanjut, bukan batal).
+            if (id === 'directOrderModal' || id === 'cartModal' ||
+                id === 'paymentGatewayModal') {
+                setTimeout(() => {
+                    try {
+                        const _cand = window._xbCheckoutCandidate;
+                        const _src = _cand && _cand.source;
+                        const _modalFor = { direct: 'directOrderModal',
+                            cart: 'cartModal', boost: 'paymentGatewayModal' };
+                        if (_cand && _modalFor[_src] === id &&
+                            !document.getElementById(id)?.classList.contains('active') &&
+                            typeof window.xbCancelCheckoutCandidate === 'function') {
+                            window.xbCancelCheckoutCandidate('modal_closed');
+                        }
+                        if (id === 'paymentGatewayModal' &&
+                            typeof window.xbCancelPendingBalanceCheckout === 'function' &&
+                            !document.getElementById(id)?.classList.contains('active')) {
+                            window.xbCancelPendingBalanceCheckout('modal_closed');
+                        }
+                    } catch (eClose) {}
+                }, 0);
+            }
             if (id === 'paymentGatewayModal') {
                 const body = document.getElementById('paymentGatewayBody');
                 if (body) body.removeAttribute('style');
