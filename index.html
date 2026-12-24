@@ -22255,6 +22255,7 @@ function renderXbExBody(forceFull = false) {
                             if (window._xbCheckoutCandidate === cand &&
                                 cand.prepareState === 'failed' &&
                                 cand.prepareErrorCode !== 'STOCK_LOCKED' &&
+                                cand.prepareErrorCode !== 'STOCK_RESERVED_BY_ME' &&
                                 (/^STOCK_/.test(cand.prepareErrorCode || '') ||
                                  cand.prepareErrorCode === 'INSUFFICIENT_BALANCE' ||
                                  /just sold|no longer available/i
@@ -45117,6 +45118,18 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         // diam; akun benar-benar terjual = prepare berikutnya
         // dijawab sold otoritatif backend, baru toast sold.
         const XB_STOCK_LOCKED_MSG = 'This account is being held by a checkout session (possibly your own earlier Buy). It is NOT sold \u2014 tap Pay/Confirm again in a moment. Balance was NOT deducted.';
+        // STOCK_RESERVED_BY_ME = akun sudah dikunci prepare
+        // buyer ini sendiri (invoice lain, mis. kandidat Buy
+        // invoice A, lalu Pay terlanjur prepare invoice B).
+        // Bukan sold, bukan error buyer: invoice yang memegang
+        // kunci diadopsi (reserved_invoice) lalu reprepare
+        // invoice itu sekali; tanpa toast/feedback PIN merah.
+        const XB_STOCK_RESERVED_BY_ME_MSG = 'This account is reserved for you, tap Confirm again in a moment. Balance was NOT deducted.';
+        function xbIsReservedByMe(data) {
+            return Boolean(data) &&
+                (String(data.code || '') === 'STOCK_RESERVED_BY_ME' ||
+                 data.reserved_by_me === true);
+        }
         function xbClearStockLockedRetry(snap) {
             if (snap && snap._xbLockRetryTimer) {
                 clearTimeout(snap._xbLockRetryTimer);
@@ -45133,7 +45146,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 snap._xbLockRetryTimer = null;
                 if (snap.cancelled) return;
                 if (snap.prepareState !== 'busy' ||
-                    snap.prepareErrorCode !== 'STOCK_LOCKED') return;
+                    (snap.prepareErrorCode !== 'STOCK_LOCKED' &&
+                     snap.prepareErrorCode !== 'STOCK_RESERVED_BY_ME')) return;
                 let active = false;
                 try {
                     active = window._xbCheckoutCandidate === snap ||
@@ -45397,6 +45411,54 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         snap.prepareError = String(data.error || 'This checkout is already being completed. Please retry with the same invoice.');
                         return null;
                     }
+                    if (xbIsReservedByMe(data)) {
+                        // Kunci dipegang prepare buyer ini sendiri:
+                        // BUKAN failed, tanpa toast/feedback PIN
+                        // error. Invoice pemegang kunci diadopsi
+                        // dan di-reprepare sekali (payload items
+                        // sama, backend idempoten) -> ready.
+                        // Guard maks 1 adopsi per snap anti-loop.
+                        const _reservedInv = String((data && data.reserved_invoice) || '').trim();
+                        if (_reservedInv && _reservedInv !== snap.invId &&
+                            !snap._xbReservedAdopted && !snap.cancelled) {
+                            snap._xbReservedAdopted = true;
+                            snap._xbLockRetryCount = 0;
+                            snap.invId = _reservedInv;
+                            snap.prepared = null;
+                            snap.preparedTotal = null;
+                            xbClearPrepareTimer(snap);
+                            xbClearStockLockedRetry(snap);
+                            snap.prepareState = 'busy';
+                            snap.prepareErrorCode = 'STOCK_RESERVED_BY_ME';
+                            snap.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                            snap.preparePromise = null;
+                            let _adopted = null;
+                            try {
+                                _adopted = await xbPrepareBalanceCheckout(snap);
+                            } catch (eAdopt) {}
+                            if (snap.prepareState === 'busy') {
+                                // Reprepare adopsi belum ready
+                                // (reserved lagi/busy/jaringan):
+                                // busy pesan bersih + retry
+                                // terbatas invoice adopsi, bukan
+                                // merah sold/reserved.
+                                snap.prepareErrorCode = 'STOCK_RESERVED_BY_ME';
+                                snap.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                                xbScheduleStockLockedRetry(snap);
+                            }
+                            return _adopted;
+                        }
+                        // reserved_invoice sama/kosong, guard
+                        // adopsi habis, atau snap dibatalkan:
+                        // busy + retry prepare invoice sama
+                        // terbatas seperti STOCK_LOCKED, tanpa
+                        // pesan error merah di PIN.
+                        snap.prepareState = snap.cancelled ? 'idle' : 'busy';
+                        snap.prepareErrorCode = 'STOCK_RESERVED_BY_ME';
+                        snap.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                        if (!snap.cancelled) xbScheduleStockLockedRetry(snap);
+                        return null;
+                    }
                     if (xbPrepareIsBusy(data)) {
                         // Prepare busy sesudah retry pendek
                         // wrapper: Pay/Confirm lagi prepare
@@ -45486,7 +45548,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             const checkoutSnapshot = _pendingBalanceCheckout;
 
             try {
-                const { invId, summaryTitle, targetStr, totalUsdt, itemsList, isFromCart } = checkoutSnapshot;
+                const { summaryTitle, targetStr, totalUsdt, itemsList, isFromCart } = checkoutSnapshot;
+                let invId = checkoutSnapshot.invId;
                 const cleanTotal = parseFloat(totalUsdt);
 
                 if (isNaN(cleanTotal) || cleanTotal <= 0) {
@@ -45516,8 +45579,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const busyErr = checkoutSnapshot.prepareError ||
                         'Server busy. Tap Confirm & Pay again — same invoice, balance was NOT deducted.';
                     _pendingBalanceCheckout = checkoutSnapshot;
-                    setPinModalFeedback('⏳ ' + busyErr, true);
-                    showToast('⏳ ' + busyErr);
+                    const _busyReserved = checkoutSnapshot.prepareErrorCode === 'STOCK_RESERVED_BY_ME';
+                    setPinModalFeedback('⏳ ' + (_busyReserved ? XB_STOCK_RESERVED_BY_ME_MSG : busyErr), !_busyReserved);
+                    if (!_busyReserved) showToast('⏳ ' + busyErr);
                     const btnPayBusy = document.getElementById('btnConfirmPinPay');
                     if (btnPayBusy) { btnPayBusy.disabled = false; btnPayBusy.style.pointerEvents = 'auto'; btnPayBusy.style.opacity = '1'; btnPayBusy.innerText = '✅ Confirm & Pay'; }
                     const pinElBusy = document.getElementById('checkoutPinInput');
@@ -45557,6 +45621,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
                 let chkData = null;
                 let reprepareUsed = false;
+                let reservedCommitUsed = false;
                 for (let attemptCheckout = 0; attemptCheckout < 8; attemptCheckout++) {
                     // Confirm: HANYA commit invoice yang sama +
                     // PIN. Tidak ada fallback
@@ -45578,6 +45643,49 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     try { chkData = await chkRes.json(); } catch (eChkJson) { chkData = null; }
                     const chkCode = String((chkData && chkData.code) || '');
                     if (!chkData || chkData.result) break;
+                    // Commit kena kunci prepare buyer ini sendiri
+                    // (invoice lain): adopsi reserved_invoice,
+                    // reprepare invoice adopsi, retry commit
+                    // sekali dengan PIN yang sama di memori.
+                    // Tanpa toast/feedback error; adopsi gagal =
+                    // busy bersih di bawah, jangan cancel hold
+                    // sendiri, Confirm lagi melanjutkan.
+                    if (!reservedCommitUsed && xbIsReservedByMe(chkData)) {
+                        reservedCommitUsed = true;
+                        const _reservedInv = String(chkData.reserved_invoice || '').trim();
+                        if (_reservedInv && _reservedInv !== invId &&
+                            !checkoutSnapshot._xbReservedAdopted) {
+                            checkoutSnapshot._xbReservedAdopted = true;
+                            checkoutSnapshot._xbLockRetryCount = 0;
+                            checkoutSnapshot.invId = _reservedInv;
+                            invId = _reservedInv;
+                            xbClearPrepareTimer(checkoutSnapshot);
+                            xbClearStockLockedRetry(checkoutSnapshot);
+                            checkoutSnapshot.prepared = null;
+                            checkoutSnapshot.preparedTotal = null;
+                            checkoutSnapshot.prepareState = 'busy';
+                            checkoutSnapshot.prepareErrorCode = 'STOCK_RESERVED_BY_ME';
+                            checkoutSnapshot.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                            checkoutSnapshot.preparePromise = null;
+                            try {
+                                await xbPrepareBalanceCheckout(checkoutSnapshot);
+                            } catch (eAdopt) {}
+                            if (checkoutSnapshot.prepareState === 'ready' ||
+                                checkoutSnapshot.prepareState === 'duplicate' ||
+                                checkoutSnapshot.prepareState === 'committing') {
+                                continue;
+                            }
+                            if (checkoutSnapshot.prepareState === 'failed') {
+                                chkData = { result: false, code: checkoutSnapshot.prepareErrorCode || '', error: checkoutSnapshot.prepareError || 'Server rejected checkout. Balance was NOT deducted.' };
+                                break;
+                            }
+                        }
+                        checkoutSnapshot.prepareState = 'busy';
+                        checkoutSnapshot.prepareErrorCode = 'STOCK_RESERVED_BY_ME';
+                        checkoutSnapshot.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                        chkData = { result: false, code: 'STOCK_RESERVED_BY_ME', reserved_by_me: true, error: XB_STOCK_RESERVED_BY_ME_MSG };
+                        break;
+                    }
                     // Prepare kedaluwarsa/tidak ditemukan sebelum
                     // debit: prepare ulang invoice yang sama sekali,
                     // lalu commit lagi; PIN masih di memori.
@@ -45626,11 +45734,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (!chkData || !chkData.result) {
                     _pendingBalanceCheckout = checkoutSnapshot;
                     const errCode = String((chkData && chkData.code) || '');
-                    const errTxt = errCode === 'STOCK_LOCKED'
-                        ? XB_STOCK_LOCKED_MSG
-                        : ((chkData && chkData.error) ? chkData.error : 'Server rejected checkout. Balance was NOT deducted.');
-                    setPinModalFeedback('❌ ' + errTxt, true);
-                    showToast('❌ ' + errTxt);
+                    const _errReserved = xbIsReservedByMe(chkData);
+                    const errTxt = _errReserved
+                        ? XB_STOCK_RESERVED_BY_ME_MSG
+                        : (errCode === 'STOCK_LOCKED'
+                            ? XB_STOCK_LOCKED_MSG
+                            : ((chkData && chkData.error) ? chkData.error : 'Server rejected checkout. Balance was NOT deducted.'));
+                    setPinModalFeedback((_errReserved ? '⏳ ' : '❌ ') + errTxt, !_errReserved);
+                    if (!_errReserved) showToast('❌ ' + errTxt);
                     const btnPay = document.getElementById('btnConfirmPinPay');
                     if (btnPay) { btnPay.disabled = false; btnPay.style.pointerEvents = 'auto'; btnPay.style.opacity = '1'; btnPay.innerText = '✅ Confirm & Pay'; }
                     const pinEl = document.getElementById('checkoutPinInput');
@@ -45642,7 +45753,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         }
                     }
                     if (/sold|available/i.test(errTxt)) syncGoogleSheetInventory(false);
-                    if (chkData && (chkData.pin_required || /security pin/i.test(errTxt))) {
+                    if (_errReserved) {
+                        // Hold buyer ini sendiri: jangan cancel,
+                        // jangan toast. Busy bersih; retry prepare
+                        // terbatas / Confirm lagi prepare invoice
+                        // adopsi (atau sama) lalu commit.
+                        xbClearPrepareTimer(checkoutSnapshot);
+                        checkoutSnapshot.prepared = null;
+                        checkoutSnapshot.prepareState = 'busy';
+                        checkoutSnapshot.prepareErrorCode = 'STOCK_RESERVED_BY_ME';
+                        checkoutSnapshot.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                        if (!checkoutSnapshot._xbLockRetryTimer) {
+                            xbScheduleStockLockedRetry(checkoutSnapshot);
+                        }
+                    } else if (chkData && (chkData.pin_required || /security pin/i.test(errTxt))) {
                         // PIN salah: prepare dipertahankan backend
                         // sampai expiry; buyer coba PIN lagi, commit
                         // invoice yang sama. Expiry diperbarui dari
@@ -45924,11 +46048,52 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 // request baru di jalur normal.
                 let _cand = null;
                 let _prevCand = null;
+                // Set kunci akun (username+platform) persis sama
+                // juga memakai ulang kandidat Buy walau
+                // fingerprint beda (judul/target/total/promo
+                // berubah di modal): prepare invoice kedua
+                // pasti kena STOCK_RESERVED_BY_ME dari kunci
+                // kandidat sendiri. Set harus sama persis
+                // (multiset terurut; subset/superset cart multi-
+                // akun tidak cocok) dan semua item wajib akun;
+                // item non-akun tetap fingerprint saja.
+                const _xbAcctKeySet = (list) => {
+                    if (!Array.isArray(list) || list.length === 0) return null;
+                    const keys = [];
+                    for (const it of list) {
+                        if (!it || !it.isAccount) return null;
+                        let uname = (it.accountData && it.accountData.username)
+                            ? String(it.accountData.username)
+                            : String(it.username || '');
+                        if (!uname) {
+                            const m = String(it.target || '').match(/@([a-zA-Z0-9\-_]+)/);
+                            if (m) uname = m[1];
+                        }
+                        if (!uname) return null;
+                        const platform = String(it.platform ||
+                            (it.accountData && it.accountData.platform) ||
+                            'github').toLowerCase();
+                        keys.push(platform + ':' + uname.toLowerCase());
+                    }
+                    return keys.sort().join('|');
+                };
                 try {
                     const _fp = (typeof window.xbCheckoutFingerprint === 'function')
                         ? window.xbCheckoutFingerprint(itemsList, totalUsdt) : '';
                     _prevCand = window._xbCheckoutCandidate;
-                    if (_prevCand && _fp && _prevCand.fingerprint === _fp &&
+                    const _fpMatch = Boolean(_prevCand && _fp &&
+                        _prevCand.fingerprint === _fp);
+                    const _payAcctKeys = _xbAcctKeySet(itemsList);
+                    const _candAcctKeys = _prevCand
+                        ? (_xbAcctKeySet(_prevCand.itemsList) ||
+                           _xbAcctKeySet(_prevCand.serverItems))
+                        : null;
+                    const _acctMatch = Boolean(_prevCand &&
+                        _payAcctKeys && _candAcctKeys &&
+                        _payAcctKeys === _candAcctKeys &&
+                        ['pending', 'ready', 'busy', 'duplicate', 'committing']
+                            .includes(_prevCand.prepareState));
+                    if (_prevCand && (_fpMatch || _acctMatch) &&
                         _prevCand.state !== 'consumed' &&
                         _prevCand.state !== 'cancelled') {
                         _cand = _prevCand;
