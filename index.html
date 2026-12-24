@@ -21794,9 +21794,18 @@ function renderXbExBody(forceFull = false) {
                 const _xbSubAction = String((payloadObj && payloadObj.sub_action) || '').toLowerCase();
                 const _xbToVps = action === 'secure_store_checkout' ||
                     action === 'web_transfer_balance' || action === 'log_boost_order' ||
-                    ((action === 'smm_indosmm' || action === 'vip_reseller') && _xbSubAction === 'place_order') ||
-                    (action === 'web_oxapay_deposit' && (_xbSubAction === 'create' || _xbSubAction === 'check'));
-                if (_xbToVps && payloadObj && !hasSecret) {
+                    action === 'xb_exchange_order' ||
+                    action === 'admin_credit_wallet' || action === 'admin_idr_decision' ||
+                    (action === 'pull_stock' && payloadObj && payloadObj.scope === 'catalog') ||
+                    ((action === 'smm_indosmm' || action === 'vip_reseller') &&
+                     (_xbSubAction === 'place_order' || _xbSubAction === 'check_status' ||
+                      _xbSubAction === 'pull_buyer_orders')) ||
+                    (action === 'web_oxapay_deposit' && (_xbSubAction === 'create' || _xbSubAction === 'check' || _xbSubAction === 'idr_init'));
+                const _xbAdminVps = action === 'admin_credit_wallet' || action === 'admin_idr_decision';
+                const _xbBoostRead = (action === 'smm_indosmm' || action === 'vip_reseller') &&
+                    (_xbSubAction === 'check_status' || _xbSubAction === 'pull_buyer_orders');
+                let _xbVpsOrders = null;
+                if (_xbToVps && payloadObj && (!hasSecret || _xbAdminVps)) {
                     const _xbBody = Object.assign({}, payloadObj);
                     try { _xbBody.init_data = window.xbTelegramInitDataRaw() || ''; } catch (e) {}
                     let _xbLastError = null;
@@ -21811,12 +21820,28 @@ function renderXbExBody(forceFull = false) {
                             const _xbText = await _xbRes.clone().text();
                             xbCaptureSession(_xbText);
                             let _xbBusy = false;
-                            try { const _xbJson = JSON.parse(_xbText); _xbBusy = !!(_xbJson && _xbJson.busy); } catch (e) {}
+                            let _xbJson = null;
+                            try { _xbJson = JSON.parse(_xbText); _xbBusy = !!(_xbJson && _xbJson.busy); } catch (e) {}
                             if (_xbBusy && _xbTry < 2) { await xbSleep(800); continue; }
+                            if (_xbBoostRead && _xbJson) {
+                                // Order boost lama masih di Sheet: VPS tidak
+                                // ketemu/kosong = fallback Apps Script; pull
+                                // berisi = gabung riwayat Sheet di bawah.
+                                if (_xbSubAction === 'check_status' && !_xbJson.result) break;
+                                if (_xbSubAction === 'pull_buyer_orders') {
+                                    if (!_xbJson.result || !Array.isArray(_xbJson.orders) ||
+                                        !_xbJson.orders.length) break;
+                                    _xbVpsOrders = _xbJson.orders;
+                                    break;
+                                }
+                            }
                             return _xbRes;
                         } catch (e) { _xbLastError = e; await xbSleep(600); }
                     }
-                    throw _xbLastError || new Error('VPS unreachable');
+                    if (action !== 'pull_stock' && !_xbBoostRead) {
+                        throw _xbLastError || new Error('VPS unreachable');
+                    }
+                    // Katalog/status boost: VPS gagal -> fallback Apps Script.
                 }
                 let xbSessionRetried = false;
                 for (let attempt = 0; ; attempt++) {
@@ -21872,8 +21897,33 @@ function renderXbExBody(forceFull = false) {
                                 }
                             }
                         } catch (e) {}
+                        if (_xbVpsOrders) {
+                            // Gabung order VPS (terbaru) + riwayat Sheet lama,
+                            // dedupe invoice; Sheet gagal = order VPS saja.
+                            let _sheetOrders = [];
+                            try {
+                                const _sj = JSON.parse(respTxt);
+                                if (_sj && Array.isArray(_sj.orders)) _sheetOrders = _sj.orders;
+                            } catch (e) {}
+                            const _seenInv = {};
+                            const _merged = [];
+                            _xbVpsOrders.concat(_sheetOrders).forEach(function (o) {
+                                const k = String((o && o.invoice_id) || '');
+                                if (k && _seenInv[k]) return;
+                                if (k) _seenInv[k] = 1;
+                                _merged.push(o);
+                            });
+                            return new Response(JSON.stringify(
+                                { result: true, orders: _merged }),
+                                { status: 200, headers: { 'Content-Type': 'application/json' } });
+                        }
                         return res;
                     } catch (err) {
+                        if (_xbVpsOrders) {
+                            return new Response(JSON.stringify(
+                                { result: true, orders: _xbVpsOrders }),
+                                { status: 200, headers: { 'Content-Type': 'application/json' } });
+                        }
                         if (safe && attempt < XB_RETRY_DELAYS.length) {
                             await xbSleep(XB_RETRY_DELAYS[attempt]);
                             continue;
