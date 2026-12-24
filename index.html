@@ -19756,7 +19756,7 @@ function renderXbExBody(forceFull = false) {
                         </div>
 
                         <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;color:var(--text-muted);text-align:center;line-height:1.4;">
-                            Auto-checking blockchain every 8s. Saldo otomatis masuk ke dompet &amp; Telegram DM begitu pembayaran terkonfirmasi.
+                            Auto-checking blockchain every 3s. Saldo otomatis masuk ke dompet &amp; Telegram DM begitu pembayaran terkonfirmasi.
                         </div>
 
                         <button type="button" class="xb-ex-pre-btn" style="height:32px;color:#f87171;border-color:rgba(248,113,113,0.35);"
@@ -19767,7 +19767,7 @@ function renderXbExBody(forceFull = false) {
                 `;
                 root.classList.add('open');
                 xbWebDepStopPoll();
-                _xbWebDepPollTimer = setInterval(() => xbWebDepCheckNow(false), 8000);
+                _xbWebDepPollTimer = setInterval(() => xbWebDepCheckNow(false), 3000);
             }
 
             async function xbWebDepCheckNow(manual = false) {
@@ -21586,9 +21586,22 @@ function renderXbExBody(forceFull = false) {
             // backend reserve-intent idempoten (retry = resume/duplicate,
             // bukan potong dobel). Tanpa ini satu Failed to fetch di
             // webview Telegram langsung menggagalkan checkout.
+            // Aksi uang di bawah idempoten per invoice/tx yang sama di
+            // backend (intent/pord/credit-once/slot-burn-once), jadi
+            // retry jaringan aman; timeout-nya 75 dtk (XB_MONEY_TIMEOUT)
+            // agar tidak abort+retry antre lock seperti checkout dulu.
+            // web_oxapay_deposit create TIDAK idempoten per invoice,
+            // jadi hanya sub_action check yang boleh retry (lihat safe).
             const XB_SAFE_RETRY = { web_auth_login: 1, xb_warmup: 1, pull_stock: 1,
                 pull_services: 1, pull_buyer_orders: 1, pull_buyer_boosts: 1,
-                web_password_reset_verify: 1, secure_store_checkout: 1 };
+                web_password_reset_verify: 1, secure_store_checkout: 1,
+                log_boost_order: 1, web_transfer_balance: 1,
+                smm_indosmm: 1, vip_reseller: 1, xb_exchange_order: 1,
+                web_oxapay_deposit: 1 };
+            const XB_MONEY_TIMEOUT = { secure_store_checkout: 1,
+                log_boost_order: 1, web_transfer_balance: 1,
+                smm_indosmm: 1, vip_reseller: 1, xb_exchange_order: 1,
+                web_oxapay_deposit: 1 };
             const XB_RETRY_DELAYS = [600, 1000, 1600, 2400, 3600, 5000];
             const xbSleep = ms => new Promise(r => setTimeout(r, ms));
             // TOKEN SESI 2026-12-18: token dari server (login manual/
@@ -21736,7 +21749,11 @@ function renderXbExBody(forceFull = false) {
                         } catch (e2) {}
                     }
                 }
-                const safe = !!XB_SAFE_RETRY[action];
+                const safe = !!XB_SAFE_RETRY[action] &&
+                    !(action === 'web_oxapay_deposit' &&
+                      String((payloadObj && payloadObj.sub_action) || 'create').toLowerCase() !== 'check') &&
+                    !((action === 'smm_indosmm' || action === 'vip_reseller') &&
+                      String((payloadObj && payloadObj.sub_action) || '') !== 'place_order');
                 let storedToken = localStorage.getItem('xb_session_token') || '';
                 const isProtected = xbIsProtectedAction(action, payloadObj);
                 if (!storedToken && isProtected && window.xbTelegramInitDataRaw()) {
@@ -21778,7 +21795,7 @@ function renderXbExBody(forceFull = false) {
                         if (safe && !init.signal && typeof AbortController !== 'undefined') {
                             const ctrl = new AbortController();
                             opts = Object.assign({}, init, { signal: ctrl.signal });
-                            timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, action === 'secure_store_checkout' ? 75000 : 15000);
+                            timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, XB_MONEY_TIMEOUT[action] ? 75000 : 15000);
                         }
                         const res = await nativeFetch(input, opts);
                         if (timer) clearTimeout(timer);
