@@ -312,7 +312,7 @@
   }
 </style>
     <link rel="preconnect" href="https://script.google.com">
-    <script>window._xbEarlyStockPromise=fetch('https://script.google.com/macros/s/AKfycbwakQrIn6zsKZLyvLnIklk6cXNRVOHSgsD3UNM5ApQrRVXpLXxT6X4tW1pMQIvGdnlx/exec',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'pull_stock',scope:'catalog'})}).then(function(r){return r.json();}).catch(function(){return null;});</script>
+    <script>window._xbEarlyStockPromise=(function(){try{var c=(typeof AbortController!=='undefined')?new AbortController():null;var t=c?setTimeout(function(){try{c.abort();}catch(e){}},15000):null;return fetch('https://script.google.com/macros/s/AKfycbwakQrIn6zsKZLyvLnIklk6cXNRVOHSgsD3UNM5ApQrRVXpLXxT6X4tW1pMQIvGdnlx/exec',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:c?c.signal:undefined,body:JSON.stringify({action:'pull_stock',scope:'catalog'})}).then(function(r){return r.json();}).then(function(j){if(t)clearTimeout(t);return j;}).catch(function(){if(t)clearTimeout(t);return null;});}catch(e){return Promise.resolve(null);}})();</script>
     <link rel="dns-prefetch" href="https://img.icons8.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15924,14 +15924,19 @@
                     if (items.length > 1) timer = setInterval(function () { if (!document.hidden) rotate(); }, 3500);
                 }
                 function loadStock() {
-                    fetch('stock.json?t=' + Date.now(), { cache: 'no-store' })
+                    var _c1 = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                    var _t1 = _c1 ? setTimeout(function () { try { _c1.abort(); } catch (e) {} }, 10000) : null;
+                    fetch('stock.json?t=' + Date.now(), { cache: 'no-store', signal: _c1 ? _c1.signal : undefined })
                         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-                        .then(applyStock)
+                        .then(function (d) { if (_t1) clearTimeout(_t1); applyStock(d); })
                         .catch(function () {
-                            fetch('https://raw.githubusercontent.com/tecmarco10/XianBeeTech-Dashboard/main/stock.json?t=' + Date.now(), { cache: 'no-store' })
+                            if (_t1) clearTimeout(_t1);
+                            var _c2 = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                            var _t2 = _c2 ? setTimeout(function () { try { _c2.abort(); } catch (e) {} }, 10000) : null;
+                            fetch('https://raw.githubusercontent.com/tecmarco10/XianBeeTech-Dashboard/main/stock.json?t=' + Date.now(), { cache: 'no-store', signal: _c2 ? _c2.signal : undefined })
                                 .then(function (r) { return r.json(); })
-                                .then(applyStock)
-                                .catch(function () { pill.classList.remove('show'); });
+                                .then(function (d) { if (_t2) clearTimeout(_t2); applyStock(d); })
+                                .catch(function () { if (_t2) clearTimeout(_t2); pill.classList.remove('show'); });
                         });
                 }
                 loadStock();
@@ -24633,15 +24638,21 @@ function renderXbExBody(forceFull = false) {
         window.xbDownloadStockValueImage = xbDownloadStockValueImage;
 
         async function syncGoogleSheetInventory(notify = false, isRetry = false) {
-            if (!isRetry && window._xbPullStockPromise) return window._xbPullStockPromise;
-            const _p = _syncGoogleSheetInventoryInner(notify, isRetry);
-            if (!isRetry) {
-                window._xbPullStockPromise = _p.finally(() => { window._xbPullStockPromise = null; });
+            const _now = Date.now();
+            if (!isRetry && window._xbPullStockPromise &&
+                _now - Number(window._xbPullStockStartedAt || 0) < 20000) {
                 return window._xbPullStockPromise;
             }
-            return _p;
+            const _seq = (window._xbPullStockSeq = Number(window._xbPullStockSeq || 0) + 1);
+            window._xbPullStockStartedAt = _now;
+            const _p = _syncGoogleSheetInventoryInner(notify, isRetry, _seq);
+            const _tracked = _p.finally(() => {
+                if (window._xbPullStockSeq === _seq) window._xbPullStockPromise = null;
+            });
+            window._xbPullStockPromise = _tracked;
+            return _tracked;
         }
-        async function _syncGoogleSheetInventoryInner(notify = false, isRetry = false) {
+        async function _syncGoogleSheetInventoryInner(notify = false, isRetry = false, _seq = 0) {
             try {
                 let json = null;
                 if (window._xbEarlyStockPromise) {
@@ -24664,6 +24675,8 @@ function renderXbExBody(forceFull = false) {
                     if (json.global_flash_sale && Array.isArray(json.global_flash_sale.accounts)) json.global_flash_sale.accounts = xbStripStockCreds(json.global_flash_sale.accounts);
                 }
                 if (json && json.result && Array.isArray(json.data)) {
+                    if (_seq && Number(window._xbPullStockAppliedSeq || 0) > _seq) return;
+                    if (_seq) window._xbPullStockAppliedSeq = _seq;
                     const prevKnownRaw = localStorage.getItem('xb_known_stock_unames');
                     const prevKnownSet = prevKnownRaw ? new Set(JSON.parse(prevKnownRaw)) : null;
                     const newAddedPerCat = {};
@@ -24781,12 +24794,38 @@ function renderXbExBody(forceFull = false) {
                     // Render Market berat: hanya gambar ulang bila isi
                     // katalog benar-benar berubah sejak pull sebelumnya.
                     const _xbStockSig = json.data.length + ':' +
-                        json.data.map(a => String(a.username || '') + '@' + String(a.category || '') + '/' + String(a.year || '') + '@' + String(a.price_usd || a.price_usdt || a.usdt || '')).join(',') +
-                        ':' + (Array.isArray(json.digital_data) ? json.digital_data.length : 0) +
-                        ':' + (json.global_flash_sale && json.global_flash_sale.active ? 'F1' : 'F0');
-                    const _xbStockChanged = window._xbStockSig !== _xbStockSig;
-                    window._xbStockSig = _xbStockSig;
-                    if (_xbStockChanged) { try { renderViewport(); } catch (e) {} } // stok berubah: gambar ulang tab apa pun, jangan tampilkan stok basi/terjual
+                        json.data.map(a => [a.username || '', a.category || '', a.year || '',
+                            Array.isArray(a.all_categories) ? a.all_categories.join('+') : '',
+                            Array.isArray(a.special_categories) ? a.special_categories.join('+') : '',
+                            a.followers || 0, a.repos || 0,
+                            a.price_usd || a.price_usdt || a.usdt || ''].join('@')).join(',') +
+                        ':' + (Array.isArray(json.digital_data)
+                            ? json.digital_data.map(a => String(a.username || '') + '@' + String(a.category || '')).join(',')
+                            : '') +
+                        ':' + (json.global_flash_sale && json.global_flash_sale.active ? 'F1' : 'F0') +
+                        ':' + (json.global_flash_sale && Array.isArray(json.global_flash_sale.accounts)
+                            ? json.global_flash_sale.accounts.map(a => String(a.username || '')).join(',')
+                            : '');
+                    if (window._xbStockSig !== _xbStockSig) {
+                        window._xbStockVersion = Number(window._xbStockVersion || 0) + 1;
+                        try { renderViewport(); window._xbStockSig = _xbStockSig; } catch (e) {}
+                        try {
+                            const _dr = document.getElementById('inPageVaultDrawer');
+                            if (_dr && _dr.style.display !== 'none' && _activeVaultYr) {
+                                const _cnt = (liveGithubStock[_activeVaultYr] || []).length;
+                                if (document.getElementById('vaultAccountsGrid')) {
+                                    renderFilteredVaultAccounts();
+                                    _dr.querySelectorAll('div').forEach(el => {
+                                        if (!el.children.length && /LIVE ACCOUNTS READY/.test(el.textContent || '')) {
+                                            el.textContent = '● ' + _cnt + ' LIVE ACCOUNTS READY';
+                                        }
+                                    });
+                                } else if (_cnt > 0 && typeof openInPageYearVault === 'function') {
+                                    openInPageYearVault(_activeVaultYr, _activeVaultTitle, _activeVaultDefaultUsdt);
+                                }
+                            }
+                        } catch (e) {}
+                    } // stok berubah: gambar ulang tab apa pun, jangan tampilkan stok basi/terjual
                     if (notify) showToast(`Synced ${totalLiveAccounts} live accounts from Google Sheet!`);
                 } else if (!isRetry) {
                     setTimeout(() => syncGoogleSheetInventory(notify, true), 2200);
@@ -24802,6 +24841,14 @@ function renderXbExBody(forceFull = false) {
         setInterval(() => { if (document.hidden) return; if (window._xbFgBusy > 0) { setTimeout(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 5000); return; } syncGoogleSheetInventory(false); }, 15000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) syncGoogleSheetInventory(false); });
         window.addEventListener('focus', () => syncGoogleSheetInventory(false));
+        window.addEventListener('pageshow', () => syncGoogleSheetInventory(false));
+        window.addEventListener('online', () => syncGoogleSheetInventory(false));
+        try {
+            const _tgApp = window.Telegram && window.Telegram.WebApp;
+            if (_tgApp && typeof _tgApp.onEvent === 'function') {
+                _tgApp.onEvent('activated', () => syncGoogleSheetInventory(false));
+            }
+        } catch (e) {}
 
         // Remove Flash Sale accounts automatically when expired or sold out
         function cleanupExpiredOrSoldFlashAccounts() {
@@ -61504,7 +61551,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             try {
                 return ['', /* mata uang: konversi teks harga di tempat, cache tetap hidup */
                         window.currentLang || localStorage.getItem('xb_lang_mode') || '',
-                        typeof currentUserId !== 'undefined' ? String(currentUserId) : ''].join('|');
+                        typeof currentUserId !== 'undefined' ? String(currentUserId) : '',
+                        String(window._xbStockVersion || 0)].join('|');
             } catch (e) { return ''; }
         }
         function saveCurrent() {
