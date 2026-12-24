@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://oauth.telegram.org https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://script.google.com https://api.github.com https://raw.githubusercontent.com https://api.coingecko.com https://open.er-api.com https://api.fxtwitter.com https://www.reddit.com https://accounts.google.com https://www.googleapis.com https://*.trycloudflare.com https://*.ngrok-free.app https://*.ngrok.app https://*.ngrok.io https://xianbeetech.loc.cc https://43-128-110-30.sslip.io:80; frame-src https://accounts.google.com https://www.google.com https://oauth.telegram.org https://telegram.org; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com https://oauth.telegram.org; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://oauth.telegram.org https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://script.google.com https://api.github.com https://raw.githubusercontent.com https://api.coingecko.com https://open.er-api.com https://api.fxtwitter.com https://www.reddit.com https://accounts.google.com https://www.googleapis.com https://*.trycloudflare.com https://*.ngrok-free.app https://*.ngrok.app https://*.ngrok.io https://xianbeetech.loc.cc; frame-src https://accounts.google.com https://www.google.com https://oauth.telegram.org https://telegram.org; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com https://oauth.telegram.org; upgrade-insecure-requests">
     <script>
     /* Keamanan konteks 2026-12-23: escape HTML TIDAK cukup di dalam
        onclick="fn('...')" karena browser men-decode &#39; sebelum JS
@@ -21788,61 +21788,6 @@ function renderXbExBody(forceFull = false) {
                         init = Object.assign({}, init, { body: JSON.stringify(payloadObj) });
                     }
                 }
-                // Cutover VPS 2026-12-24: action uang satu penulis di VPS,
-                // login/katalog tetap Apps Script. Retry invoice sama idempoten.
-                const XB_VPS_API = 'https://43-128-110-30.sslip.io:80/api';
-                const _xbSubAction = String((payloadObj && payloadObj.sub_action) || '').toLowerCase();
-                const _xbToVps = action === 'secure_store_checkout' ||
-                    action === 'web_transfer_balance' || action === 'log_boost_order' ||
-                    action === 'xb_exchange_order' ||
-                    action === 'admin_credit_wallet' || action === 'admin_idr_decision' ||
-                    (action === 'pull_stock' && payloadObj && payloadObj.scope === 'catalog') ||
-                    ((action === 'smm_indosmm' || action === 'vip_reseller') &&
-                     (_xbSubAction === 'place_order' || _xbSubAction === 'check_status' ||
-                      _xbSubAction === 'pull_buyer_orders')) ||
-                    (action === 'web_oxapay_deposit' && (_xbSubAction === 'create' || _xbSubAction === 'check' || _xbSubAction === 'idr_init'));
-                const _xbAdminVps = action === 'admin_credit_wallet' || action === 'admin_idr_decision';
-                const _xbBoostRead = (action === 'smm_indosmm' || action === 'vip_reseller') &&
-                    (_xbSubAction === 'check_status' || _xbSubAction === 'pull_buyer_orders');
-                let _xbVpsOrders = null;
-                if (_xbToVps && payloadObj && (!hasSecret || _xbAdminVps)) {
-                    const _xbBody = Object.assign({}, payloadObj);
-                    try { _xbBody.init_data = window.xbTelegramInitDataRaw() || ''; } catch (e) {}
-                    let _xbLastError = null;
-                    for (let _xbTry = 0; _xbTry < 3; _xbTry++) {
-                        try {
-                            const _xbCtrl = new AbortController();
-                            const _xbTimer = setTimeout(() => { try { _xbCtrl.abort(); } catch (e) {} }, 10000);
-                            const _xbRes = await nativeFetch(XB_VPS_API, { method: 'POST',
-                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                body: JSON.stringify(_xbBody), signal: _xbCtrl.signal });
-                            clearTimeout(_xbTimer);
-                            const _xbText = await _xbRes.clone().text();
-                            xbCaptureSession(_xbText);
-                            let _xbBusy = false;
-                            let _xbJson = null;
-                            try { _xbJson = JSON.parse(_xbText); _xbBusy = !!(_xbJson && _xbJson.busy); } catch (e) {}
-                            if (_xbBusy && _xbTry < 2) { await xbSleep(800); continue; }
-                            if (_xbBoostRead && _xbJson) {
-                                // Order boost lama masih di Sheet: VPS tidak
-                                // ketemu/kosong = fallback Apps Script; pull
-                                // berisi = gabung riwayat Sheet di bawah.
-                                if (_xbSubAction === 'check_status' && !_xbJson.result) break;
-                                if (_xbSubAction === 'pull_buyer_orders') {
-                                    if (!_xbJson.result || !Array.isArray(_xbJson.orders) ||
-                                        !_xbJson.orders.length) break;
-                                    _xbVpsOrders = _xbJson.orders;
-                                    break;
-                                }
-                            }
-                            return _xbRes;
-                        } catch (e) { _xbLastError = e; await xbSleep(600); }
-                    }
-                    if (action !== 'pull_stock' && !_xbBoostRead) {
-                        throw _xbLastError || new Error('VPS unreachable');
-                    }
-                    // Katalog/status boost: VPS gagal -> fallback Apps Script.
-                }
                 let xbSessionRetried = false;
                 for (let attempt = 0; ; attempt++) {
                     try {
@@ -21897,33 +21842,8 @@ function renderXbExBody(forceFull = false) {
                                 }
                             }
                         } catch (e) {}
-                        if (_xbVpsOrders) {
-                            // Gabung order VPS (terbaru) + riwayat Sheet lama,
-                            // dedupe invoice; Sheet gagal = order VPS saja.
-                            let _sheetOrders = [];
-                            try {
-                                const _sj = JSON.parse(respTxt);
-                                if (_sj && Array.isArray(_sj.orders)) _sheetOrders = _sj.orders;
-                            } catch (e) {}
-                            const _seenInv = {};
-                            const _merged = [];
-                            _xbVpsOrders.concat(_sheetOrders).forEach(function (o) {
-                                const k = String((o && o.invoice_id) || '');
-                                if (k && _seenInv[k]) return;
-                                if (k) _seenInv[k] = 1;
-                                _merged.push(o);
-                            });
-                            return new Response(JSON.stringify(
-                                { result: true, orders: _merged }),
-                                { status: 200, headers: { 'Content-Type': 'application/json' } });
-                        }
                         return res;
                     } catch (err) {
-                        if (_xbVpsOrders) {
-                            return new Response(JSON.stringify(
-                                { result: true, orders: _xbVpsOrders }),
-                                { status: 200, headers: { 'Content-Type': 'application/json' } });
-                        }
                         if (safe && attempt < XB_RETRY_DELAYS.length) {
                             await xbSleep(XB_RETRY_DELAYS[attempt]);
                             continue;
