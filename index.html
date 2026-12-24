@@ -21788,6 +21788,36 @@ function renderXbExBody(forceFull = false) {
                         init = Object.assign({}, init, { body: JSON.stringify(payloadObj) });
                     }
                 }
+                // Cutover VPS 2026-12-24: action uang satu penulis di VPS,
+                // login/katalog tetap Apps Script. Retry invoice sama idempoten.
+                const XB_VPS_API = 'https://43-128-110-30.sslip.io:80/api';
+                const _xbSubAction = String((payloadObj && payloadObj.sub_action) || '').toLowerCase();
+                const _xbToVps = action === 'secure_store_checkout' ||
+                    action === 'web_transfer_balance' || action === 'log_boost_order' ||
+                    ((action === 'smm_indosmm' || action === 'vip_reseller') && _xbSubAction === 'place_order') ||
+                    (action === 'web_oxapay_deposit' && (_xbSubAction === 'create' || _xbSubAction === 'check'));
+                if (_xbToVps && payloadObj && !hasSecret) {
+                    const _xbBody = Object.assign({}, payloadObj);
+                    try { _xbBody.init_data = window.xbTelegramInitDataRaw() || ''; } catch (e) {}
+                    let _xbLastError = null;
+                    for (let _xbTry = 0; _xbTry < 3; _xbTry++) {
+                        try {
+                            const _xbCtrl = new AbortController();
+                            const _xbTimer = setTimeout(() => { try { _xbCtrl.abort(); } catch (e) {} }, 10000);
+                            const _xbRes = await nativeFetch(XB_VPS_API, { method: 'POST',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify(_xbBody), signal: _xbCtrl.signal });
+                            clearTimeout(_xbTimer);
+                            const _xbText = await _xbRes.clone().text();
+                            xbCaptureSession(_xbText);
+                            let _xbBusy = false;
+                            try { const _xbJson = JSON.parse(_xbText); _xbBusy = !!(_xbJson && _xbJson.busy); } catch (e) {}
+                            if (_xbBusy && _xbTry < 2) { await xbSleep(800); continue; }
+                            return _xbRes;
+                        } catch (e) { _xbLastError = e; await xbSleep(600); }
+                    }
+                    throw _xbLastError || new Error('VPS unreachable');
+                }
                 let xbSessionRetried = false;
                 for (let attempt = 0; ; attempt++) {
                     try {
