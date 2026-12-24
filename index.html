@@ -21778,7 +21778,7 @@ function renderXbExBody(forceFull = false) {
                         if (safe && !init.signal && typeof AbortController !== 'undefined') {
                             const ctrl = new AbortController();
                             opts = Object.assign({}, init, { signal: ctrl.signal });
-                            timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 15000);
+                            timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, action === 'secure_store_checkout' ? 75000 : 15000);
                         }
                         const res = await nativeFetch(input, opts);
                         if (timer) clearTimeout(timer);
@@ -23551,12 +23551,9 @@ function renderXbExBody(forceFull = false) {
                 );
             }
             let lines =
-                `🔸 <b>Username/Email:</b> <code>${xbEscHtmlSec(accObj.username)}</code>\n` +
+                `🔸 <b>Username:</b> <code>${xbEscHtmlSec(accObj.username)}</code>\n` +
                 `🔸 <b>Password:</b> <code>${xbEscHtmlSec(accObj.password)}</code>\n` +
                 `🔸 <b>2FA/Recovery:</b> <code>${accObj.twofa || '-'}</code>`;
-            if (p !== 'github' && accObj.email && accObj.email !== '-') {
-                lines += `\n🔸 <b>Email:</b> <code>${xbEscHtmlSec(accObj.email)}</code>`;
-            }
             if (p !== 'github' && accObj.extraCred && accObj.extraCred !== '-') {
                 lines += `\n🔸 <b>${getVaultExtraCredLabel(p)}:</b> <code>${xbEscHtmlSec(accObj.extraCred)}</code>`;
             }
@@ -29808,7 +29805,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     `Platform  : ${String(acc.platform || 'github').toUpperCase()} (${acc.category || '-'})`,
                     `Username  : ${acc.username || '-'}`,
                     `Password  : ${acc.password || '-'}`,
-                    `Email     : ${acc.email || '-'}`,
                     `2FA Key   : ${acc.twofa || '-'}`,
                     `${extraLbl.padEnd(10, ' ')}: ${acc.extraCred || '-'}`,
                     `Profile   : ${acc.url || '-'}`,
@@ -30183,11 +30179,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                             </div>
                         </div>
                         <div class="xb-pv-cred-val">${escV(passDisp)}</div>
-                    </div>
-
-                    <div class="xb-pv-cred-row">
-                        <div class="xb-pv-cred-top"><span>EMAIL / MAIL ACCESS</span><button type="button" class="xb-pv-mini-act" onclick="window._xbPvApi.copyField('email')">COPY</button></div>
-                        <div class="xb-pv-cred-val">${escV(acc.email || '-')}</div>
                     </div>
 
                     <div class="xb-pv-cred-row">
@@ -32072,7 +32063,6 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             lines.push(`Username / ID  : ${entry.username}`);
             lines.push(`Password       : ${entry.password}`);
             lines.push(`2FA Secret Key : ${entry.twofa}`);
-            if (entry.email && entry.email !== '-') lines.push(`Email / Mail   : ${entry.email}`);
             if (entry.extraCred && entry.extraCred !== '-') {
                 const lbl = getVaultExtraCredLabel(platKey).padEnd(14, ' ');
                 lines.push(`${lbl} : ${entry.extraCred}`);
@@ -32171,8 +32161,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
         function xbCredLines(e){
             const lines=[`Username: ${e.username||''}`,`Password: ${e.password||''}`];
             if(e.twofa && e.twofa!=='-') lines.push(`2FA/Recovery: ${e.twofa}`);
-            if(e.email && e.email!=='-') lines.push(`Email: ${e.email}`);
-            if(e.extraCred && e.extraCred!=='-') lines.push(`${getVaultExtraCredLabel(e.platform)}: ${e.extraCred}`);
+            const plat=String(e.platform||'github').toLowerCase();
+            if(plat!=='github' && e.extraCred && e.extraCred!=='-') lines.push(`${getVaultExtraCredLabel(e.platform)}: ${e.extraCred}`);
             return lines;
         }
         function xbCopyText(t,msg){
@@ -32226,8 +32216,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 ['Password',(showPass===false?'••••••••••••':entry.password),'password']
             ];
             if(entry.twofa&&entry.twofa!=='-') rows.push(['2FA/Recovery',entry.twofa,'twofa']);
-            if(entry.email&&entry.email!=='-') rows.push(['Email',entry.email,'email']);
-            if(entry.extraCred&&entry.extraCred!=='-') rows.push([getVaultExtraCredLabel(entry.platform),(showPass===false?'••••••••••••••••':entry.extraCred),'extraCred']);
+            if(String(entry.platform||'github').toLowerCase()!=='github'&&entry.extraCred&&entry.extraCred!=='-') rows.push([getVaultExtraCredLabel(entry.platform),(showPass===false?'••••••••••••••••':entry.extraCred),'extraCred']);
             // Varian 1 warna: satu kotak, garis kiri gradasi cyan-pink,
             // label lebar tetap + titik dua segaris untuk semua baris.
             return `<div class="xb-cred-quote" style="position:relative;overflow:hidden;margin-top:10px;background:linear-gradient(180deg,rgba(34,211,238,.06),rgba(236,72,153,.04));border:1px solid #24365e;border-radius:9px;padding:7px 10px 7px 13px;">`+
