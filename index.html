@@ -28820,7 +28820,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                     ));
                     const matchedAccs = sortSpecificAccountList(allLiveAccountsFlat.filter(a => {
                         const matchQ = String(a.username || '').toLowerCase().includes(q) ||
-                            String(a.year || a._cat_key || '').toLowerCase().includes(q) ||
+                            [a.year, a._cat_key, a.category].concat(Array.isArray(a.all_categories) ? a.all_categories : []).join(' ').toLowerCase().includes(q) ||
                             normalizeAccountTags(a).some(t => t.toLowerCase().includes(q.replace(/^#/, '')));
                         return matchQ && accountMatchesTagFilter(a, activeTag);
                     }));
@@ -28930,8 +28930,15 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
                 if (/^\d{4}-\d{4}$/.test(_exFilter)) {
                     const [minY, maxY] = _exFilter.split('-').map(Number);
                     const rawRangeAccs = allLiveAccountsFlat.filter(a => {
-                        const yNum = parseInt(a.year || a._cat_key || a.category, 10);
-                        return !isNaN(yNum) && yNum >= minY && yNum <= maxY && accountMatchesTagFilter(a, activeTag);
+                        // Kategori tahun dan field year bisa beda (mis. kategori
+                        // 2010, year 2026): akun tampil di kedua rentangnya,
+                        // sama seperti kotak tahunnya. Dulu hanya year yang
+                        // dicek, jadi akun kategori lama hilang dari chip HP.
+                        const yrs = [a.year, a._cat_key, a.category]
+                            .concat(Array.isArray(a.all_categories) ? a.all_categories : [])
+                            .map(v => parseInt(v, 10))
+                            .filter(y => !isNaN(y) && y >= 2008 && y <= 2027);
+                        return yrs.some(y => y >= minY && y <= maxY) && accountMatchesTagFilter(a, activeTag);
                     });
                     const rangeAccs = sortSpecificAccountList(rawRangeAccs);
                     const yrDiv = document.createElement('div');
