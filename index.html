@@ -21650,7 +21650,25 @@ function renderXbExBody(forceFull = false) {
             // Dulu wrapper 6x (total jeda 14,2 dtk) + finalize 3x
             // bertumpuk membuat Confirm terasa macet.
             const XB_COMMIT_RETRY_DELAYS = [300, 600, 900];
+            // COMMIT RINGAN HP (2026-12-24): khusus HP <=959px,
+            // PC persis seperti sebelumnya. Confirm HP = satu
+            // POST commit invoice+PIN, tanpa retry wrapper yang
+            // mengulang POST Apps Script penuh (busy/network
+            // 4x percobaan = sumber Processing belasan detik).
+            // Invoice sama tetap idempoten: busy/gagal jaringan
+            // ditampilkan, tap Confirm lagi commit invoice sama.
+            // Cancel HP cukup 1x retry pendek; expiry backend
+            // pengaman terakhir, prepare pengganti tidak antre
+            // di belakang rantai cancel 6x retry (14,2 dtk jeda).
+            window.xbCheckoutCommitRinganHp = function () {
+                try { return (window.innerWidth || 1280) <= 959; }
+                catch (e) { return false; }
+            };
             function xbRetryDelaysFor(action) {
+                if (window.xbCheckoutCommitRinganHp()) {
+                    if (action === 'secure_store_checkout_commit') return [];
+                    if (action === 'secure_store_checkout_cancel') return [300];
+                }
                 // Prepare penuh saat Buy + commit saat Confirm:
                 // busy keduanya di-retry pendek satu lapis di sini
                 // (invoice sama, idempoten), bukan antre panjang.
@@ -21814,7 +21832,9 @@ function renderXbExBody(forceFull = false) {
                         } catch (e2) {}
                     }
                 }
-                const safe = !!XB_SAFE_RETRY[action] &&
+                const safe = (!!XB_SAFE_RETRY[action] ||
+                    (action === 'secure_store_checkout_prepare' &&
+                     window.xbCheckoutCommitRinganHp())) &&
                     !(action === 'web_oxapay_deposit' &&
                       String((payloadObj && payloadObj.sub_action) || 'create').toLowerCase() !== 'check') &&
                     !((action === 'smm_indosmm' || action === 'vip_reseller') &&
@@ -21918,6 +21938,12 @@ function renderXbExBody(forceFull = false) {
                         } catch (e) {}
                         return res;
                     } catch (err) {
+                        // HP prepare: abort = timeout PrepareOnce,
+                        // jangan retry sinyal yang sudah mati
+                        // (jeda retry hanya menunda state busy).
+                        if (action === 'secure_store_checkout_prepare' &&
+                            window.xbCheckoutCommitRinganHp() &&
+                            err && err.name === 'AbortError') throw err;
                         if (safe && attempt < xbRetryDelays.length) {
                             await xbSleep(xbRetryDelays[attempt]);
                             continue;
@@ -45351,7 +45377,25 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         const waitP = snap._xbWaitBeforePrepare || snap._xbCancelPromise;
                         snap._xbWaitBeforePrepare = null;
                         snap._xbCancelPromise = null;
-                        try { await waitP; } catch (eWait) {}
+                        try {
+                            // HP: jangan antre serial penuh di
+                            // belakang cancel lama (cancel sendiri
+                            // menunggu prepare lama + POST cancel).
+                            // Tunggu maks 1,2 dtk; cancel tetap
+                            // terkirim, dan bila kunci lama belum
+                            // lepas prepare ini dijawab
+                            // STOCK_LOCKED/RESERVED_BY_ME lalu
+                            // retry/adopsi background yang sudah
+                            // ada, bukan Processing di Confirm.
+                            // PC menunggu penuh seperti sebelumnya.
+                            if (typeof window.xbCheckoutCommitRinganHp === 'function' &&
+                                window.xbCheckoutCommitRinganHp()) {
+                                await Promise.race([waitP,
+                                    new Promise(r => setTimeout(r, 1200))]);
+                            } else {
+                                await waitP;
+                            }
+                        } catch (eWait) {}
                         if (snap.cancelled) {
                             snap.prepareState = 'idle';
                             return null;
@@ -45542,6 +45586,93 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             box.innerText = msg; // pesan server = teks, bukan HTML
         }
 
+        // ===== COMMIT RINGAN HP: GERBANG PIN (2026-12-24) =====
+        // Khusus HP <=959px; PC tidak berubah. Modal PIN tampil
+        // seketika saat Pay (tanpa loading), PIN bisa diketik,
+        // tapi Confirm baru aktif sesudah prepare Buy/fallback
+        // ready/duplicate/committing/failed. Selama menunggu,
+        // prepare di-retry diam-diam di background (invoice
+        // sama) agar Confirm tinggal satu POST commit
+        // invoice+PIN, bukan prepare+commit serial di
+        // Processing. Tampilan tidak diubah: teks/gaya tombol
+        // sama, hanya atribut disabled + pointerEvents.
+        function xbPinGateHp() {
+            return typeof window.xbCheckoutCommitRinganHp === 'function' &&
+                window.xbCheckoutCommitRinganHp();
+        }
+        function xbPinGateSetConfirm(enabled) {
+            const btn = document.getElementById('btnConfirmPinPay');
+            if (!btn) return;
+            btn.disabled = !enabled;
+            btn.style.pointerEvents = enabled ? 'auto' : 'none';
+        }
+        function xbPinGateStop(snap) {
+            if (snap && snap._xbPinGateTimer) {
+                clearInterval(snap._xbPinGateTimer);
+                snap._xbPinGateTimer = null;
+            }
+        }
+        window.xbPinGateArm = function (snap) {
+            if (!xbPinGateHp() || !snap) return;
+            if (_pendingBalanceCheckout !== snap) return;
+            const st = snap.prepareState;
+            if (st === 'ready' || st === 'duplicate' ||
+                st === 'committing' || st === 'failed') {
+                xbPinGateStop(snap);
+                xbPinGateSetConfirm(true);
+                return;
+            }
+            xbPinGateSetConfirm(false);
+            if (snap._xbPinGateTimer) return; // sudah mengawasi
+            snap._xbPinGateAttempts = 0;
+            snap._xbPinGateNextAt = 0;
+            snap._xbPinGateTimer = setInterval(() => {
+                try {
+                    // Tab tersembunyi: berhenti bekerja; tick
+                    // berikutnya sesudah terlihat melanjutkan.
+                    if (document.hidden) return;
+                    if (_pendingBalanceCheckout !== snap ||
+                        _isProcessingBalanceCheckout) {
+                        xbPinGateStop(snap);
+                        return;
+                    }
+                    const modal = document.getElementById('paymentGatewayModal');
+                    if (modal && modal.classList &&
+                        !modal.classList.contains('active')) {
+                        xbPinGateStop(snap);
+                        return;
+                    }
+                    const cur = snap.prepareState;
+                    if (cur === 'ready' || cur === 'duplicate' ||
+                        cur === 'committing' || cur === 'failed') {
+                        xbPinGateStop(snap);
+                        xbPinGateSetConfirm(true);
+                        if (cur === 'failed' && snap.prepareError) {
+                            setPinModalFeedback('❌ ' + snap.prepareError, true);
+                        }
+                        return;
+                    }
+                    if (snap.preparePromise) return; // prepare jalan
+                    if (snap._xbLockRetryTimer) return; // retry terkunci terjadwal
+                    const now = Date.now();
+                    if (now < Number(snap._xbPinGateNextAt || 0)) return;
+                    if (Number(snap._xbPinGateAttempts || 0) >= 6) {
+                        // Menyerah diam-diam: aktifkan Confirm
+                        // agar jalur busy lama bisa tampil,
+                        // buyer tidak terkunci di modal.
+                        xbPinGateStop(snap);
+                        xbPinGateSetConfirm(true);
+                        return;
+                    }
+                    snap._xbPinGateAttempts =
+                        Number(snap._xbPinGateAttempts || 0) + 1;
+                    snap._xbPinGateNextAt = now +
+                        Math.min(800 * snap._xbPinGateAttempts, 3200);
+                    xbPrepareBalanceCheckout(snap);
+                } catch (eGate) {}
+            }, 300);
+        };
+
         async function finalizeBalanceCheckoutAfterPin() {
             if (!_pendingBalanceCheckout || _isProcessingBalanceCheckout) return;
             _isProcessingBalanceCheckout = true;
@@ -45566,6 +45697,29 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 // busy / sesudah cancel/expired). Failed terminal
                 // tidak diulang, duplicate/committing langsung
                 // commit invoice sama.
+                if (xbPinGateHp() &&
+                    checkoutSnapshot.prepareState !== 'ready' &&
+                    checkoutSnapshot.prepareState !== 'duplicate' &&
+                    checkoutSnapshot.prepareState !== 'committing' &&
+                    checkoutSnapshot.prepareState !== 'failed') {
+                    // HP: Confirm hanya commit. Prepare belum
+                    // ready (gerbang PIN terlewat/percobaan
+                    // background habis) = prepare lanjut
+                    // diam-diam, Confirm aktif lagi saat ready,
+                    // bukan menunggu serial di Processing.
+                    _pendingBalanceCheckout = checkoutSnapshot;
+                    if (!checkoutSnapshot.preparePromise &&
+                        !checkoutSnapshot._xbLockRetryTimer) {
+                        xbPrepareBalanceCheckout(checkoutSnapshot);
+                    }
+                    setPinModalFeedback('⏳ ' + XB_STOCK_RESERVED_BY_ME_MSG, false);
+                    const btnGate = document.getElementById('btnConfirmPinPay');
+                    if (btnGate) { btnGate.innerText = '✅ Confirm & Pay'; }
+                    const pinGate = document.getElementById('checkoutPinInput');
+                    if (pinGate) pinGate.readOnly = false;
+                    window.xbPinGateArm(checkoutSnapshot);
+                    return;
+                }
                 if (!checkoutSnapshot.preparePromise &&
                     (!checkoutSnapshot.prepareState ||
                      checkoutSnapshot.prepareState === 'idle' ||
@@ -45650,6 +45804,30 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     // Tanpa toast/feedback error; adopsi gagal =
                     // busy bersih di bawah, jangan cancel hold
                     // sendiri, Confirm lagi melanjutkan.
+                    if (xbPinGateHp() && xbIsReservedByMe(chkData)) {
+                        // HP: adopsi invoice pemegang kunci,
+                        // reprepare background + gerbang PIN;
+                        // Confirm berikutnya commit sekali.
+                        const _resInvHp = String(chkData.reserved_invoice || '').trim();
+                        if (_resInvHp && _resInvHp !== invId &&
+                            !checkoutSnapshot._xbReservedAdopted) {
+                            checkoutSnapshot._xbReservedAdopted = true;
+                            checkoutSnapshot._xbLockRetryCount = 0;
+                            checkoutSnapshot.invId = _resInvHp;
+                            invId = _resInvHp;
+                        }
+                        xbClearPrepareTimer(checkoutSnapshot);
+                        checkoutSnapshot.prepared = null;
+                        checkoutSnapshot.preparedTotal = null;
+                        checkoutSnapshot.prepareState = 'busy';
+                        checkoutSnapshot.prepareErrorCode = 'STOCK_RESERVED_BY_ME';
+                        checkoutSnapshot.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                        checkoutSnapshot.preparePromise = null;
+                        chkData = { result: false, code: 'STOCK_RESERVED_BY_ME',
+                            reserved_by_me: true, error: XB_STOCK_RESERVED_BY_ME_MSG,
+                            _xbPinGateRearm: true };
+                        break;
+                    }
                     if (!reservedCommitUsed && xbIsReservedByMe(chkData)) {
                         reservedCommitUsed = true;
                         const _reservedInv = String(chkData.reserved_invoice || '').trim();
@@ -45689,6 +45867,22 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     // Prepare kedaluwarsa/tidak ditemukan sebelum
                     // debit: prepare ulang invoice yang sama sekali,
                     // lalu commit lagi; PIN masih di memori.
+                    if (xbPinGateHp() &&
+                        (chkCode === 'PREPARE_EXPIRED' || chkCode === 'PREPARE_NOT_FOUND')) {
+                        // HP: reprepare invoice sama di
+                        // background + gerbang PIN, bukan
+                        // prepare+commit serial di Processing.
+                        xbClearPrepareTimer(checkoutSnapshot);
+                        checkoutSnapshot.prepared = null;
+                        checkoutSnapshot.prepareState = 'idle';
+                        checkoutSnapshot.prepareErrorCode = chkCode;
+                        checkoutSnapshot.prepareError = XB_STOCK_RESERVED_BY_ME_MSG;
+                        checkoutSnapshot.preparePromise = null;
+                        chkData = { result: false, code: 'STOCK_RESERVED_BY_ME',
+                            reserved_by_me: true, error: XB_STOCK_RESERVED_BY_ME_MSG,
+                            _xbPinGateRearm: true };
+                        break;
+                    }
                     if (!reprepareUsed &&
                         (chkCode === 'PREPARE_EXPIRED' || chkCode === 'PREPARE_NOT_FOUND')) {
                         reprepareUsed = true;
@@ -45753,7 +45947,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         }
                     }
                     if (/sold|available/i.test(errTxt)) syncGoogleSheetInventory(false);
-                    if (_errReserved) {
+                    if (chkData && chkData._xbPinGateRearm && xbPinGateHp()) {
+                        // Prepare ulang diam-diam di background;
+                        // Confirm aktif lagi saat ready.
+                        if (!checkoutSnapshot.preparePromise &&
+                            !checkoutSnapshot._xbLockRetryTimer) {
+                            xbPrepareBalanceCheckout(checkoutSnapshot);
+                        }
+                        window.xbPinGateArm(checkoutSnapshot);
+                    } else if (_errReserved) {
                         // Hold buyer ini sendiri: jangan cancel,
                         // jangan toast. Busy bersih; retry prepare
                         // terbatas / Confirm lagi prepare invoice
@@ -46015,6 +46217,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `}
             `;
             setTimeout(() => { const el = document.getElementById('checkoutPinInput'); if (el) el.focus(); }, 120);
+            // HP: Confirm aktif hanya sesudah prepare ready
+            // (diam-diam, tanpa loading modal). PC tidak berubah.
+            if (typeof window.xbPinGateArm === 'function') {
+                window.xbPinGateArm(_pendingBalanceCheckout);
+            }
         }
 
         async function processPaymentFlow(itemsList, totalUsdt, method, isFromCart = false) {
@@ -46167,6 +46374,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     xbSchedulePrepareExpiry(_snap);
                 }
                 renderBalancePinModalView();
+                if (typeof window.xbPinGateArm === 'function') {
+                    window.xbPinGateArm(_snap);
+                }
                 if (_snap.prepareState === 'failed' && _snap.prepareError) {
                     setPinModalFeedback('❌ ' + _snap.prepareError, true);
                 }
@@ -46877,6 +47087,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             if (trackId) {
                 oxaPollTimer = setInterval(() => {
+                    // HP: polling berhenti saat tab tersembunyi
+                    // atau checkout sedang jalan (gate), agar
+                    // tidak berebut Apps Script dengan
+                    // prepare/commit. PC seperti sebelumnya.
+                    if (typeof window.xbCheckoutCommitRinganHp === 'function' &&
+                        window.xbCheckoutCommitRinganHp() &&
+                        (document.hidden ||
+                         (typeof window.xbCheckoutGateActive === 'function' &&
+                          window.xbCheckoutGateActive()))) return;
                     checkOxaPayInvoiceNow(trackId, invId, title, targetStr, amountUsdt, isTopup, clearCartOnInit, true);
                 }, 8000);
             }
@@ -50474,7 +50693,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function openCartModal() {
             // Buka cart = niat checkout: prepare PENUH background
             // di akhir fungsi ini dari isi cart final.
-            if (typeof window.xbFlushDeferredPull === 'function') window.xbFlushDeferredPull();
+            // HP + cart berisi: jangan flush pull cloud tepat
+            // sebelum prepare (berebut Apps Script serial);
+            // timer pull tetap hidup dan gate checkout
+            // menahannya sampai checkout bebas. PC seperti lama.
+            const _xbSkipFlushHp = typeof window.xbCheckoutCommitRinganHp === 'function' &&
+                window.xbCheckoutCommitRinganHp() &&
+                Array.isArray(cart) && cart.length > 0;
+            if (!_xbSkipFlushHp &&
+                typeof window.xbFlushDeferredPull === 'function') window.xbFlushDeferredPull();
             cart = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
             updateCartUI(true);
             const box = document.getElementById('cartItemsContainer');
