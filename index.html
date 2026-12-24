@@ -21347,6 +21347,34 @@ function renderXbExBody(forceFull = false) {
         window.__xbProvisionalSession = false;
         window.xbSetProvisionalSession = function (v) {
             window.__xbProvisionalSession = Boolean(v);
+            if (window.__xbProvTimer) { clearTimeout(window.__xbProvTimer); window.__xbProvTimer = null; }
+            if (v) {
+                // Sesi provisional wajib berakhir: verifikasi ulang sekali,
+                // gagal -> lepas provisional + kembali ke login, bukan
+                // toast "Verifying your session" berulang selamanya.
+                window.__xbProvTimer = setTimeout(function () {
+                    if (!window.__xbProvisionalSession || localStorage.getItem('xb_session_token')) {
+                        window.__xbProvisionalSession = false; return;
+                    }
+                    var done = function () {
+                        if (localStorage.getItem('xb_session_token')) {
+                            window.__xbProvisionalSession = false;
+                            localStorage.setItem('xb_web_logged_in', 'true');
+                            try { checkAdminVisibility(); renderViewport(); } catch (e) {}
+                            return;
+                        }
+                        window.__xbProvisionalSession = false;
+                        localStorage.removeItem('xb_web_logged_in');
+                        if (typeof showToast === 'function') showToast('Session could not be verified. Please sign in again.');
+                        if (typeof openExProAuthPortalForSignIn === 'function') openExProAuthPortalForSignIn();
+                        else { var g = document.getElementById('enterpriseAuthGate'); if (g) g.classList.add('active'); }
+                    };
+                    if (typeof window.xbTelegramVerifyInBackground === 'function' &&
+                        typeof window.xbTelegramInitDataRaw === 'function' && window.xbTelegramInitDataRaw()) {
+                        window.xbTelegramVerifyInBackground().then(done).catch(done);
+                    } else done();
+                }, 20000);
+            }
         };
         window.xbGuestBlocked = function () {
             try {
@@ -24076,7 +24104,13 @@ function renderXbExBody(forceFull = false) {
             const seenFlatUsernames = new Set();
             const seenUsernamesByCat = {};
             stockArray.forEach(acc => {
-                const cat = String(acc.category || acc.year || '2026');
+                // Kategori tahun yang beda dari year akun = sisa mapping lama
+                // (stok masuk seksi 2026 tapi category terbaca 2020/2010 dari
+                // kolom Year baris). Tahun akun (seksi Sheet) yang menang,
+                // kategori digit yang salah tidak dibuatkan kotak sendiri.
+                let cat = String(acc.category || acc.year || '2026');
+                const yrNorm = String(acc.year || '').trim();
+                if (/^\d{4}$/.test(cat) && /^\d{4}$/.test(yrNorm) && cat !== yrNorm) cat = yrNorm;
                 const unameKey = String(acc.username || '').toLowerCase().trim().replace(/^@/, '');
                 acc._computed_usdt = computeAccountPrice(acc, cat);
                 acc._cat_key = cat;
@@ -24118,7 +24152,9 @@ function renderXbExBody(forceFull = false) {
             if (cachedRaw) {
                 const parsedCache = JSON.parse(cachedRaw);
                 if (Array.isArray(parsedCache) && parsedCache.length > 0) {
-                    applyStockArrayToMemory(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(parsedCache) : parsedCache);
+                    const _xbUnav = new Set((JSON.parse(localStorage.getItem('xb_cached_unavailable_unames') || '[]') || []).map(x => String(x).toLowerCase()));
+                    const _xbCacheFiltered = parsedCache.filter(a => !_xbUnav.has(String((a && a.username) || '').toLowerCase()));
+                    applyStockArrayToMemory(typeof xbStripStockCreds === 'function' ? xbStripStockCreds(_xbCacheFiltered) : _xbCacheFiltered);
                 }
             }
         } catch (e) {}
@@ -24630,6 +24666,8 @@ function renderXbExBody(forceFull = false) {
                     if (json.data.length > 0) {
                         localStorage.setItem('xb_known_stock_unames', JSON.stringify(currentUnames));
                         localStorage.setItem('xb_cached_live_stock_arr', JSON.stringify(json.data));
+                        localStorage.setItem('xb_cached_stock_ts', String(Date.now()));
+                        if (Array.isArray(json.unavailable)) localStorage.setItem('xb_cached_unavailable_unames', JSON.stringify(json.unavailable));
                     }
 
                     if (typeof json.public_notifs_enabled === 'boolean') {
@@ -24719,7 +24757,7 @@ function renderXbExBody(forceFull = false) {
                         ':' + (json.global_flash_sale && json.global_flash_sale.active ? 'F1' : 'F0');
                     const _xbStockChanged = window._xbStockSig !== _xbStockSig;
                     window._xbStockSig = _xbStockSig;
-                    if (_xbStockChanged && (activeTab === 'home' || activeTab === 'github')) renderViewport();
+                    if (_xbStockChanged) { try { renderViewport(); } catch (e) {} } // stok berubah: gambar ulang tab apa pun, jangan tampilkan stok basi/terjual
                     if (notify) showToast(`Synced ${totalLiveAccounts} live accounts from Google Sheet!`);
                 } else if (!isRetry) {
                     setTimeout(() => syncGoogleSheetInventory(notify, true), 2200);
