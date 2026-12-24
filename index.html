@@ -22254,6 +22254,7 @@ function renderXbExBody(forceFull = false) {
                             // tampil di modal PIN saat Pay Balance.
                             if (window._xbCheckoutCandidate === cand &&
                                 cand.prepareState === 'failed' &&
+                                cand.prepareErrorCode !== 'STOCK_LOCKED' &&
                                 (/^STOCK_/.test(cand.prepareErrorCode || '') ||
                                  cand.prepareErrorCode === 'INSUFFICIENT_BALANCE' ||
                                  /just sold|no longer available/i
@@ -45103,6 +45104,47 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
         }
 
+        // STOCK_LOCKED = akun sedang dipegang sesi checkout
+        // (invoice lain; bisa prepare buyer ini sendiri dari
+        // modal/cart/bot sebelumnya yang cancel-nya belum
+        // sampai), BUKAN terjual. Backend meneksnya "was just
+        // sold", jadi web tidak boleh meneruskannya sebagai
+        // sold: state busy (gate polling katalog tetap aktif,
+        // modal tidak dibunuh polling, Pay/Confirm tetap bisa
+        // prepare ulang invoice yang sama) + retry background
+        // terbatas selama kandidat/pending ini masih aktif.
+        // Kunci lepas (cancel/expiry) = prepare sukses diam-
+        // diam; akun benar-benar terjual = prepare berikutnya
+        // dijawab sold otoritatif backend, baru toast sold.
+        const XB_STOCK_LOCKED_MSG = 'This account is being held by a checkout session (possibly your own earlier Buy). It is NOT sold \u2014 tap Pay/Confirm again in a moment. Balance was NOT deducted.';
+        function xbClearStockLockedRetry(snap) {
+            if (snap && snap._xbLockRetryTimer) {
+                clearTimeout(snap._xbLockRetryTimer);
+                snap._xbLockRetryTimer = null;
+            }
+        }
+        function xbScheduleStockLockedRetry(snap) {
+            xbClearStockLockedRetry(snap);
+            const delays = [2500, 5000, 10000];
+            const n = Number(snap._xbLockRetryCount || 0);
+            if (n >= delays.length) return;
+            snap._xbLockRetryCount = n + 1;
+            snap._xbLockRetryTimer = setTimeout(() => {
+                snap._xbLockRetryTimer = null;
+                if (snap.cancelled) return;
+                if (snap.prepareState !== 'busy' ||
+                    snap.prepareErrorCode !== 'STOCK_LOCKED') return;
+                let active = false;
+                try {
+                    active = window._xbCheckoutCandidate === snap ||
+                        (typeof _pendingBalanceCheckout !== 'undefined' &&
+                         _pendingBalanceCheckout === snap);
+                } catch (eActive) {}
+                if (!active) return;
+                xbPrepareBalanceCheckout(snap);
+            }, delays[n]);
+        }
+
         function xbSchedulePrepareExpiry(snap) {
             xbClearPrepareTimer(snap);
             const exp = snap.prepared && snap.prepared.expires_at;
@@ -45139,6 +45181,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function xbCancelPreparedCheckout(snap, reason) {
             if (!snap) return Promise.resolve();
             xbClearPrepareTimer(snap);
+            xbClearStockLockedRetry(snap);
             // Prepare yang masih jalan berhenti sebelum retry
             // berikutnya; cancel dikirim sesudah promise-nya tahu
             // hasil, supaya kunci+tahan prepare yang ternyata
@@ -45247,6 +45290,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 accounts: Array.isArray(data.accounts) ? data.accounts : []
             };
             snap.prepareState = 'ready';
+            snap._xbLockRetryCount = 0;
+            xbClearStockLockedRetry(snap);
             const prepTotal = data.total_charged !== undefined ? data.total_charged : data.total_usdt;
             if (prepTotal !== undefined && !isNaN(parseFloat(prepTotal))) {
                 snap.preparedTotal = Number(parseFloat(prepTotal).toFixed(2));
@@ -45282,6 +45327,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             snap.prepareState = 'pending';
             snap.prepareError = null;
             snap.prepareErrorCode = '';
+            xbClearStockLockedRetry(snap);
             const run = (async () => {
                 try {
                     // Prepare pengganti menunggu cancel kandidat
@@ -45305,23 +45351,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         snap.serverItems = built.serverItems;
                         snap.unavailableAccs = built.unavailableAccs;
                     }
-                    // unavailableAccs beku dari waktu Buy tidak
-                    // memblokir prepare: stok bisa berubah dan
-                    // backend yang memutuskan STOCK_*. Cek lokal
-                    // hanya untuk items yang baru dibangun di sini
-                    // (fallback tanpa kandidat).
-                    if (builtFresh && snap.unavailableAccs && snap.unavailableAccs.length > 0) {
-                        snap.prepareState = 'failed';
-                        snap.prepareErrorCode = 'STOCK_UNAVAILABLE';
-                        snap.prepareError = 'Account @' + snap.unavailableAccs[0].accountData.username + ' was just sold! Refreshing stock...';
-                        if (_pendingBalanceCheckout === snap && !_isProcessingBalanceCheckout) {
-                            _pendingBalanceCheckout = null;
-                            closeModal('paymentGatewayModal');
-                            showToast('⚠️ ' + snap.prepareError);
-                            syncGoogleSheetInventory(false);
-                        }
-                        return null;
-                    }
+                    // unavailableAccs lokal (akun tidak ada di
+                    // pool katalog hasil polling/cache) TIDAK
+                    // memblokir prepare, tidak menutup modal PIN,
+                    // dan tidak jadi toast sold: akun bisa hilang
+                    // dari pool karena polling basi atau kunci
+                    // prepare buyer ini sendiri, padahal Sheet
+                    // masih Available. Backend prepare yang
+                    // otoritatif memutuskan STOCK_*; sold asli
+                    // dijawab backend dan tampil apa adanya.
                     if (snap.cancelled) {
                         snap.prepareState = 'idle';
                         return null;
@@ -45379,8 +45417,23 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         snap.prepareError = 'Server response could not be read while preparing checkout. Tap Confirm & Pay again — same invoice, balance was NOT deducted.';
                         return null;
                     }
+                    if (code === 'STOCK_LOCKED') {
+                        // Dipegang sesi checkout (mungkin prepare
+                        // sendiri sebelumnya), bukan terjual:
+                        // jangan toast sold, jangan failed
+                        // terminal yang mematikan Pay. Busy =
+                        // gate polling tetap aktif selama modal
+                        // terbuka, Pay/Confirm prepare ulang
+                        // invoice sama, retry background terbatas
+                        // menunggu kunci lepas (cancel/expiry).
+                        snap.prepareState = 'busy';
+                        snap.prepareErrorCode = 'STOCK_LOCKED';
+                        snap.prepareError = XB_STOCK_LOCKED_MSG;
+                        xbScheduleStockLockedRetry(snap);
+                        return null;
+                    }
                     // Penolakan nyata: STOCK_UNAVAILABLE/
-                    // STOCK_LOCKED/INSUFFICIENT_BALANCE/
+                    // INSUFFICIENT_BALANCE/
                     // PREPARE_LIMIT/diskon/sesi/invoice, atau
                     // respons tidak dikenal. Tampilkan, jangan
                     // loop, jangan fallback jalur lama.
@@ -45573,7 +45626,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (!chkData || !chkData.result) {
                     _pendingBalanceCheckout = checkoutSnapshot;
                     const errCode = String((chkData && chkData.code) || '');
-                    const errTxt = (chkData && chkData.error) ? chkData.error : 'Server rejected checkout. Balance was NOT deducted.';
+                    const errTxt = errCode === 'STOCK_LOCKED'
+                        ? XB_STOCK_LOCKED_MSG
+                        : ((chkData && chkData.error) ? chkData.error : 'Server rejected checkout. Balance was NOT deducted.');
                     setPinModalFeedback('❌ ' + errTxt, true);
                     showToast('❌ ' + errTxt);
                     const btnPay = document.getElementById('btnConfirmPinPay');
@@ -45614,6 +45669,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         xbClearPrepareTimer(checkoutSnapshot);
                         checkoutSnapshot.prepared = null;
                         checkoutSnapshot.prepareState = 'idle';
+                    } else if (errCode === 'STOCK_LOCKED') {
+                        // Kunci dipegang sesi lain/sendiri, bukan
+                        // sold: jangan cancel, jangan toast sold.
+                        // Confirm berikutnya prepare ulang invoice
+                        // sama lalu commit (jalur busy di atas).
+                        xbClearPrepareTimer(checkoutSnapshot);
+                        checkoutSnapshot.prepared = null;
+                        checkoutSnapshot.prepareState = 'busy';
+                        checkoutSnapshot.prepareErrorCode = 'STOCK_LOCKED';
+                        checkoutSnapshot.prepareError = XB_STOCK_LOCKED_MSG;
+                        xbScheduleStockLockedRetry(checkoutSnapshot);
                     } else if (errCode === 'SESSION_REQUIRED' || errCode === 'SESSION_INVALID') {
                         // Cancel tanpa sesi sah tidak akan jalan;
                         // prepare lepas sendiri saat expiry backend.
