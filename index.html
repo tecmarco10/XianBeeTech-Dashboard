@@ -24794,7 +24794,7 @@ function renderXbExBody(forceFull = false) {
                     // Render Market berat: hanya gambar ulang bila isi
                     // katalog benar-benar berubah sejak pull sebelumnya.
                     const _xbStockSig = json.data.length + ':' +
-                        json.data.map(a => String(a.username || '') + '@' + String(a.price_usdt || a.usdt || '')).join(',') +
+                        json.data.map(a => String(a.username || '') + '@' + String(a.category || '') + '/' + String(a.year || '') + '@' + String(a.price_usd || a.price_usdt || a.usdt || '')).join(',') +
                         ':' + (Array.isArray(json.digital_data) ? json.digital_data.length : 0) +
                         ':' + (json.global_flash_sale && json.global_flash_sale.active ? 'F1' : 'F0');
                     const _xbStockChanged = window._xbStockSig !== _xbStockSig;
@@ -29412,6 +29412,18 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             } else {
                 document.getElementById('inPageVaultDrawer').style.display = 'none';
                 renderViewport();
+            }
+            // Search jangan percaya cache katalog lama (Mini App bisa
+            // pegang data sebelum stok baru masuk): tarik katalog live
+            // sekali (throttle 10 dtk), lalu gambar ulang hasil search.
+            if (_exSearchQuery && typeof syncGoogleSheetInventory === 'function') {
+                const _now = Date.now();
+                if (!window._xbSearchPullAt || _now - window._xbSearchPullAt > 10000) {
+                    window._xbSearchPullAt = _now;
+                    Promise.resolve(syncGoogleSheetInventory(false)).then(() => {
+                        if (_exSearchQuery && activeTab === 'home') renderViewport();
+                    }).catch(() => {});
+                }
             }
         }
 
