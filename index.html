@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://oauth.telegram.org https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://script.google.com https://api.github.com https://raw.githubusercontent.com https://api.coingecko.com https://open.er-api.com https://api.fxtwitter.com https://www.reddit.com https://accounts.google.com https://www.googleapis.com https://*.trycloudflare.com https://*.ngrok-free.app https://*.ngrok.app https://*.ngrok.io https://xianbeetech.loc.cc; frame-src https://accounts.google.com https://www.google.com https://oauth.telegram.org https://telegram.org; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com https://oauth.telegram.org; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://oauth.telegram.org https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://script.google.com https://api.github.com https://raw.githubusercontent.com https://api.coingecko.com https://open.er-api.com https://api.fxtwitter.com https://www.reddit.com https://accounts.google.com https://www.googleapis.com https://*.trycloudflare.com https://*.ngrok-free.app https://*.ngrok.app https://*.ngrok.io https://xianbeetech.loc.cc https://43-128-110-30.sslip.io:80; frame-src https://accounts.google.com https://www.google.com https://oauth.telegram.org https://telegram.org; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com https://oauth.telegram.org; upgrade-insecure-requests">
     <script>
     /* Keamanan konteks 2026-12-23: escape HTML TIDAK cukup di dalam
        onclick="fn('...')" karena browser men-decode &#39; sebelum JS
@@ -52533,6 +52533,30 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbTelegramEstablishSession(user);
         };
 
+        // Widget gagal/lambat (jaringan HP): coba ulang otomatis
+        // sekali, sesudah itu tombol coba lagi yang bisa diketuk,
+        // bukan teks mati yang bikin modal terlihat macet.
+        let xbTelegramWidgetRetries = 0;
+        function xbTelegramWidgetFail() {
+            xbTelegramWidgetState = 'error';
+            const box = document.getElementById('xbTelegramWidgetBox');
+            if (xbTelegramWidgetRetries < 1) {
+                xbTelegramWidgetRetries++;
+                xbTelegramWidgetState = 'idle';
+                setTimeout(xbTelegramLoadWidget, 600);
+                return;
+            }
+            if (box) {
+                box.innerHTML = '<button type="button" id="xbTelegramRetryBtn" style="padding:12px 22px;border-radius:999px;border:0;background:#229ed9;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">Tap to load Telegram button</button>';
+                const b = document.getElementById('xbTelegramRetryBtn');
+                if (b) b.addEventListener('click', () => {
+                    xbTelegramWidgetRetries = 0;
+                    xbTelegramWidgetState = 'idle';
+                    xbTelegramLoadWidget();
+                });
+            }
+        }
+
         function xbTelegramLoadWidget() {
             const box = document.getElementById('xbTelegramWidgetBox');
             if (!box || xbTelegramWidgetState === 'loading' || xbTelegramWidgetState === 'ready') return;
@@ -52549,12 +52573,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             sc.setAttribute('data-radius', '12');
             sc.setAttribute('data-onauth', 'xbTelegramAuthCallback(user)');
             sc.setAttribute('data-lang', 'en');
-            sc.onerror = () => {
-                xbTelegramWidgetState = 'error';
-                const l = document.getElementById('xbTelegramWidgetLoading');
-                if (l) l.textContent = '❌ Telegram button could not load. Check your connection and try again.';
-                if (xbTelegramBusy) showToast('❌ Telegram sign-in could not load. Check your connection and try again.');
-            };
+            sc.onerror = () => { xbTelegramWidgetFail(); };
             box.appendChild(sc);
 
             let waited = 0;
@@ -52577,10 +52596,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     waited += 100;
                     if (waited >= 8000) {
                         clearInterval(timer);
-                        xbTelegramWidgetState = 'error';
-                        const l = document.getElementById('xbTelegramWidgetLoading');
-                        if (l) l.textContent = '❌ Telegram button could not load. Check your connection and try again.';
-                        if (xbTelegramBusy) showToast('❌ Telegram sign-in could not load. Check your connection and try again.');
+                        xbTelegramWidgetFail();
                     }
                 }
             }, 100);
