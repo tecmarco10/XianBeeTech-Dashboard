@@ -21640,6 +21640,16 @@ function renderXbExBody(forceFull = false) {
                 smm_indosmm: 1, vip_reseller: 1, xb_exchange_order: 1,
                 web_oxapay_deposit: 1 };
             const XB_RETRY_DELAYS = [600, 1000, 1600, 2400, 3600, 5000];
+            // Retry commit HANYA satu lapis di wrapper ini (finalize
+            // tidak retry lagi): maks 3x ulang, jeda 300/600/900ms.
+            // Dulu wrapper 6x (total jeda 14,2 dtk) + finalize 3x
+            // bertumpuk membuat Confirm terasa macet.
+            const XB_COMMIT_RETRY_DELAYS = [300, 600, 900];
+            function xbRetryDelaysFor(action) {
+                if (action === 'secure_store_checkout_commit') return XB_COMMIT_RETRY_DELAYS;
+                if (action === 'pull_stock') return [600];
+                return XB_RETRY_DELAYS;
+            }
             const xbSleep = ms => new Promise(r => setTimeout(r, ms));
             // TOKEN SESI 2026-12-18: token dari server (login manual/
             // OTP/Google/Telegram terverifikasi) disimpan lokal,
@@ -21839,6 +21849,7 @@ function renderXbExBody(forceFull = false) {
                     }
                 }
                 let xbSessionRetried = false;
+                const xbRetryDelays = xbRetryDelaysFor(action);
                 for (let attempt = 0; ; attempt++) {
                     try {
                         let opts = init, timer = null;
@@ -21853,15 +21864,18 @@ function renderXbExBody(forceFull = false) {
                         try { respTxt = await res.clone().text(); } catch (e) {}
                         xbCaptureSession(respTxt);
                         if (action !== 'secure_store_checkout_prepare' &&
-                            attempt < (action === 'pull_stock' ? 1 : XB_RETRY_DELAYS.length)) {
+                            attempt < xbRetryDelays.length) {
                             let busy = false;
                             try {
                                 if (respTxt && respTxt.length < 4000) {
                                     const j = JSON.parse(respTxt);
-                                    busy = !!(j && (j.busy === true || /server busy/i.test(String(j.error || ''))));
+                                    busy = !!(j && (j.busy === true || /server busy/i.test(String(j.error || '')) ||
+                                        (action === 'secure_store_checkout_commit' &&
+                                         (String(j.code || '') === 'PREPARE_BUSY' ||
+                                          String(j.code || '') === 'CHECKOUT_COMMITTING'))));
                                 }
                             } catch (e) {}
-                            if (busy) { await xbSleep(XB_RETRY_DELAYS[attempt]); continue; }
+                            if (busy) { await xbSleep(xbRetryDelays[attempt]); continue; }
                         }
                         // Sesi lama belum punya token: di Telegram ambil
                         // token lewat initData lalu ulang sekali; di web
@@ -21895,8 +21909,8 @@ function renderXbExBody(forceFull = false) {
                         } catch (e) {}
                         return res;
                     } catch (err) {
-                        if (safe && attempt < (action === 'pull_stock' ? 1 : XB_RETRY_DELAYS.length)) {
-                            await xbSleep(XB_RETRY_DELAYS[attempt]);
+                        if (safe && attempt < xbRetryDelays.length) {
+                            await xbSleep(xbRetryDelays[attempt]);
                             continue;
                         }
                         throw err;
@@ -21935,6 +21949,14 @@ function renderXbExBody(forceFull = false) {
             };
             let xbAuthWarmTs = 0;
             window.xbAuthWarmup = function () {
+                // Jangan bareng aksi foreground (prepare/commit/login):
+                // warmup yang antre di belakang prepare tidak membantu
+                // dan hanya menambah beban Apps Script. Timestamp tidak
+                // dimajukan, jadi panggilan berikutnya tetap bisa jalan.
+                if (window._xbFgBusy > 0) return;
+                try {
+                    if (document.getElementById('paymentGatewayModal')?.classList.contains('active')) return;
+                } catch (e) {}
                 const now = Date.now();
                 if (now - xbAuthWarmTs < 45000) return;
                 xbAuthWarmTs = now;
@@ -24637,7 +24659,37 @@ function renderXbExBody(forceFull = false) {
         }
         window.xbDownloadStockValueImage = xbDownloadStockValueImage;
 
+        // Polling pull_stock ditahan selama foreground checkout:
+        // _xbFgBusy > 0 (prepare/commit/login jalan) ATAU modal
+        // pembayaran aktif (buyer mengetik PIN / receipt tampil,
+        // prepare sudah selesai tapi checkout belum beres). Semua
+        // pemicu (interval, visibility, focus, pageshow, online,
+        // activated, retry timer, LIVE STOCK, search, admin) lewat
+        // fungsi ini, jadi gate di sini menutup semuanya; pemicu
+        // yang datang saat ditahan digabung jadi satu pull sesudah
+        // foreground bebas, dengan cek ulang tiap 1 dtk.
+        function xbStockPullFgBlocked() {
+            if (window._xbFgBusy > 0) return true;
+            try {
+                return Boolean(document.getElementById('paymentGatewayModal')?.classList.contains('active'));
+            } catch (e) { return false; }
+        }
         async function syncGoogleSheetInventory(notify = false, isRetry = false) {
+            if (xbStockPullFgBlocked()) {
+                if (notify) window._xbStockPullDeferredNotify = true;
+                if (!window._xbStockPullDeferred) {
+                    window._xbStockPullDeferred = (async () => {
+                        while (xbStockPullFgBlocked()) {
+                            await new Promise(r => setTimeout(r, 1000));
+                        }
+                        const _n = Boolean(window._xbStockPullDeferredNotify);
+                        window._xbStockPullDeferredNotify = false;
+                        window._xbStockPullDeferred = null;
+                        return syncGoogleSheetInventory(_n, false);
+                    })();
+                }
+                return window._xbStockPullDeferred;
+            }
             const _now = Date.now();
             if (!isRetry && window._xbPullStockPromise &&
                 _now - Number(window._xbPullStockStartedAt || 0) < 20000) {
@@ -24838,7 +24890,10 @@ function renderXbExBody(forceFull = false) {
             }
         }
         syncGoogleSheetInventory(false);
-        setInterval(() => { if (document.hidden) return; if (window._xbFgBusy > 0) { setTimeout(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 5000); return; } syncGoogleSheetInventory(false); }, 15000);
+        // Interval polling: gate di syncGoogleSheetInventory yang
+        // menahan + mengecek ulang _xbFgBusy/modal pembayaran,
+        // bukan timeout sekali jalan tanpa cek ulang seperti dulu.
+        setInterval(() => { if (!document.hidden) syncGoogleSheetInventory(false); }, 15000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) syncGoogleSheetInventory(false); });
         window.addEventListener('focus', () => syncGoogleSheetInventory(false));
         window.addEventListener('pageshow', () => syncGoogleSheetInventory(false));
@@ -44091,6 +44146,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function openDirectOrderModal(item) {
+            // Klik Buy: hangatkan Apps Script sekarang, sebelum
+            // buyer klik Pay Balance dan prepare mulai.
+            try { if (window.xbAuthWarmup) window.xbAuthWarmup(); } catch (eWarm) {}
             modalProduct = item;
             const _isLegionItem = Boolean(item && (item.id === 'legion_custom' || item.yearKey === 'Legion' || item.yearKey === 'Legion640' || item.yearKey === 'Legion800'));
             const _ordModalEl = document.getElementById('directOrderModal');
@@ -44689,13 +44747,42 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         }
                         return null;
                     }
-                    const res = await fetch(GSHEET_WEBHOOK_URL, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify(xbCheckoutBasePayload('secure_store_checkout_prepare', snap, snap.serverItems))
+                    // Timeout prepare 15 dtk (dulu tanpa timeout:
+                    // sisa prepare ditunggu tanpa batas sesudah
+                    // Confirm). Lewat batas -> abort -> catch di
+                    // bawah -> state 'unavailable' -> fallback
+                    // secure_store_checkout invoice yang sama;
+                    // bila prepare ternyata aktif di backend,
+                    // fallback dijawab CHECKOUT_PREPARED_USE_COMMIT
+                    // dan finalize beralih ke commit. Tidak ada
+                    // invoice baru, tidak ada potong dobel.
+                    const _prepCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                    let _prepTimer = null;
+                    const _prepFetch = (async () => {
+                        const _res = await fetch(GSHEET_WEBHOOK_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            signal: _prepCtrl ? _prepCtrl.signal : undefined,
+                            body: JSON.stringify(xbCheckoutBasePayload('secure_store_checkout_prepare', snap, snap.serverItems))
+                        });
+                        let _data = null;
+                        try { _data = await _res.json(); } catch (eJson) {}
+                        return { res: _res, data: _data };
+                    })();
+                    const _prepTimeout = new Promise((_, _rej) => {
+                        _prepTimer = setTimeout(() => {
+                            try { if (_prepCtrl) _prepCtrl.abort(); } catch (eAbort) {}
+                            _rej(new Error('Checkout prepare timed out'));
+                        }, 15000);
                     });
-                    let data = null;
-                    try { data = await res.json(); } catch (eJson) {}
+                    let res, data;
+                    try {
+                        const _prepOut = await Promise.race([_prepFetch, _prepTimeout]);
+                        res = _prepOut.res;
+                        data = _prepOut.data;
+                    } finally {
+                        if (_prepTimer) clearTimeout(_prepTimer);
+                    }
                     if (data && data.result && data.prepared) {
                         // Sukses: hanya commit/cancel sesudah ini.
                         // Respons tanpa kredensial; simpan ringkasan
@@ -44862,7 +44949,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 let chkData = null;
                 let lastUseCommit = false;
                 let reprepareUsed = false;
-                let commitBusyRetries = 0;
                 for (let attemptCheckout = 0; attemptCheckout < 8; attemptCheckout++) {
                     // Prepare sukses/duplicate/committing: HANYA
                     // commit. Fallback lama hanya state unavailable
@@ -44933,16 +45019,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         continue;
                     }
                     // Commit busy/sedang diselesaikan: retry commit
-                    // invoice yang sama, jangan prepare ulang,
-                    // jangan fallback, jangan cancel.
-                    if (useCommit && commitBusyRetries < 3 &&
-                        (chkCode === 'PREPARE_BUSY' || chkCode === 'CHECKOUT_COMMITTING' ||
-                         chkData.busy === true)) {
-                        commitBusyRetries++;
-                        checkoutSnapshot.prepareState = 'committing';
-                        await new Promise(r => setTimeout(r, 600 * commitBusyRetries));
-                        continue;
-                    }
+                    // invoice yang sama sudah dilakukan satu lapis
+                    // di wrapper fetch (maks 3x, jeda 300/600/900ms,
+                    // termasuk kode PREPARE_BUSY/CHECKOUT_COMMITTING
+                    // dan error jaringan). Finalize tidak retry lagi
+                    // di sini; busy yang masih tersisa ditangani di
+                    // bawah sebagai state 'committing' (tap Confirm
+                    // lagi = commit invoice yang sama, tanpa
+                    // prepare ulang/fallback/cancel).
                     break;
                 }
                 if (chkData && chkData.duplicate && !chkData.result) {
@@ -45065,11 +45149,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     showToast(window.xbStatusText('boostSlotFailed'));
                 }
 
-                // Kredensial tampil dulu; notif/sync background
-                // tidak boleh menahan receipt (sold/MyAssets/notif
-                // server juga menyusul sesudah commit).
-                renderViewport();
+                // Receipt/kredensial tampil DULU; renderViewport
+                // katalog yang berat digeser sesudah receipt
+                // terpaint (rAF + timeout), notif/sync background
+                // juga tidak boleh menahan receipt.
                 showInstantReceiptModal(invId, summaryTitle, targetStr, finalCharged, 'Wallet Balance (PIN Verified)', unlockedAccounts);
+                const _xbRenderAfterReceipt = () => { try { renderViewport(); } catch (eRender) {} };
+                if (typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => setTimeout(_xbRenderAfterReceipt, 0));
+                } else {
+                    setTimeout(_xbRenderAfterReceipt, 0);
+                }
                 setTimeout(() => {
                     try {
                         triggerOrderCompletedNotifications(invId, itemsList, finalCharged, 'Balance', unlockedAccounts, true);
@@ -45149,7 +45239,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function renderBalancePinModalView() {
             if (!_pendingBalanceCheckout) return;
-            try { if (window.xbAuthWarmup) window.xbAuthWarmup(); } catch (eWarm) {}
+            // Warmup TIDAK di sini: prepare sudah jalan bersamaan
+            // modal PIN ini, warmup bareng prepare hanya berebut
+            // Apps Script. Warmup digeser ke klik Buy / buka cart
+            // (openDirectOrderModal/openCartModal).
             const { totalUsdt, itemsList } = _pendingBalanceCheckout;
             const modal = document.getElementById('paymentGatewayModal');
             const body = document.getElementById('paymentGatewayBody');
@@ -46051,8 +46144,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             unlocked = savePurchasedAccountsToWebVault(pItems, invId);
                         }
                         triggerOrderCompletedNotifications(invId, pItems, amountUsdt, 'OxaPay Crypto', unlocked, true);
-                        renderViewport();
                         showInstantReceiptModal(invId, title, targetStr, amountUsdt, 'OxaPay Crypto (Confirmed)', unlocked);
+                        const _xbRenderAfterReceipt2 = () => { try { renderViewport(); } catch (eRender2) {} };
+                        if (typeof requestAnimationFrame === 'function') {
+                            requestAnimationFrame(() => setTimeout(_xbRenderAfterReceipt2, 0));
+                        } else {
+                            setTimeout(_xbRenderAfterReceipt2, 0);
+                        }
                         syncCloudStateWithGSheet('push', {});
                     }
                 } else if (!silent) {
@@ -48343,6 +48441,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         function openBoostTerminalCheckout() {
             const ord = buildBoostTerminalOrder();
             if (!ord) return;
+            // Klik checkout boost: warmup sebelum Pay Balance.
+            try { if (window.xbAuthWarmup) window.xbAuthWarmup(); } catch (eWarm) {}
             window._pendingBoostTermOrd = ord;
 
             const modal = document.getElementById('paymentGatewayModal');
@@ -49517,6 +49617,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         function openCartModal() {
+            // Buka cart = niat checkout: warmup sebelum Pay Balance.
+            try { if (window.xbAuthWarmup) window.xbAuthWarmup(); } catch (eWarm) {}
             if (typeof window.xbFlushDeferredPull === 'function') window.xbFlushDeferredPull();
             cart = JSON.parse(localStorage.getItem('xb_saved_cart') || '[]');
             updateCartUI(true);
