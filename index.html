@@ -3042,7 +3042,14 @@
         .xb-ntf-card.pinned-stock { border-color: rgba(52,211,153,0.55); }
         .xb-ntf-card.selected { border-color: rgba(248,113,113,0.7); }
         [data-theme="platinum"] .xb-ntf-card { box-shadow: 0 4px 12px rgba(15,23,42,0.06), inset 0 1px 0 #ffffff; }
-        .xb-ntf-kv { background: var(--bg-input); border: 1px solid var(--ex-hairline); border-radius: 9px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; }
+        .xb-ntf-rich { width: 100%; border-collapse: collapse; background: var(--bg-input); border: 1px solid var(--ex-hairline); font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; }
+        .xb-ntf-rich td { border: 1px solid var(--ex-hairline); padding: 5px 7px; text-align: left; vertical-align: top; word-break: break-word; }
+        .xb-ntf-rich-title { text-align: center !important; font-weight: 800; color: var(--text-primary); font-size: 0.70rem; }
+        .xb-ntf-rich-label { color: var(--text-muted); font-weight: 700; white-space: nowrap; width: 38%; }
+        .xb-ntf-rich-value { color: var(--text-primary); font-weight: 700; }
+        .xb-ntf-rich-code { user-select: all; }
+        .xb-ntf-rich-center { text-align: center !important; color: var(--text-secondary); }
+        .xb-ntf-rich a { color: inherit; font-weight: 800; }
         .xb-ntf-stock-acc { background: var(--bg-input); border: 1px solid var(--ex-hairline); border-radius: 10px; padding: 8px 9px; display: flex; flex-direction: column; gap: 6px; }
 
         /* =========================================================
@@ -20142,22 +20149,8 @@ function renderXbExBody(forceFull = false) {
             }, true);
 
             // =========================================================================
-            // 🔔 ADMIN NOTIFICATION TEST LAB (25 UNIFIED TEMPLATES • 29-CHAR DM STANDARD)
+            // 🔔 ADMIN NOTIFICATION TEST LAB (25 UNIFIED TEMPLATES • RICH TABLE)
             // =========================================================================
-            const _XB_LAB_SEP = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
-            const _XB_LAB_FOOTER_STORE =
-                '\n' + _XB_LAB_SEP + '\n' +
-                '🛡️ <b>Engineered by Abie Haryatmo</b>\n' +
-                '🤝 <b>Powered by XianBee-Tech</b>\n' +
-                '🤖 <b>Ordered via: @XianBeeTechStore_Bot</b>\n' +
-                _XB_LAB_SEP;
-            const _XB_LAB_FOOTER_WORKER =
-                '\n' + _XB_LAB_SEP + '\n' +
-                '🛡️ <b>Engineered by Abie Haryatmo</b>\n' +
-                '🤝 <b>Powered by XianBee-Tech</b>\n' +
-                '🌐 <b>Ordered via: Web App Store</b>\n' +
-                _XB_LAB_SEP;
-
             function _xbLabStatusLine(noteHtml, isWorker) {
                 let txt = String(noteHtml || '').replace(/<[^>]+>/g, '').trim()
                     .replace(/^(✅|⏳|❌|⚠️|📡|👇|🔥|🛍️|✨|🛡️|🎉|⚡)\s*/, '');
@@ -20166,21 +20159,16 @@ function renderXbExBody(forceFull = false) {
                 let emo = '✅';
                 if (/reject|declin|fail|suspend/i.test(txt)) emo = '❌';
                 else if (/await|pending|tap below|select|verify|claim|checkout inside|before the timer/i.test(txt)) emo = '⏳';
-                return emo + ' Status: ' + txt + (isWorker ? ' • 26 Nov 2026, 02:50 WIB • XianBee Engine' : '');
+                return emo + ' Status: ' + txt;
             }
 
             function _xbLabBox(titleHtml, rows, noteHtml, isWorker, copySlotHtml) {
+                // Struktur internal saja; tabel rich + footer Web +
+                // Time WIB dipasang converter pusat saat dispatch.
                 const body = rows.map(r => `🔹 <code>${r[0]}</code> ▸ ${r[1]}`).join('\n');
-                return (
-                    `${_XB_LAB_SEP}\n` +
-                    `${titleHtml}\n` +
-                    `${_XB_LAB_SEP}\n` +
-                    body +
-                    (copySlotHtml ? `\n${copySlotHtml}` : '') +
-                    `\n${_XB_LAB_SEP}\n` +
-                    _xbLabStatusLine(noteHtml, isWorker) +
-                    (isWorker ? _XB_LAB_FOOTER_WORKER : _XB_LAB_FOOTER_STORE)
-                );
+                return titleHtml + '\n' + body +
+                    (copySlotHtml ? '\n' + copySlotHtml : '') +
+                    '\n' + _xbLabStatusLine(noteHtml, isWorker);
             }
 
             function _xbLabWebBody(rows, noteHtml) {
@@ -20394,7 +20382,7 @@ function renderXbExBody(forceFull = false) {
                         <div class="xb-cc-modal-brand"><span class="xb-cc-modal-seg"></span><span class="xb-cc-modal-coll">XianBee-Tech<svg class="xb-cc-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1 3 3 1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1-1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1-3-3-1 .5-3.1-2-2.5 2-2.5-.5-3.1 3-1 1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg></span><span class="xb-cc-modal-seg"></span></div>
 
                         <div style="font-family:'JetBrains Mono',monospace;font-size:0.52rem;color:#34d399;background:rgba(16,185,129,0.1);border:1px solid rgba(52,211,153,0.4);border-radius:8px;padding:6px 8px;line-height:1.35;">
-                            🛡️ <b>SAFE DM-ONLY MODE:</b> 29-char ━ DM standard. Tidak pernah bocor ke Channel/Grup publik atau buyer.
+                            🛡️ <b>SAFE DM-ONLY MODE:</b> rich table (garis ━ 29 DM / 23 publik). Tidak pernah bocor ke Channel/Grup publik atau buyer.
                         </div>
 
                         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
@@ -20463,7 +20451,10 @@ function renderXbExBody(forceFull = false) {
 
             async function xbNotifLabDispatchTemplate(tpl) {
                 const buyer = xbExGetBuyerIdentity();
-                const tgHtml = _xbLabBox(tpl.title, tpl.rows, tpl.note, !!tpl.worker);
+                const labRaw = _xbLabBox(tpl.title, tpl.rows, tpl.note, !!tpl.worker);
+                const labIsPublic = /channel|public/i.test(tpl.name || '');
+                const labHub = xbNotifHubFields(labRaw, labIsPublic);
+                const tgHtml = labHub.text;
                 const webTitle = tpl.title.replace(/<[^>]+>/g, '');
                 const webBody = _xbLabWebBody(tpl.rows, tpl.note);
 
@@ -20481,6 +20472,10 @@ function renderXbExBody(forceFull = false) {
                         user_id: buyer.uid,
                         username: buyer.uname,
                         tg_html: tgHtml,
+                        rich_html: labHub.rich_html,
+                        rich: true,
+                        format: 'rich_table',
+                        source: 'web',
                         reply_markup: tpl.markup || null,
                         web_title: webTitle,
                         web_body: webBody
@@ -22418,7 +22413,7 @@ function renderXbExBody(forceFull = false) {
             "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n" +
             "🛡️ <b>Engineered by Abie Haryatmo</b>\n" +
             "🤝 <b>Powered by XianBee-Tech</b>\n" +
-            "🌐 <b>Ordered via: Web App Store</b>\n" +
+            "🌐 <b>Ordered via : XianBee-Tech (Web)</b>\n" +
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
         );
 
@@ -22548,51 +22543,250 @@ function renderXbExBody(forceFull = false) {
 
         const _recentTgPushCache = {};
 
-// Template final notif XianBee (semua jalur web -> Telegram):
-// garis 29 DM / 23 grup-channel, emoji JUDUL kapital rapat,
-// 🔹 Label ▸ nilai, garis, ✅/⏳/❌ Status: keterangan, garis,
-// footer Engineered/Powered/Ordered via Web, garis penutup.
-// Isi baris tidak diubah; hanya struktur header/status/footer.
+        // =========================================================
+        // 🔔 RICH TABLE NOTIF WEB (desain terkunci Abie 2026-12-25)
+        // Satu tabel bordered polos (tanpa striped), garis ━ di luar
+        // tabel: DM x29, grup/channel x23. Judul bold rata tengah
+        // pola simbol+JUDUL+simbol, isi label/nilai rata kiri dengan
+        // simbol sebaris di label, 🕐 Time WIB otomatis, nominal
+        // masuk/keluar bertanda +/-, credential hanya Username /
+        // Password / 🛡️ 2FA Recovery (tanpa email), footer di dalam
+        // tabel rata tengah: Engineered / Powered / Ordered via
+        // XianBee-Tech (Web) berlink ke web store.
+        // Semua template web lama diparse di sini dan TIDAK PERNAH
+        // keluar apa adanya: keluaran utama = rich table HTML untuk
+        // hub backend (sendRichMessage); teks klasik hanya fallback
+        // bila rich gagal / caption foto (caption tidak bisa rich).
+        // =========================================================
+        const XB_NOTIF_WEB_URL = 'https://xianbeetech.loc.cc';
+
+        function xbNotifTimeWib(tsMs) {
+            const d = new Date(Number(tsMs) > 0 ? Number(tsMs) : Date.now());
+            try {
+                const parts = new Intl.DateTimeFormat('en-GB', {
+                    timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short',
+                    year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
+                }).formatToParts(d);
+                const g = t => (parts.find(p => p.type === t) || {}).value || '';
+                return `${g('day')} ${g('month')} ${g('year')}, ${g('hour')}:${g('minute')} WIB`;
+            } catch (e) {
+                return d.toISOString().slice(0, 16).replace('T', ', ') + ' WIB';
+            }
+        }
+
+        function xbNotifLabelIcon(label) {
+            const l = String(label || '').toLowerCase();
+            if (/invoice|trx|transfer id|order id/.test(l)) return '🧾';
+            if (/^time$|expires|expiry|deadline/.test(l)) return '🕐';
+            if (/username|client|recipient|sender|buyer|user(?! id)/.test(l)) return '👤';
+            if (/user id|acc id|account id|^id$/.test(l)) return '🪪';
+            if (/password|pass$|pin/.test(l)) return '🔑';
+            if (/2fa|recovery|auth token|session|cookies/.test(l)) return '🛡️';
+            if (/price|amount|paid|payment|top-up|deposit|credit|discount|bonus|reward|refund|payout|received|sent|total|pay idr|modal/.test(l)) return '💰';
+            if (/balance/.test(l)) return '👛';
+            if (/service|product|order|item|type|platform|package|plan/.test(l)) return '🛠️';
+            if (/target/.test(l)) return '🎯';
+            if (/quantity|qty|stock|accounts|summary|batch|scopes/.test(l)) return '🔢';
+            if (/track|speed|progress/.test(l)) return '⚡';
+            if (/method|gateway|via|source/.test(l)) return '💳';
+            if (/message|contact|note|sn/.test(l)) return '💬';
+            if (/status/.test(l)) return '📌';
+            if (/database|engine|includes/.test(l)) return '🗄️';
+            return '🔹';
+        }
+
+        // Judul lama web -> judul terkunci catatan kelompok.
+        const XB_NOTIF_TITLE_MAP = {
+            'ACCOUNT DISPATCHED': '🟢 ORDER COMPLETED 🟢',
+            'ORDER CONFIRMED': '⏳ PRE-ORDER CONFIRMED ⏳',
+            'ASSET INSTANTLY SOLD': '🔥 ASSET SOLD 🔥',
+            'GITHUB BOOST ACTIVATED': '🚀 BOOST ACTIVATED 🚀',
+            'BALANCE TRANSFER SENT': '💸 TRANSFER SENT 💸',
+            'BALANCE RECEIVED': '💸 TRANSFER RECEIVED 💸',
+            'DEPOSIT CONFIRMED SUCCESSFULLY': '💸 DEPOSIT CONFIRMED 💸',
+            'DEPOSIT CONFIRMED': '💸 DEPOSIT CONFIRMED 💸',
+            'XIANBEE-PAYMENT': '💸 VERIFIED DEPOSIT 💸',
+            'XIANBEE PAYMENT': '💸 VERIFIED DEPOSIT 💸',
+            'IDR PAYMENT APPROVED': '✅ IDR DEPOSIT SUCCESS ✅',
+            'IDR PAYMENT REJECTED': '❌ DEPOSIT REJECTED ❌',
+            'IDR PAYMENT PROOF RECEIVED': '📸 PAYMENT PROOF 📸',
+            'IDR PAYMENT PROOF': '📸 PAYMENT PROOF 📸',
+            'NEW STOCK ALERT': '🆕 NEW STOCK ALERT 🆕',
+            'FLASH SALE ALERT': '⚡ FLASH SALE ALERT ⚡'
+        };
+
+        function xbNotifNormalizeTitle(rawTitle) {
+            let plain = String(rawTitle || '').replace(/<[^>]+>/g, '')
+                .replace(/\[|\]/g, '').replace(/\s*\(WEB\)\s*/gi, ' ')
+                .replace(/\s+/g, ' ').trim();
+            if (!plain) return '🔔 NOTIFICATION 🔔';
+            // Pisahkan simbol awal/akhir dari teks judul.
+            const lead = plain.match(/^([^\p{L}\p{N}\s]+)\s*/u);
+            let symbol = lead ? lead[1].trim() : '';
+            let text = lead ? plain.slice(lead[0].length).trim() : plain;
+            if (symbol && text.endsWith(symbol)) text = text.slice(0, -symbol.length).trim();
+            text = text.replace(/\s+/g, ' ').trim().toUpperCase();
+            if (XB_NOTIF_TITLE_MAP[text]) return XB_NOTIF_TITLE_MAP[text];
+            if (!symbol) symbol = '🔔';
+            return `${symbol} ${text} ${symbol}`;
+        }
+
+        // Tanda +/- nominal masuk/keluar menurut judul + label.
+        function xbNotifSignAmount(titlePlain, label, valueHtml) {
+            const l = String(label || '').toLowerCase();
+            if (/balance/.test(l)) return valueHtml;
+            if (!/amount|price|payment|paid|top-up|deposit|credit|discount|bonus|reward|refund|payout|received|sent|total/.test(l)) return valueHtml;
+            const plainVal = String(valueHtml || '').replace(/<[^>]+>/g, '');
+            if (/[+\-]\s*(\$|Rp)/.test(plainVal)) return valueHtml;
+            const t = String(titlePlain || '').toUpperCase();
+            let sign = '';
+            if (/discount/.test(l) || /amount sent/.test(l)) sign = '-';
+            else if (/amount received|credited/.test(l)) sign = '+';
+            else if (/DEPOSIT CONFIRMED|VERIFIED DEPOSIT|IDR DEPOSIT SUCCESS|TRANSFER RECEIVED|REFUND|BONUS|REWARD|LOYALTY|MANUAL TOP|ASSET SOLD|ADMIN.*LOG|SECRET.*LOG|CRYPTO DEPOSIT PAID/.test(t)) sign = '+';
+            else if (/TRANSFER SENT|PAYOUT|VOUCHER|ORDER COMPLETED|PRE-ORDER|BOOST ACTIVATED|BOOST COMPLETED|ORDER.*(PPOB|SMM|PREMIUM)|PPOB|SMM ORDER|VIP ORDER/.test(t)) sign = '-';
+            if (!sign) return valueHtml;
+            // Sisipkan tanda tepat sebelum nominal pertama ($ / Rp / angka).
+            return String(valueHtml).replace(/(\$|Rp\.?\s?)(?=\d)/, sign + '$1');
+        }
+
+        // Parse template notif web (format internal lama) -> struktur tabel.
+        function xbNotifParse(htmlText, fallbackTitle) {
+            const out = { title: '', rows: [], credRows: [], notes: [], status: '' };
+            const marked = String(htmlText || '')
+                .replace(/<blockquote[^>]*>/gi, '\n\u0001CRED\u0001\n')
+                .replace(/<\/blockquote>/gi, '\n\u0001/CRED\u0001\n');
+            let inCred = false;
+            for (const rawLine of marked.split('\n')) {
+                const line = String(rawLine || '').trim();
+                if (!line) continue;
+                if (line === '\u0001CRED\u0001') { inCred = true; continue; }
+                if (line === '\u0001/CRED\u0001') { inCred = false; continue; }
+                const plain = line.replace(/<[^>]+>/g, '').trim();
+                if (/^[╭╰╮╯┏┗┓┛━═\s]+$/.test(plain) && /[━═]{8,}/.test(plain)) continue;
+                if (/^(🛡️|🤝|🌐|🤖)\s*(Engineered by|Powered by|Ordered via[:\s]|Bot:|Via:|Web:)/.test(plain)) continue;
+                if (/^🔐\s*(CREDENTIALS?|CREDENTIAL DETAIL):?$/.test(plain)) continue;
+                if (/^(✅|⏳|❌)\s*Status:/.test(plain)) {
+                    out.status = line.replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
+                    continue;
+                }
+                // Baris isi lama: 🔹 <code>Label</code> ▸ nilai
+                const rowMatch = line.match(/^🔹\s*(?:<code>)?([^<▸]+?)(?:<\/code>)?\s*▸\s*(.*)$/);
+                if (rowMatch && !inCred) {
+                    const label = rowMatch[1].trim();
+                    const value = rowMatch[2].trim();
+                    if (/^(via|source|ordered via)$/i.test(label)) continue;
+                    if (/^time$/i.test(label)) continue;
+                    if (label && value) out.rows.push({ label, value });
+                    continue;
+                }
+                // Baris credential: Label: <code>nilai</code>
+                const credMatch = line.match(/^([^:<]{2,32}):\s*(.*)$/);
+                if ((inCred || /^(username|password|2fa)/i.test(plain)) && credMatch) {
+                    let label = credMatch[1].replace(/<[^>]+>/g, '').trim();
+                    // Credential tanpa email: baris email/outlook/mail dibuang.
+                    if (/e-?mail|outlook|mail/i.test(label)) continue;
+                    if (/^2fa/i.test(label)) label = '2FA Recovery';
+                    let value = credMatch[2].trim();
+                    if (value && !/^<code>/.test(value)) value = `<code>${value.replace(/<[^>]+>/g, '')}</code>`;
+                    if (label && value) out.credRows.push({ label, value });
+                    continue;
+                }
+                // Baris generik lama: (emoji) Label: nilai
+                const genMatch = plain.match(/^(?:[^\p{L}\p{N}\s]{1,3}\s*)?([A-Za-z][A-Za-z0-9 \/&\-]{1,23}):\s+(.+)$/u);
+                if (genMatch && (out.title || fallbackTitle) && !/^(note|http|https)$/i.test(genMatch[1].trim())) {
+                    const gLabel = genMatch[1].trim();
+                    if (/^(via|source|ordered via|time)$/i.test(gLabel)) continue;
+                    if (/e-?mail|outlook/i.test(gLabel) && /credential|username|password/i.test(plain)) continue;
+                    out.rows.push({ label: gLabel, value: genMatch[2].trim() });
+                    continue;
+                }
+                if (!out.title && !plain.includes('▸')) { out.title = line; continue; }
+                out.notes.push(line);
+            }
+            out.title = xbNotifNormalizeTitle(out.title || fallbackTitle || '');
+            const titlePlain = out.title.replace(/<[^>]+>/g, '');
+            out.rows = out.rows.map(r => ({ label: r.label, value: xbNotifSignAmount(titlePlain, r.label, r.value) }));
+            return out;
+        }
+
+        function xbNotifFooterRowsRich() {
+            return '<tr><td colspan="2" align="center">🛡️ Engineered by Abie Haryatmo</td></tr>' +
+                '<tr><td colspan="2" align="center">🤝 Powered by XianBee-Tech</td></tr>' +
+                `<tr><td colspan="2" align="center">🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}">XianBee-Tech (Web)</a></td></tr>`;
+        }
+
+        // Keluaran utama: rich table HTML (sendRichMessage).
+        function xbNotifRichTableHtml(htmlText, isPublicDest, opts) {
+            const sep = '━'.repeat(isPublicDest ? 23 : 29);
+            const p = xbNotifParse(htmlText);
+            if (opts && opts.statusLine) {
+                p.status = String(opts.statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
+            }
+            if (opts && opts.stripStatus) p.status = '';
+            let body = `<tr><td colspan="2" align="center"><b>${p.title}</b></td></tr>`;
+            for (const r of p.rows) {
+                body += `<tr><td>${xbNotifLabelIcon(r.label)} ${r.label}</td><td>${r.value}</td></tr>`;
+            }
+            if (p.credRows.length) {
+                body += '<tr><td colspan="2" align="center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>';
+                for (const r of p.credRows) {
+                    body += `<tr><td>${xbNotifLabelIcon(r.label)} ${r.label}</td><td>${r.value}</td></tr>`;
+                }
+                if (p.credRows.some(r => /2fa/i.test(r.label))) {
+                    body += '<tr><td colspan="2" align="center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>';
+                }
+            }
+            for (const n of p.notes) {
+                body += `<tr><td colspan="2" align="center">${n}</td></tr>`;
+            }
+            if (p.status) {
+                body += `<tr><td colspan="2" align="center">${p.status}</td></tr>`;
+            }
+            body += `<tr><td>🕐 Time</td><td>${xbNotifTimeWib(opts && opts.tsMs)}</td></tr>`;
+            body += xbNotifFooterRowsRich();
+            return `${sep}\n<table bordered>${body}</table>\n${sep}`;
+        }
+
+        // Fallback teks klasik (rich gagal / caption foto): struktur
+        // sama, footer Ordered via XianBee-Tech (Web), Time WIB.
         function xbNotifStandardizeText(htmlText, isPublicDest, opts) {
             const sep = '━'.repeat(isPublicDest ? 23 : 29);
-            const isSep = line => {
-                const plain = String(line || '').replace(/<[^>]+>/g, '').trim();
-                return /^[╭╰╮╯┏┗┓┛━═\s]+$/.test(plain) && /[━═]{10,}/.test(plain);
-            };
-            const isFooter = line => /^(🛡️|🤝|🌐|🤖)\s*(<b>)?(Engineered by|Powered by|Ordered via:|Bot:|Via:|Web:)/.test(String(line || '').trim());
-            const isStatus = line => /^(✅|⏳|❌)\s*(<b>)?Status:/.test(String(line || '').trim());
-            let lines = String(htmlText || '').split('\n')
-                .map(line => isSep(line) ? sep : line)
-                .filter(line => !isFooter(line));
-            if (opts && opts.stripStatus) lines = lines.filter(line => !isStatus(line));
-            // Rapatkan garis ganda + buang garis di ujung
-            lines = lines.filter((line, i) => !(line === sep && lines[i - 1] === sep));
-            while (lines.length && lines[0] === '') lines.shift();
-            while (lines.length && (lines[lines.length - 1] === '' || lines[lines.length - 1] === sep)) lines.pop();
-            if (!lines.length) return '';
-            // Judul: buang kurung siku lama, pastikan garis atas-bawah judul
-            const titleIdx = lines[0] === sep ? 1 : 0;
-            if (lines[titleIdx]) lines[titleIdx] = lines[titleIdx].replace(/\[\s*/g, '').replace(/\s*\]/g, '');
-            if (lines[0] !== sep) lines.unshift(sep);
-            if (lines[2] !== sep) lines.splice(2, 0, sep);
-            // Status: pastikan ada, dengan garis pemisah sebelumnya
-            let statusIdx = lines.findIndex((line, i) => i > 2 && isStatus(line));
-            if (statusIdx === -1 && !(opts && opts.stripStatus)) {
-                const titlePlain = String(lines[1] || '').replace(/<[^>]+>/g, '').toUpperCase();
-                let emo = '✅', txt = 'Completed via Web App Store.';
-                if (/REJECT|DECLIN|FAIL|ERROR/.test(titlePlain)) { emo = '❌'; txt = 'Not completed. Please check Web App Store.'; }
-                else if (/PENDING|INVOICE|PROOF|REMINDER|ALERT|OFFER|REQUEST|STARTED|PROCESSING|CART|CHAT|MESSAGE|GENERATED|CREATED/.test(titlePlain)) { emo = '⏳'; txt = 'Awaiting next step via Web App Store.'; }
-                lines.push(sep, emo + ' Status: ' + txt);
-            } else if (statusIdx > 0 && lines[statusIdx - 1] !== sep) {
-                lines.splice(statusIdx, 0, sep);
+            const p = xbNotifParse(htmlText);
+            if (opts && opts.statusLine) {
+                p.status = String(opts.statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
             }
-            if (opts && opts.noFooter) return lines.join('\n');
-            lines.push(sep,
-                '🛡️ <b>Engineered by Abie Haryatmo</b>',
-                '🤝 <b>Powered by XianBee-Tech</b>',
-                '🌐 <b>Ordered via: Web App Store</b>',
-                sep);
+            if (opts && opts.stripStatus) p.status = '';
+            const lines = [sep, `<b>${p.title}</b>`, sep];
+            for (const r of p.rows) lines.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
+            if (p.credRows.length) {
+                lines.push(sep, '<b>🔐 CREDENTIAL DETAIL 🔐</b>');
+                for (const r of p.credRows) lines.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
+                if (p.credRows.some(r => /2fa/i.test(r.label))) {
+                    lines.push('📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.');
+                }
+            }
+            for (const n of p.notes) lines.push(n);
+            if (p.status) lines.push(sep, p.status);
+            lines.push(`🕐 <code>Time</code> ▸ ${xbNotifTimeWib(opts && opts.tsMs)}`);
+            if (!(opts && opts.noFooter)) {
+                lines.push(sep,
+                    '🛡️ <b>Engineered by Abie Haryatmo</b>',
+                    '🤝 <b>Powered by XianBee-Tech</b>',
+                    `🌐 <b>Ordered via : <a href="${XB_NOTIF_WEB_URL}">XianBee-Tech (Web)</a></b>`,
+                    sep);
+            }
             return lines.join('\n');
+        }
+
+        // Payload hub: rich_html = utama, text = fallback klasik.
+        function xbNotifHubFields(htmlText, isPublicDest, opts) {
+            return {
+                text: xbNotifStandardizeText(htmlText, isPublicDest, opts),
+                rich_html: xbNotifRichTableHtml(htmlText, isPublicDest, opts),
+                rich: true,
+                format: 'rich_table',
+                source: 'web'
+            };
         }
 
 // Central Notification Hub Bridge (All Web App Notifs -> Google Apps Script Hub, Anti-ISP Block)
@@ -22605,8 +22799,8 @@ function renderXbExBody(forceFull = false) {
             if (isPublicDest && localStorage.getItem('xb_public_notifs_on') === 'false') {
                 return null;
             }
-            const stdText = xbNotifStandardizeText(htmlText, isPublicDest);
-            const cleanSig = String(chatId) + '|' + String(stdText).replace(/\s+/g, ' ').slice(0, 180);
+            const hub = xbNotifHubFields(htmlText, isPublicDest);
+            const cleanSig = String(chatId) + '|' + String(hub.rich_html).replace(/\s+/g, ' ').slice(0, 180);
             const nowMs = Date.now();
             if (_recentTgPushCache[cleanSig] && (nowMs - _recentTgPushCache[cleanSig] < 8000)) {
                 return null;
@@ -22617,15 +22811,14 @@ function renderXbExBody(forceFull = false) {
                 const r = await fetch(GSHEET_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
+                    body: JSON.stringify(Object.assign({
                         action: 'xb_notify_hub',
                         secret: getAdminSecret(),
                         op: 'send',
                         chat_id: String(chatId),
-                        text: stdText,
                         with_footer: Boolean(withFooter),
                         reply_markup: replyMarkup || null
-                    })
+                    }, hub))
                 });
                 const d = await r.json();
                 if (d && d.result && d.message_id) return d.message_id;
@@ -22639,21 +22832,20 @@ function renderXbExBody(forceFull = false) {
         async function syncEditTelegramAdminMessages(tgMsgIdsMap, baseHtmlText, statusFooterLine, isPhotoCaption = false) {
             if (!tgMsgIdsMap || typeof tgMsgIdsMap !== 'object') return;
             if (!getAdminSecret()) return;
-            const updatedText = xbNotifStandardizeText(baseHtmlText, false, { noFooter: true, stripStatus: true }) + '\n' + '━'.repeat(29) + '\n' + statusFooterLine + FOOTER_BRANDING;
+            const hub = xbNotifHubFields(baseHtmlText, false, { statusLine: statusFooterLine });
             for (const [admChatId, msgId] of Object.entries(tgMsgIdsMap)) {
                 if (!msgId) continue;
                 try {
                     await fetch(GSHEET_WEBHOOK_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
+                        body: JSON.stringify(Object.assign({
                             action: 'xb_notify_hub',
                             secret: getAdminSecret(),
                             op: isPhotoCaption ? 'edit_caption' : 'edit_text',
                             chat_id: String(admChatId),
-                            message_id: msgId,
-                            text: updatedText
-                        })
+                            message_id: msgId
+                        }, hub))
                     });
                 } catch (e) {}
             }
@@ -23367,7 +23559,7 @@ function renderXbExBody(forceFull = false) {
                 pinned: isStockPin || isFlashPin,
                 pinOrder: isFlashPin ? 1 : (isStockPin ? 2 : 99),
                 ts: nowMs,
-                time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WIB',
+                time: xbNotifTimeWib(nowMs),
                 title: title,
                 body: htmlBody,
                 meta: extraMeta
@@ -23465,134 +23657,38 @@ function renderXbExBody(forceFull = false) {
             return `🔹 <code>${cleanLbl}</code> ▸ ${valueHtml}`;
         }
 
-        // Otomatis merapikan SEMUA notifikasi (baru maupun lama) menjadi Garis 2 Atas-Bawah + Titik Dua ":" Lurus Vertikal
-        function formatWebNotifBodyToCleanCard(rawBody, fallbackTitle = '') {
-            const rawLines = String(rawBody || '')
-                .replace(/<\/?blockquote>/gi, '')
-                .split('\n')
-                .map(l => l.trim())
-                .filter(l => l !== '');
-
-            let bannerHeading = '';
-            const kvRows = [];
-            const noteLines = [];
-
-            for (const line of rawLines) {
-                const plain = line.replace(/<[^>]+>/g, '').trim();
-                // Abaikan garis dekorasi ASCII panjang yang bikin berantakan di HP
-                if (/^[╭╰╮╯┏┗┓┛━─═\-\s]+$/.test(plain)) continue;
-                // Footer standar Telegram tidak diduplikat di kartu web
-                if (/^(🛡️|🤝|🌐|🤖)\s*(Engineered by|Powered by|Ordered via:|Bot:|Via:|Web:)/.test(plain)) continue;
-
-// Abaikan baris duplikat "NEW STOCK ARRIVED" agar tidak muncul dua kali di bawah tabel
-                if (plain.toUpperCase().includes('NEW STOCK ARRIVED')) {
-                    if (!bannerHeading && fallbackTitle) {
-                        bannerHeading = String(fallbackTitle).replace(/\s*\(WEB\)/i, '').trim();
-                    }
-                    continue;
+        // Kartu notif in-web: desain tabel sama dengan rich table
+        // Telegram (bordered polos, judul tengah, label/nilai rata
+        // kiri, credential tanpa email, Time WIB, footer tengah
+        // Ordered via XianBee-Tech (Web)). Nilai selalu teks polos
+        // ter-escape: body bisa berisi input user.
+        function formatWebNotifBodyToCleanCard(rawBody, fallbackTitle = '', tsMs = 0) {
+            const p = xbNotifParse(rawBody, fallbackTitle);
+            const plain = v => xbEscHtmlSec(String(v || '').replace(/<[^>]+>/g, '').trim());
+            let rows = `<tr><td colspan="2" class="xb-ntf-rich-title">${plain(p.title)}</td></tr>`;
+            for (const r of p.rows) {
+                rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value">${plain(r.value)}</td></tr>`;
+            }
+            if (p.credRows.length) {
+                rows += '<tr><td colspan="2" class="xb-ntf-rich-center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>';
+                for (const r of p.credRows) {
+                    rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value xb-ntf-rich-code">${plain(r.value)}</td></tr>`;
                 }
-
-                // Deteksi baris judul di dalam pesan
-                if (!bannerHeading && !plain.includes(':') && (
-                    plain.includes('O F F E R') ||
-                    plain.includes('A L E R T') ||
-                    plain.includes('I N V O I C E') ||
-                    plain.includes('P R O O F') ||
-                    plain.includes('A P P R O V E D') ||
-                    plain.includes('R E J E C T E D') ||
-                    plain.includes('D I S P A T C H E D') ||
-                    plain.includes('A C T I V A T E D') ||
-                    plain.includes('R E M I N D E R') ||
-                    plain.includes('T R A N S F E R') ||
-                    plain.includes('R E C E I V E D') ||
-                    plain.includes('C O N F I R M E D') ||
-                    plain.includes('FLASH SALE') ||
-                    plain.includes('NEW STOCK') ||
-                    plain.startsWith('🔥') || plain.startsWith('🛒') || plain.startsWith('🤝') || plain.startsWith('🧾') || plain.startsWith('🪙') || plain.startsWith('🇮🇩') || plain.startsWith('📸') || plain.startsWith('🎉') || plain.startsWith('⚡') || plain.startsWith('❌') || plain.startsWith('📦') || plain.startsWith('🕵️') || plain.startsWith('📤') || plain.startsWith('📥') || plain.startsWith('💬') || plain.startsWith('🌐') || plain.startsWith('🚀') || plain.startsWith('🏦') || plain.startsWith('💳') || plain.startsWith('🔔') || plain.startsWith('🎁') || plain.startsWith('🔑') || plain.startsWith('🟢') || plain.startsWith('💎') || plain.startsWith('⏰')
-                )) {
-                    bannerHeading = plain
-                        .replace(/\[\s*|\s*\]/g, '')
-                        .replace(/\s{2,}/g, ' ')
-                        .replace(/O F F E R S U B M I T T E D|O F F E R\s+S U B M I T T E D/i, 'OFFER SUBMITTED')
-                        .replace(/I N C O M I N G P R I C E O F F E R|I N C O M I N G\s+P R I C E\s+O F F E R/i, 'INCOMING PRICE OFFER')
-                        .replace(/O F F E R A P P R O V E D|O F F E R\s+A P P R O V E D/i, 'OFFER APPROVED')
-                        .replace(/A D M I N C O U N T E R O F F E R|A D M I N\s+C O U N T E R\s+O F F E R/i, 'ADMIN COUNTER OFFER')
-                        .replace(/O F F E R D E C L I N E D|O F F E R\s+D E C L I N E D/i, 'OFFER DECLINED')
-                        .replace(/I N V O I C E G E N E R A T E D|I N V O I C E\s+G E N E R A T E D/i, 'INVOICE GENERATED')
-                        .replace(/N E W D E P O S I T I N V O I C E|N E W\s+D E P O S I T\s+I N V O I C E/i, 'NEW DEPOSIT INVOICE')
-                        .replace(/N E W C R Y P T O I N V O I C E|N E W\s+C R Y P T O\s+I N V O I C E/i, 'NEW CRYPTO INVOICE')
-                        .replace(/N E W I D R I N V O I C E|N E W\s+I D R\s+I N V O I C E/i, 'NEW IDR INVOICE')
-                        .replace(/I D R P A Y M E N T P R O O F|I D R\s+P A Y M E N T\s+P R O O F/i, 'IDR PAYMENT PROOF')
-                        .replace(/I D R P A Y M E N T A P P R O V E D|I D R\s+P A Y M E N T\s+A P P R O V E D/i, 'IDR PAYMENT APPROVED')
-                        .replace(/I D R P A Y M E N T R E J E C T E D|I D R\s+P A Y M E N T\s+R E J E C T E D/i, 'IDR PAYMENT REJECTED')
-                        .replace(/C A R T R E M I N D E R|C A R T\s+R E M I N D E R/i, 'CART REMINDER')
-                        .replace(/P A Y M E N T R E M I N D E R|P A Y M E N T\s+R E M I N D E R/i, 'PAYMENT REMINDER')
-                        .trim();
-                    continue;
-                }
-
-                if (/^🔐\s*CREDENTIALS:?$/.test(plain)) continue;
-                // Baris final: 🔹 Label ▸ nilai
-                const arrowIdx = plain.indexOf('▸');
-                if (arrowIdx > 0 && plain.startsWith('🔹')) {
-                    const aKey = plain.slice(0, arrowIdx).replace(/^🔹\s*/, '').trim();
-                    const aVal = plain.slice(arrowIdx + 1).trim();
-                    if (aKey && aVal) { kvRows.push({ key: aKey, val: aVal }); continue; }
-                }
-                // Cek apakah baris adalah pasangan Label : Value
-                const colonIdx = plain.indexOf(':');
-                if (colonIdx > 0 && colonIdx <= 22 && !plain.startsWith('http')) {
-                    let rawKey = plain.slice(0, colonIdx)
-                        .replace(/^[🔸🔹👤🆔📦💰🌐🧾🎯💳🔥📝⏳📡🔐⚠️✅]+/u, '')
-                        .trim();
-                    const htmlColonIdx = line.indexOf(':');
-                    let valHtml = htmlColonIdx !== -1 ? line.slice(htmlColonIdx + 1).replace(/^<\/b>|^<\/code>/i, '').trim() : plain.slice(colonIdx + 1).trim();
-
-                    if (rawKey.toLowerCase() === 'status' || rawKey.toLowerCase().includes('select an executive')) {
-                        noteLines.push(plain);
-                    } else if (rawKey) {
-                        if (rawKey.toLowerCase() === 'normal price') rawKey = 'Normal';
-                        if (rawKey.toLowerCase() === 'your offer' || rawKey.toLowerCase() === 'buyer offer') rawKey = 'Offer';
-                        if (rawKey.toLowerCase() === 'target item' || rawKey.toLowerCase() === 'item added' || rawKey.toLowerCase() === 'order / type') rawKey = 'Item';
-                        if (rawKey.toLowerCase() === 'amount due' || rawKey.toLowerCase() === 'credited amount') rawKey = 'Amount';
-                        if (rawKey.toLowerCase() === 'invoice id') rawKey = 'Invoice';
-                        kvRows.push({ key: rawKey, val: valHtml.replace(/<[^>]+>/g, '').trim() });
-                    } else {
-                        noteLines.push(plain);
-                    }
-                } else {
-                    noteLines.push(plain);
+                if (p.credRows.some(r => /2fa/i.test(r.label))) {
+                    rows += '<tr><td colspan="2" class="xb-ntf-rich-center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>';
                 }
             }
-
-            if (!bannerHeading || bannerHeading.toUpperCase().includes('NEW STOCK ARRIVED')) {
-                bannerHeading = String(fallbackTitle || 'NOTIFICATION ALERT').replace(/\s*\(WEB\)/i, '').trim();
+            for (const n of p.notes) {
+                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${plain(n)}</td></tr>`;
             }
-
-            const headerBoxHtml = `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px;">
-                    <span style="font-size:0.74rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${xbEscHtmlSec(bannerHeading)}</span>
-                </div>
-            `;
-
-            const kvBoxHtml = kvRows.length > 0 ? `
-                <div class="xb-ntf-kv">
-                    ${kvRows.map(r => `
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0;width:100%;">
-                            <span style="color:var(--text-muted);font-weight:700;flex-shrink:0;">${xbEscHtmlSec(r.key)}</span>
-                            <span style="color:var(--text-primary);font-weight:700;text-align:right;min-width:0;flex:1;word-break:break-word;">${xbEscHtmlSec(r.val)}</span>
-                        </div>
-                    `).join('')}
-                </div>
-            ` : '';
-
-            const footerNotesHtml = noteLines.length > 0 ? `
-                <div style="margin-top:6px;font-size:0.63rem;color:var(--text-secondary);line-height:1.42;">
-                    ${noteLines.map(x => xbEscHtmlSec(x)).join('<br>')}
-                </div>
-            ` : '';
-
-            return headerBoxHtml + kvBoxHtml + footerNotesHtml;
+            if (p.status) {
+                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${plain(p.status)}</td></tr>`;
+            }
+            rows += `<tr><td class="xb-ntf-rich-label">🕐 Time</td><td class="xb-ntf-rich-value">${xbNotifTimeWib(tsMs)}</td></tr>`;
+            rows += '<tr><td colspan="2" class="xb-ntf-rich-center">🛡️ Engineered by Abie Haryatmo</td></tr>' +
+                '<tr><td colspan="2" class="xb-ntf-rich-center">🤝 Powered by XianBee-Tech</td></tr>' +
+                `<tr><td colspan="2" class="xb-ntf-rich-center">🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}" target="_blank" rel="noopener">XianBee-Tech (Web)</a></td></tr>`;
+            return `<table class="xb-ntf-rich"><tbody>${rows}</tbody></table>`;
         }
 
         function renderNotificationsList() {
@@ -23857,7 +23953,7 @@ function renderXbExBody(forceFull = false) {
                 return `
                     <div class="xb-ntf-card ${cardCls}">
                         ${topBarHtml}
-                        ${(isStockAlert || isFlashAlert) ? '' : formatWebNotifBodyToCleanCard(n.body, n.title)}
+                        ${(isStockAlert || isFlashAlert) ? '' : formatWebNotifBodyToCleanCard(n.body, n.title, getNotifTimestampMs(n))}
                         ${imgPreviewHtml}
                         ${actionBtnsHtml}
                     </div>
@@ -23999,7 +24095,7 @@ function renderXbExBody(forceFull = false) {
             await sendTelegramSilentPush(m.buyerId, remText, true);
 
             if (m.tgMsgIds) {
-                await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, '✅ Status: Reminder sent via Web App Store.', false);
+                await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, '✅ Status: Reminder sent via XianBee-Tech (Web).', false);
             }
 
             const newTitle = `🔔 REMINDED (${m.itemTitle.slice(0, 22)})`;
@@ -24119,32 +24215,19 @@ function renderXbExBody(forceFull = false) {
         }
 
         function buildAccountNotifCredsBlock(accObj) {
+            // Credential notif: hanya Username, Password, 2FA Recovery
+            // (tanpa email) untuk semua platform. Extra non-email
+            // (auth token/cookies/session) tetap disertakan.
             const p = String(accObj.platform || 'github').toLowerCase();
-            if (p === 'cex') {
-                const mailVal = (accObj.email && accObj.email !== '-') ? accObj.email : accObj.username;
-                const mailPass = (accObj.extraCred && accObj.extraCred !== '-') ? accObj.extraCred : accObj.password;
-                return '<blockquote>' +
-                    `CEX Email: <code>${xbEscHtmlSec(accObj.username)}</code>\n` +
-                    `CEX Pass: <code>${xbEscHtmlSec(accObj.password)}</code>\n` +
-                    `Outlook: <code>${xbEscHtmlSec(mailVal)}</code>\n` +
-                    `Mail Pass: <code>${xbEscHtmlSec(mailPass)}</code>` +
-                    (accObj.twofa && accObj.twofa !== '-' ? `\n2FA Key: <code>${xbEscHtmlSec(accObj.twofa)}</code>` : '') +
-                    '</blockquote>';
-            }
-            if (p === 'email') {
-                return '<blockquote>' +
-                    `Email: <code>${xbEscHtmlSec(accObj.username)}</code>\n` +
-                    `Password: <code>${xbEscHtmlSec(accObj.password)}</code>` +
-                    (accObj.twofa && accObj.twofa !== '-' ? `\n2FA Key: <code>${xbEscHtmlSec(accObj.twofa)}</code>` : '') +
-                    (accObj.extraCred && accObj.extraCred !== '-' ? `\nRecovery: <code>${xbEscHtmlSec(accObj.extraCred)}</code>` : '') +
-                    '</blockquote>';
-            }
             let lines = '<blockquote>' +
                 `Username: <code>${xbEscHtmlSec(accObj.username)}</code>\n` +
                 `Password: <code>${xbEscHtmlSec(accObj.password)}</code>\n` +
-                `2FA: <code>${xbEscHtmlSec(accObj.twofa || '-')}</code>`;
+                `2FA Recovery: <code>${xbEscHtmlSec(accObj.twofa || '-')}</code>`;
             if (p !== 'github' && accObj.extraCred && accObj.extraCred !== '-') {
-                lines += `\n${getVaultExtraCredLabel(p)}: <code>${xbEscHtmlSec(accObj.extraCred)}</code>`;
+                const extraLabel = getVaultExtraCredLabel(p);
+                if (!/e-?mail|outlook|mail/i.test(extraLabel)) {
+                    lines += `\n${extraLabel}: <code>${xbEscHtmlSec(accObj.extraCred)}</code>`;
+                }
             }
             return lines + '</blockquote>';
         }
@@ -24309,7 +24392,7 @@ function renderXbExBody(forceFull = false) {
                     `🔹 <code>Acc ID</code> ▸ <code>${fullAccId}</code>\n` +
                     `🔹 <code>Via</code> ▸ <b>🌐 Order by Web</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `🔐 <b>CREDENTIALS:</b>\n` +
+                    `🔐 <b>CREDENTIAL DETAIL</b>\n` +
                     `${buildAccountNotifCredsBlock(accObj)}\n\n` +
                     `✅ Status: Credentials auto-delivered. Please secure your account immediately!`
                 ) : (
@@ -24355,15 +24438,10 @@ function renderXbExBody(forceFull = false) {
                         `🔹 <code>Price</code> ▸ $${totalUsdt.toFixed(2)} USDT (Balance)\n` +
                         `🔹 <code>Acc ID</code> ▸ ${maskedAccId}\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `✅ Status: Balance deducted &amp; Credentials auto-delivered.\n` +
-                        `━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `🛡️ <b>Engineered by Abie Haryatmo</b>\n` +
-                        `🤝 <b>Powered by XianBee-Tech</b>\n` +
-                        `🌐 <b>Ordered via: Web App Store</b>\n` +
-                        `━━━━━━━━━━━━━━━━━━━━━━━`
+                        `✅ Status: Balance deducted &amp; Credentials auto-delivered.`
                     );
+                    // Publik cukup channel saja: kiriman channel otomatis masuk grup.
                     sendTelegramSilentPush(CHANNEL_ID, publicSingleLog, true);
-                    sendTelegramSilentPush(GROUP_ID, publicSingleLog, true);
                 }
             } else {
                 const unmaskedIdsList = unlockedAccounts.length > 0
@@ -24381,7 +24459,7 @@ function renderXbExBody(forceFull = false) {
                         `🔹 <code>Acc ID</code> ▸ <code>${a.category}-${a.username}</code>\n` +
                         `🔹 <code>Via</code> ▸ <b>🌐 Order by Web</b>\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `🔐 <b>CREDENTIALS:</b>\n` +
+                        `🔐 <b>CREDENTIAL DETAIL</b>\n` +
                         `${buildAccountNotifCredsBlock(a)}\n\n` +
                         `✅ Status: Credentials auto-delivered. Please secure your account immediately!`
                     );
@@ -24424,15 +24502,10 @@ function renderXbExBody(forceFull = false) {
                         `🔹 <code>Price</code> ▸ $${totalUsdt.toFixed(2)} USDT (Balance)\n` +
                         `🔹 <code>Acc ID</code> ▸ ${compactAccIds}\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `✅ Status: Balance deducted &amp; Credentials auto-delivered.\n` +
-                        `━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `🛡️ <b>Engineered by Abie Haryatmo</b>\n` +
-                        `🤝 <b>Powered by XianBee-Tech</b>\n` +
-                        `🌐 <b>Ordered via: Web App Store</b>\n` +
-                        `━━━━━━━━━━━━━━━━━━━━━━━`
+                        `✅ Status: Balance deducted &amp; Credentials auto-delivered.`
                     );
+                    // Publik cukup channel saja: kiriman channel otomatis masuk grup.
                     sendTelegramSilentPush(CHANNEL_ID, publicCartLog, true);
-                    sendTelegramSilentPush(GROUP_ID, publicCartLog, true);
                 }
             }
         }
@@ -26631,7 +26704,7 @@ function renderXbExBody(forceFull = false) {
                     `🔹 <code>Modal VIP</code> ▸ Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')} | <b>Profit:</b> <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
                     `🔹 <code>SN</code> ▸ <code>${json.sn || 'Processing'}</code>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `✅ Status: Order processed via Web App Store.`
+                    `✅ Status: Order processed via XianBee-Tech (Web).`
                 );
                 if (json.duplicate !== true) {
                     pushInWebNotification('buyer', `⚡ ${ord.brandName.toUpperCase()} (#${json.trx_id})`, buyerMsg);
@@ -32917,24 +32990,26 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             const plat=String(e.platform||'github').toLowerCase();
             const service=plat==='github'?`GitHub Year ${e.category||''}`.trim():`${plat.toUpperCase()} ${e.category||''}`.trim();
             const via=xbOrderedVia(e);
+            const sep='━'.repeat(29);
             const shareText=[
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-                '📦 ORDER COMPLETED',
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-                `🔹 Invoice ▸ ${xbShortInvoice(e.invoice)}`,
-                `🔹 Acc ID ▸ ${e.category||''}-${e.username||''}`,
-                `🔹 Service ▸ ${service}`,
-                `🔹 Ordered via ▸ ${via==='Web App Store'?'Web App Store':'@XianBeeTechStore_Bot'}`,
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-                '🔐 CREDENTIALS:',
-                xbCredLines(e).map(l => '> ' + l).join('\n'),
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-                '✅ Status: Credentials auto-delivered. Please secure your account immediately!',
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+                sep,
+                '🟢 ORDER COMPLETED 🟢',
+                sep,
+                `🧾 Invoice : ${xbShortInvoice(e.invoice)}`,
+                `🪪 Acc ID : ${e.category||''}-${e.username||''}`,
+                `🛠️ Service : ${service}`,
+                sep,
+                '🔐 CREDENTIAL DETAIL 🔐',
+                `👤 Username : ${e.username||''}`,
+                `🔑 Password : ${e.password||''}`,
+                ...(e.twofa && e.twofa!=='-' ? [`🛡️ 2FA Recovery : ${e.twofa}`] : []),
+                ...(e.twofa && e.twofa!=='-' ? ['📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.'] : []),
+                `🕐 Time : ${xbNotifTimeWib(Date.now())}`,
+                sep,
                 '🛡️ Engineered by Abie Haryatmo',
                 '🤝 Powered by XianBee-Tech',
-                (via==='Web App Store' ? '🌐 Ordered via: Web App Store' : '🤖 Ordered via: @XianBeeTechStore_Bot'),
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+                (via==='Web App Store' ? '🌐 Ordered via : XianBee-Tech (Web)' : '🤖 Ordered via : XianBee-Tech (Bot)'),
+                sep
             ].join('\n');
             // Credential tidak pernah masuk URL (history/log/referrer):
             // salin ke clipboard, user paste sendiri di Telegram.
@@ -34162,15 +34237,14 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     const r = await fetch(GSHEET_WEBHOOK_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
+                        body: JSON.stringify(Object.assign({
                             action: 'xb_notify_hub',
                             op: 'send_photo',
                             chat_id: String(admId),
                             photo_b64: window._walDepState.proofDataUrl || '',
-                            text: xbNotifStandardizeText(proofHtml, false),
                             with_footer: true,
                             reply_markup: inlineKb
-                        })
+                        }, xbNotifHubFields(proofHtml, false)))
                     });
                     const d = await r.json();
                     if (d && d.result && d.message_id) { tgMsgIdsMap[admId] = d.message_id; continue; }
@@ -34627,7 +34701,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                     `🔹 <code>Amount Received</code> ▸ <b>+$${amt.toFixed(2)} USDT</b>\n` +
                     `🔹 <code>Updated Balance</code> ▸ <b>${recNewBal.toFixed(2)} USDT</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `✅ Status: Balance received via Web App Store.`
+                    `✅ Status: Balance received via XianBee-Tech (Web).`
                 );
 
                 if (data.sender_notif) {
@@ -40261,7 +40335,7 @@ let _ghAgeCheckerResults = [];
                 openNotificationsModal();
                 switchNotifFeed('admin');
             } else if (cmd === 'test_tg_push') {
-                const testMsg = `🟢 <b>WEB STORE TELEMETRY TEST</b>\n🔹 <code>Source</code> ▸ Web App Store\n✅ Status: Connected to Admin DM, Group & Channel from XianBee Web Store!`;
+                const testMsg = `🟢 <b>WEB STORE TELEMETRY TEST</b>\n🔹 <code>Source</code> ▸ XianBee-Tech (Web)\n✅ Status: Connected to Admin DM, Group & Channel from XianBee Web Store!`;
                 ADMIN_IDS.forEach(id => sendTelegramSilentPush(id, testMsg, true));
                 pushInWebNotification('admin', '🟢 TELEMETRY TEST', testMsg);
                 showToast('Test notification sent to Admin Telegram DM & Web Feed!');
@@ -46778,15 +46852,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     const r = await fetch(GSHEET_WEBHOOK_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
+                        body: JSON.stringify(Object.assign({
                             action: 'xb_notify_hub',
                             op: 'send_photo',
                             chat_id: String(admId),
                             photo_b64: dataUrl || '',
-                            text: xbNotifStandardizeText(captionHtml, false),
                             with_footer: true,
                             reply_markup: inlineKb
-                        })
+                        }, xbNotifHubFields(captionHtml, false)))
                     });
                     const d = await r.json();
                     if (d && d.result && d.message_id) {
@@ -46942,7 +47015,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 await sendTelegramSilentPush(m.buyerId, okMsg, true);
 
                 if (m.tgMsgIds) {
-                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `✅ Status: Approved via Web App Store (+$${amt.toFixed(2)} USDT).`, true);
+                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `✅ Status: Approved via XianBee-Tech (Web) (+$${amt.toFixed(2)} USDT).`, true);
                 }
 
                 const newTitle = `✅ APPROVED IDR (${m.invId} • $${amt.toFixed(2)})`;
@@ -46999,7 +47072,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const rejPushId = await sendTelegramSilentPush(m.buyerId, rejMsg, true);
 
                 if (m.tgMsgIds) {
-                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `❌ Status: Rejected via Web App Store (declined).`, true);
+                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `❌ Status: Rejected via XianBee-Tech (Web) (declined).`, true);
                 }
 
                 const newTitle = `❌ REJECTED IDR (${m.invId})`;
@@ -50286,7 +50359,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     `🔹 <code>Modal</code> ▸ Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')} | <b>Profit:</b> <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
                     `🔹 <code>Target</code> ▸ <code>${ord.target}</code>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `✅ Status: SMM order dispatched via Web App Store.`
+                `✅ Status: SMM order dispatched via XianBee-Tech (Web).`
                 );
                 if (json.duplicate !== true) {
                     pushInWebNotification('buyer', `🚀 ${ord.platName.toUpperCase()} BOOST (#${json.smm_order_id})`, buyerNotif);
@@ -52106,7 +52179,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 await sendTelegramSilentPush(m.buyerId, msgBuyer, true, buyerKb);
 
                 if (m.tgMsgIds) {
-                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `✅ Status: Approved via Web App Store ($${dealUsdt.toFixed(2)} USDT).`, false);
+                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `✅ Status: Approved via XianBee-Tech (Web) ($${dealUsdt.toFixed(2)} USDT).`, false);
                 }
 
                 const newTitle = `✅ ACCEPTED (${m.negoId} • $${dealUsdt.toFixed(2)})`;
@@ -52167,7 +52240,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 await sendTelegramSilentPush(m.buyerId, msgBuyer, true, buyerKb);
 
                 if (m.tgMsgIds) {
-                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `⏳ Status: Countered via Web App Store ($${cntUsdt.toFixed(2)} USDT).`, false);
+                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `⏳ Status: Countered via XianBee-Tech (Web) ($${cntUsdt.toFixed(2)} USDT).`, false);
                 }
 
                 const newTitle = `⚡ COUNTERED (${m.negoId} • $${cntUsdt.toFixed(2)})`;
@@ -52214,7 +52287,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 await sendTelegramSilentPush(m.buyerId, msgBuyer, true);
 
                 if (m.tgMsgIds) {
-                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `❌ Status: Declined via Web App Store.`, false);
+                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `❌ Status: Declined via XianBee-Tech (Web).`, false);
                 }
 
                 const newTitle = `❌ DECLINED (${m.negoId})`;
@@ -55262,7 +55335,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `🔹 <code>Contact</code> ▸ <code>${contact}</code>\n` +
                 `🔹 <code>Database</code> ▸ Synced to Sheet2 & Sheet4 CRM\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `✅ Status: Account registered via Web App Store.`
+                `✅ Status: Account registered via XianBee-Tech (Web).`
             );
             xbOtpStep = 'form';
             ['xbOtpPanel', 'xbOtpDonePanel'].forEach(function (id) {
@@ -55677,7 +55750,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         `🔹 <code>Contact</code> ▸ <code>${contact}</code>\n` +
                         `🔹 <code>Database</code> ▸ Synced to Sheet2 & Sheet4 CRM\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `✅ Status: Account registered via Web App Store.`
+                `✅ Status: Account registered via XianBee-Tech (Web).`
                     );
                     ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
                     pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `🔹 <code>Account</code> ▸ <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>)\n✅ Status: Cloud account active and synced with Google Cloud Vault.`);
