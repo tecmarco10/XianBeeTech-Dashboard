@@ -21788,6 +21788,7 @@ function renderXbExBody(forceFull = false) {
                 }
                 if (action === 'web_nego_offer') return sub === 'create' || sub === 'get' || sub === 'decide';
                 if (action === 'xb_cart_presence') return sub === 'push';
+                if (action === 'xb_cart_alert') return true;
                 if (action === 'web_user_avatar') {
                     return String((payloadObj && payloadObj.mode) || 'pull').toLowerCase() !== 'pull';
                 }
@@ -24137,7 +24138,7 @@ function renderXbExBody(forceFull = false) {
         }
 
         // Fire complete Notification Flow for ADD_TO_CART with Double-Line Header & Aligned Colons
-        async function triggerCartAlertNotifications(itemTitle, priceUsdt) {
+        async function triggerCartAlertNotifications(itemTitle, priceUsdt, accId = '') {
             const dispUser = currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`;
             const actionKey = `REM_CART_${Date.now()}`;
             const cartAlertHtml = [
@@ -24165,17 +24166,30 @@ function renderXbExBody(forceFull = false) {
             const notifId = pushInWebNotification('admin', '🛒 REAL-TIME CART ALERT (WEB)', cartAlertHtml, remMeta);
             pushInWebNotification('buyer', '🛒 ADDED TO CART (WEB)', cartAlertHtml);
 
-            const safeRef = String(itemTitle).replace(/[^a-zA-Z0-9\-]/g, '').slice(0, 18) || 'CART';
-            const remInlineKb = {
-                inline_keyboard: [
-                    [{ text: '🔔 Remind Buyer to Checkout', callback_data: `admrem_cart_${currentUserId}_${safeRef}` }]
-                ]
-            };
-
+            // DM admin dikirim BACKEND (xb_cart_alert, sesi buyer +
+            // validasi stok/harga server + dedupe uid+akun), bukan
+            // silent push web: buyer asli tidak punya admin secret
+            // di sessionStorage sehingga jalur lama selalu berhenti
+            // sebelum terkirim. Tanpa accId akun (jasa/boost/on-
+            // demand) belum ada validasi harga server, jadi hanya
+            // notif in-web seperti sebelumnya.
             const tgMsgIdsMap = {};
-            for (const admId of ADMIN_IDS) {
-                const mid = await sendTelegramSilentPush(admId, cartAlertHtml, true, remInlineKb);
-                if (mid) tgMsgIdsMap[admId] = mid;
+            if (accId) {
+                try {
+                    const _caRes = await fetch(GSHEET_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'xb_cart_alert',
+                            acc_id: String(accId),
+                            item_name: String(itemTitle || '').slice(0, 80)
+                        })
+                    });
+                    const _caData = await _caRes.json().catch(() => null);
+                    if (_caData && _caData.tg_msg_ids) {
+                        Object.assign(tgMsgIdsMap, _caData.tg_msg_ids);
+                    }
+                } catch (eCartAlert) {}
             }
             attachTgMsgIdsToAdminNotif(notifId, tgMsgIdsMap);
         }
@@ -27987,7 +28001,7 @@ function renderXbExBody(forceFull = false) {
             });
             updateCartUI();
             showToast(`${acc.username} added to Cart!`);
-            triggerCartAlertNotifications(itemTitle, prc);
+            triggerCartAlertNotifications(itemTitle, prc, accId);
         }
 
         function openInPageDigitalVault(catKey) {
@@ -30380,8 +30394,8 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             updateCartUI();
             showToast(`@${acc.username} added to Cart!`);
 
-            // Silently send Real-Time Cart Alert to Telegram Admin DM + Web Notification Feed!
-            triggerCartAlertNotifications(itemTitle, prc);
+            // Real-Time Cart Alert: DM admin via backend + Web Notification Feed!
+            triggerCartAlertNotifications(itemTitle, prc, accId);
         }
 
         function buySpecificAccountNow(acc, yrKey) {
@@ -44973,7 +44987,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             updateCartUI();
             closeModal('directOrderModal');
             showToast('Added to Shopping Cart!');
-            triggerCartAlertNotifications(ord.title, ord.usdt);
+            triggerCartAlertNotifications(ord.title, ord.usdt,
+                ord.isAccount ? String(modalProduct.id || '') : '');
         }
 
         function executeDirectPayment(method) {
@@ -52038,17 +52053,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `⏳ Status: Select an executive action below.`
             ].join('\n');
 
-            const adminInlineKeyboard = {
-                inline_keyboard: [
-                    [
-                        { text: `✅ Accept ($${offerUsdt.toFixed(2)})`, callback_data: `admnego_acc_${negoId}` },
-                        { text: `❌ Decline`, callback_data: `admnego_rej_${negoId}` }
-                    ],
-                    [
-                        { text: `✍️ Counter Offer`, callback_data: `admnego_cnt_${negoId}` }
-                    ]
-                ]
-            };
+            // DM admin INCOMING PRICE OFFER (keyboard admnego_*) +
+            // DM buyer OFFER SUBMITTED dikirim BACKEND sesudah offer
+            // tersimpan (web_nego_offer create). Silent push web
+            // lama butuh admin secret di sessionStorage yang tidak
+            // pernah dimiliki buyer asli, jadi alert tidak terkirim.
 
             const offerMeta = {
                 type: 'nego',
@@ -52067,14 +52076,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             pushInWebNotification('buyer', `🤝 OFFER SUBMITTED (${negoId})`, buyerOfferMsg);
             const notifId = pushInWebNotification('admin', `🤝 INCOMING OFFER (${negoId})`, adminOfferMsg, offerMeta);
-            sendTelegramSilentPush(currentUserId, buyerOfferMsg, true);
-
-            const tgMsgIdsMap = {};
-            for (const admId of ADMIN_IDS) {
-                const mid = await sendTelegramSilentPush(admId, adminOfferMsg, true, adminInlineKeyboard);
-                if (mid) tgMsgIdsMap[admId] = mid;
-            }
-            attachTgMsgIdsToAdminNotif(notifId, tgMsgIdsMap);
 
             // Register offer di Cloud (Kode.gs) supaya Admin bisa langsung Accept/Decline/Counter di Telegram Bot!
             // busy = offer belum tersimpan: retry offer yang SAMA terbatas;
@@ -52091,8 +52092,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     item_name: cleanItemName,
                     orig_price: Number(origPrice.toFixed(2)),
                     offer_usdt: Number(offerUsdt.toFixed(2)),
-                    note: note,
-                    tg_msg_ids: tgMsgIdsMap
+                    note: note
                 };
                 let _negoData = null;
                 for (let _negoTry = 0; _negoTry < 4; _negoTry++) {
@@ -52106,8 +52106,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     showToast(window.xbStatusText('negoBusy'));
                     await new Promise(r => setTimeout(r, 1200 * (_negoTry + 1)));
                 }
+                if (_negoData && _negoData.offer && _negoData.offer.tg_msg_ids) {
+                    // ID pesan DM admin dari backend, untuk edit
+                    // sinkron saat admin memutuskan dari web.
+                    attachTgMsgIdsToAdminNotif(notifId, _negoData.offer.tg_msg_ids);
+                }
                 if (_negoData && _negoData.result === false && _negoData.busy !== true && _negoData.error) {
+                    // Server menolak tegas: offer tidak tersimpan dan
+                    // alert tidak terkirim, jangan klaim terkirim.
                     showToast('⚠️ ' + String(_negoData.error));
+                    return;
                 }
             } catch (eNegoSync) {}
 
