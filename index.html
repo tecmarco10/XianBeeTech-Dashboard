@@ -20452,7 +20452,7 @@ function renderXbExBody(forceFull = false) {
             async function xbNotifLabDispatchTemplate(tpl) {
                 const buyer = xbExGetBuyerIdentity();
                 const labRaw = _xbLabBox(tpl.title, tpl.rows, tpl.note, !!tpl.worker);
-                const labIsPublic = /channel|public/i.test(tpl.name || '');
+                const labIsPublic = /channel|public|group/i.test(tpl.name || '');
                 const labHub = xbNotifHubFields(labRaw, labIsPublic);
                 const tgHtml = labHub.text;
                 const webTitle = tpl.title.replace(/<[^>]+>/g, '');
@@ -22710,14 +22710,65 @@ function renderXbExBody(forceFull = false) {
             return out;
         }
 
-        // Footer SATU sel colspan=2 rata tengah, 3 baris <br> (templat
-        // terkunci satu kotak): baris terpanjang Ordered via mengunci
-        // lebar tabel full setara garis ━29 DM / ━23 channel + tombol,
-        // termasuk notif pendek. Jangan dipecah jadi 3 <tr> lagi.
+        // Footer SATU sel colspan=2 rata tengah, 3 baris <br> tanpa
+        // garis pemisah antarbaris (templat terkunci satu kotak).
+        // Jangan dipecah jadi 3 <tr> lagi. Catatan lebar: sel colspan
+        // judul/footer TIDAK memaksa tabel full di Telegram (isi
+        // pendek = tabel menyempit kalah dari tombol, bukti video
+        // Abie); lebar dipaksa xbNotifWidthPad di sel nilai Time.
         function xbNotifFooterRowsRich() {
             return '<tr><td colspan="2" align="center">🛡️ Engineered by Abie Haryatmo<br>' +
                 '🤝 Powered by XianBee-Tech<br>' +
                 `🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}">XianBee-Tech (Web)</a></td></tr>`;
+        }
+
+        // Taksiran lebar rich (konstanta sama backend satu-kotak
+        // xbRichEstWidth_/xbRichWidthPad_): teks tabel +-0,82x teks
+        // paragraf, &nbsp; +-0,25em, garis ━ +-0,62em per karakter.
+        // Kalibrasi final dari screenshot dummy HP bila kurang/lebih.
+        function xbNotifEstWidth(html) {
+            const t = String(html || '').replace(/<[^>]+>/g, '');
+            let w = 0;
+            for (let i = 0; i < t.length; i++) {
+                const c = t.charCodeAt(i), ch = t.charAt(i);
+                if (c >= 0xD800 && c <= 0xDBFF) { w += 1.15; i++; }
+                else if (c === 0xFE0F) { /* variation selector: 0 */ }
+                else if (ch === '━') w += 0.62;
+                else if (ch === ' ') w += 0.28;
+                else if (/[A-Z]/.test(ch)) w += 0.68;
+                else if (/[a-z]/.test(ch)) w += 0.5;
+                else if (/[0-9]/.test(ch)) w += 0.56;
+                else if (c > 0x2000) w += 0.9;
+                else w += 0.34;
+            }
+            return w;
+        }
+        // Pad &nbsp; tak terlihat di sel nilai Time (rich saja,
+        // fallback teks bersih) supaya tabel pendek full selebar
+        // garis ━29 DM / ━23 channel-grup = selebar tombol.
+        function xbNotifWidthPad(p, sepLen, timeText) {
+            const target = sepLen * 0.62;
+            let longest = xbNotifEstWidth(p.title) * 0.82 + 1.1;
+            const footer = xbNotifEstWidth('🌐 Ordered via : XianBee-Tech (Web)') * 0.82 + 1.1;
+            if (footer > longest) longest = footer;
+            const rows = p.rows.concat(p.credRows,
+                [{ label: 'Time', value: timeText }]);
+            for (const r of rows) {
+                const w = (xbNotifEstWidth(r.label) + 1.4 +
+                    xbNotifEstWidth(r.value)) * 0.82 + 2.2;
+                if (w > longest) longest = w;
+            }
+            if (p.credRows.length) {
+                const w = xbNotifEstWidth('🔐 CREDENTIAL DETAIL 🔐') * 0.82 + 1.1;
+                if (w > longest) longest = w;
+            }
+            for (const n of p.notes.concat(p.status ? [p.status] : [])) {
+                const w = xbNotifEstWidth(n) * 0.82 + 1.1;
+                if (w > longest) longest = w;
+            }
+            if (longest >= target) return '';
+            const n = Math.min(60, Math.ceil((target - longest) / (0.25 * 0.82)));
+            return '&nbsp;'.repeat(n);
         }
 
         // Keluaran utama: rich table HTML (sendRichMessage).
@@ -22730,12 +22781,12 @@ function renderXbExBody(forceFull = false) {
             if (opts && opts.stripStatus) p.status = '';
             let body = `<tr><td colspan="2" align="center"><b>${p.title}</b></td></tr>`;
             for (const r of p.rows) {
-                body += `<tr><td>${xbNotifLabelIcon(r.label)} ${r.label}</td><td>${r.value}</td></tr>`;
+                body += `<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`;
             }
             if (p.credRows.length) {
                 body += '<tr><td colspan="2" align="center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>';
                 for (const r of p.credRows) {
-                    body += `<tr><td>${xbNotifLabelIcon(r.label)} ${r.label}</td><td>${r.value}</td></tr>`;
+                    body += `<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`;
                 }
                 if (p.credRows.some(r => /2fa/i.test(r.label))) {
                     body += '<tr><td colspan="2" align="center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>';
@@ -22747,7 +22798,8 @@ function renderXbExBody(forceFull = false) {
             if (p.status) {
                 body += `<tr><td colspan="2" align="center">${p.status}</td></tr>`;
             }
-            body += `<tr><td>🕐 Time</td><td>${xbNotifTimeWib(opts && opts.tsMs)}</td></tr>`;
+            const timeText = xbNotifTimeWib(opts && opts.tsMs);
+            body += `<tr><td align="left">🕐 Time</td><td align="left">${timeText}${xbNotifWidthPad(p, isPublicDest ? 23 : 29, timeText)}</td></tr>`;
             body += xbNotifFooterRowsRich();
             return `${sep}\n<table bordered>${body}</table>\n${sep}`;
         }
@@ -22800,7 +22852,7 @@ function renderXbExBody(forceFull = false) {
             // Hub hanya menerima pemanggil bersecret tepercaya (server);
             // sesi buyer biasa tidak broadcast sebagai bot toko.
             if (!getAdminSecret()) return null;
-            const isPublicDest = (String(chatId) === String(CHANNEL_ID) || String(chatId) === String(GROUP_ID));
+            const isPublicDest = String(chatId).startsWith('-'); // grup/channel mana pun garis 23, DM 29
             if (isPublicDest && localStorage.getItem('xb_public_notifs_on') === 'false') {
                 return null;
             }
