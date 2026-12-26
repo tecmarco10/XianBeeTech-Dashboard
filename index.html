@@ -3050,6 +3050,7 @@
         .xb-ntf-rich-code { user-select: all; }
         .xb-ntf-rich-center { text-align: center !important; color: var(--text-secondary); }
         .xb-ntf-rich a { color: inherit; font-weight: 800; }
+        .xb-ntf-sep { text-align: center; white-space: nowrap; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; color: var(--text-muted); line-height: 1.35; }
         .xb-ntf-stock-acc { background: var(--bg-input); border: 1px solid var(--ex-hairline); border-radius: 10px; padding: 8px 9px; display: flex; flex-direction: column; gap: 6px; }
 
         /* =========================================================
@@ -22580,8 +22581,108 @@ function renderXbExBody(forceFull = false) {
         // maupun kartu in-web. 🔹 di body internal hanya penanda
         // baris yang diparse xbNotifParse, tidak pernah keluar apa
         // adanya. Label tak dikenal jatuh ke 📋, bukan biru generik.
+
+        // No-wrap tabel (Abie 2026-12-26): label kanonis pendek
+        // <=13 char, label/nilai pendek/footer nbsp satu baris,
+        // prosa panjang dipecah baris pendek makna utuh, credential
+        // code utuh tap-copy (code sangat panjang jadi colspan).
+        const XB_NOTIF_LABEL_CANON = {
+            'inventory id': 'Stock ID', 'id inventori': 'Stock ID',
+            'your balance': 'Balance', 'saldo anda': 'Saldo',
+            'remaining balance': 'Balance', 'new wallet balance': 'New Balance',
+            'old balance': 'Old Balance', 'security policy': 'Security',
+            'kebijakan keamanan': 'Keamanan', 'important notes': 'Note',
+            'catatan penting': 'Catatan', 'est. completion': 'Est. Done',
+            'next account': 'Next Acc', 'target user id': 'User ID',
+            'total price': 'Price', 'normal price': 'Price',
+            'standard price': 'Price', 'destination': 'Dest',
+            'active buyers / depositors': 'Buyers',
+            'total users synced (sheet4)': 'Synced',
+            '2fa recovery': '2FA Recovery'
+        };
+        function xbNotifCanonLabel(label) {
+            let lab = String(label || '').replace(/\s+/g, ' ').trim().replace(/:$/, '');
+            const hit = XB_NOTIF_LABEL_CANON[lab.toLowerCase()];
+            if (hit) return hit;
+            lab = lab.replace(/\s*\([^)]*\)\s*$/, '').trim();
+            if (lab.length <= 13) return lab;
+            let l2 = lab.replace(/ \/ /g, '/')
+                .replace(/Completion/g, 'Done').replace(/Inventory/g, 'Stock')
+                .replace(/^Remaining /, '').replace(/^Your /, '')
+                .replace(/Account/g, 'Acc').replace(/Destination/g, 'Dest');
+            if (l2.length <= 13) return l2;
+            if (l2.includes('/')) {
+                const first = l2.split('/')[0].trim();
+                if (first && first.length <= 13) return first;
+            }
+            const words = l2.split(' ');
+            while (words.length > 1 && words.join(' ').length > 13) words.pop();
+            return words.join(' ').slice(0, 13).trim();
+        }
+        function xbNotifPlainLen(html) {
+            return String(html || '').replace(/<[^>]+>/g, '')
+                .replace(/&nbsp;/g, ' ').trim().length;
+        }
+        function xbNotifNbspOutside(htmlText, maxPlain) {
+            const s = String(htmlText || '');
+            if (xbNotifPlainLen(s) > (maxPlain || 30)) return s;
+            let depth = 0;
+            return s.split(/(<[^>]+>)/).map(part => {
+                if (part.startsWith('<')) {
+                    if (/^<(code|a)\b/i.test(part)) depth++;
+                    else if (/^<\/(code|a)>/i.test(part)) depth = Math.max(0, depth - 1);
+                    return part;
+                }
+                return depth ? part : part.replace(/ /g, '&nbsp;');
+            }).join('');
+        }
+        function xbNotifWrapProse(htmlText, width) {
+            const s = String(htmlText || '').trim();
+            const w = width || 26;
+            if (xbNotifPlainLen(s) <= w) return xbNotifNbspOutside(s, w + 4);
+            if (/<code/i.test(s)) return s; // code utuh tap-copy
+            let depth = 0, lineLen = 0;
+            const out = [];
+            for (const part of s.split(/(<[^>]+>)/)) {
+                if (part.startsWith('<')) {
+                    if (/^<(code|a)\b/i.test(part)) depth++;
+                    else if (/^<\/(code|a)>/i.test(part)) depth = Math.max(0, depth - 1);
+                    if (/^<br/i.test(part)) lineLen = 0;
+                    out.push(part); continue;
+                }
+                if (depth) { out.push(part); lineLen += part.length; continue; }
+                for (const word of part.split(/(\s+)/)) {
+                    if (!word) continue;
+                    if (/^\s+$/.test(word)) {
+                        if (lineLen && lineLen < w) { out.push(' '); lineLen++; }
+                        continue;
+                    }
+                    if (lineLen && lineLen + word.length > w) {
+                        while (out.length && out[out.length - 1] === ' ') out.pop();
+                        out.push('<br>'); lineLen = 0;
+                    }
+                    out.push(word); lineLen += word.length;
+                }
+            }
+            return out.join('').trim();
+        }
+        function xbNotifShortTitleText(text) {
+            const known = { 'ACCOUNT CREATION FAILED': 'CREATE FAILED',
+                'NEW GITHUB BOOST TASK': 'BOOST TASK',
+                'PROVIDER ORDER RECONCILIATION': 'RECONCILIATION',
+                'DEPOSIT MANUAL REVIEW': 'MANUAL REVIEW' };
+            let t = String(text || '').replace(/\s+/g, ' ').trim();
+            if (known[t.toUpperCase()]) return known[t.toUpperCase()];
+            if (t.length <= 24) return t;
+            const words = t.split(' ');
+            while (words.length > 1 && words.join(' ').length > 24) words.pop();
+            return words.join(' ');
+        }
+
         function xbNotifLabelIcon(label) {
             const l = String(label || '').toLowerCase().trim();
+            if (/^stock id$/.test(l)) return '🆔';
+            if (/security|keamanan/.test(l)) return '🛡️';
             if (/2fa|recovery|session|cookies/.test(l)) return '🛡️';
             if (/password|kata sandi|pass$|pin|pair key|auth token|^token$/.test(l)) return '🔑';
             if (/tx hash|hash|pay link|tunnel/.test(l)) return '🔗';
@@ -22646,7 +22747,12 @@ function renderXbExBody(forceFull = false) {
             'IDR PAYMENT PROOF RECEIVED': '📸 PAYMENT PROOF 📸',
             'IDR PAYMENT PROOF': '📸 PAYMENT PROOF 📸',
             'NEW STOCK ALERT': '🆕 NEW STOCK ALERT 🆕',
-            'FLASH SALE ALERT': '⚡ FLASH SALE ALERT ⚡'
+            'FLASH SALE ALERT': '⚡ FLASH SALE ALERT ⚡',
+            'INVOICE DETAILS': '🧾 INVOICE DETAILS 🧾',
+            'DETAIL TAGIHAN': '🧾 DETAIL TAGIHAN 🧾',
+            'ACCOUNT CREATION FAILED': '❌ CREATE FAILED ❌',
+            'NEW GITHUB BOOST TASK': '🚀 BOOST TASK 🚀',
+            'DEPOSIT MANUAL REVIEW': '⚠️ MANUAL REVIEW ⚠️'
         };
 
         function xbNotifNormalizeTitle(rawTitle) {
@@ -22659,7 +22765,7 @@ function renderXbExBody(forceFull = false) {
             let symbol = lead ? lead[1].trim() : '';
             let text = lead ? plain.slice(lead[0].length).trim() : plain;
             if (symbol && text.endsWith(symbol)) text = text.slice(0, -symbol.length).trim();
-            text = text.replace(/\s+/g, ' ').trim().toUpperCase();
+            text = xbNotifShortTitleText(text.replace(/\s+/g, ' ').trim().toUpperCase());
             if (XB_NOTIF_TITLE_MAP[text]) return XB_NOTIF_TITLE_MAP[text];
             // Simbol judul biru generik lama (💠/🔹/🔷) tidak keluar lagi.
             if (!symbol || /^(💠|🔹|🔷|🔸|🔶)$/.test(symbol)) symbol = '🔔';
@@ -22709,7 +22815,7 @@ function renderXbExBody(forceFull = false) {
                 // xbNotifLabelIcon sesuai isi labelnya).
                 const rowMatch = line.match(/^(?:🔹|💠|🔷|🔸|🔶)\s*(?:<code>)?([^<▸]+?)(?:<\/code>)?\s*▸\s*(.*)$/);
                 if (rowMatch && !inCred) {
-                    const label = rowMatch[1].trim();
+                    const label = xbNotifCanonLabel(rowMatch[1].trim());
                     const value = rowMatch[2].trim();
                     if (/^(via|source|ordered via)$/i.test(label)) continue;
                     if (/^time$/i.test(label)) continue;
@@ -22731,7 +22837,7 @@ function renderXbExBody(forceFull = false) {
                 // Baris generik lama: (emoji) Label: nilai
                 const genMatch = plain.match(/^(?:[^\p{L}\p{N}\s]{1,3}\s*)?([A-Za-z][A-Za-z0-9 \/&\-]{1,23}):\s+(.+)$/u);
                 if (genMatch && (out.title || fallbackTitle) && !/^(note|http|https)$/i.test(genMatch[1].trim())) {
-                    const gLabel = genMatch[1].trim();
+                    const gLabel = xbNotifCanonLabel(genMatch[1].trim());
                     if (/^(via|source|ordered via|time)$/i.test(gLabel)) continue;
                     if (/e-?mail|outlook/i.test(gLabel) && /credential|username|password/i.test(plain)) continue;
                     out.rows.push({ label: gLabel, value: genMatch[2].trim() });
@@ -22754,9 +22860,9 @@ function renderXbExBody(forceFull = false) {
         // pendek = tabel menyempit kalah dari tombol, bukti video
         // Abie); lebar dipaksa xbNotifWidthPad di sel nilai Time.
         function xbNotifFooterRowsRich() {
-            return '<tr><td colspan="2" align="center">🛡️ Engineered by Abie Haryatmo<br>' +
-                '🤝 Powered by XianBee-Tech<br>' +
-                `🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}">XianBee-Tech (Web)</a></td></tr>`;
+            return '<tr><td colspan="2" align="center">🛡️ Engineered&nbsp;by&nbsp;Abie&nbsp;Haryatmo<br>' +
+                '🤝 Powered&nbsp;by&nbsp;XianBee-Tech<br>' +
+                `🌐 Ordered&nbsp;via&nbsp;:&nbsp;<a href="${XB_NOTIF_WEB_URL}">XianBee-Tech&nbsp;(Web)</a></td></tr>`;
         }
 
         // Taksiran lebar rich (konstanta sama backend satu-kotak
@@ -22764,7 +22870,7 @@ function renderXbExBody(forceFull = false) {
         // paragraf, &nbsp; +-0,25em, garis ━ +-0,62em per karakter.
         // Kalibrasi final dari screenshot dummy HP bila kurang/lebih.
         function xbNotifEstWidth(html) {
-            const t = String(html || '').replace(/<[^>]+>/g, '');
+            const t = String(html || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
             let w = 0;
             for (let i = 0; i < t.length; i++) {
                 const c = t.charCodeAt(i), ch = t.charAt(i);
@@ -22791,8 +22897,9 @@ function renderXbExBody(forceFull = false) {
             const rows = p.rows.concat(p.credRows,
                 [{ label: 'Time', value: timeText }]);
             for (const r of rows) {
-                const w = (xbNotifEstWidth(r.label) + 1.4 +
-                    xbNotifEstWidth(r.value)) * 0.82 + 2.2;
+                const vw = Math.max(...xbNotifWrapProse(r.value, 24)
+                    .split(/<br\s*\/?>/i).map(x => xbNotifEstWidth(x)));
+                const w = (xbNotifEstWidth(r.label) + 1.4 + vw) * 0.82 + 2.2;
                 if (w > longest) longest = w;
             }
             if (p.credRows.length) {
@@ -22804,7 +22911,7 @@ function renderXbExBody(forceFull = false) {
                 if (w > longest) longest = w;
             }
             if (longest >= target) return '';
-            const n = Math.min(60, Math.ceil((target - longest) / (0.25 * 0.82)));
+            const n = Math.min(40, Math.ceil((target - longest) / (0.25 * 0.82))); // cap: kolom nilai jangan menekan label
             return '&nbsp;'.repeat(n);
         }
 
@@ -22816,29 +22923,37 @@ function renderXbExBody(forceFull = false) {
                 p.status = String(opts.statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
             }
             if (opts && opts.stripStatus) p.status = '';
-            let body = `<tr><td colspan="2" align="center"><b>${p.title}</b></td></tr>`;
+            let body = `<tr><td colspan="2" align="center"><b>${String(p.title).replace(/ /g, '&nbsp;')}</b></td></tr>`;
             for (const r of p.rows) {
-                body += `<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`;
+                if (/<code/i.test(r.value) && xbNotifPlainLen(r.value) > 30) {
+                    body += `<tr><td colspan="2" align="left">${xbNotifLabelIcon(r.label)} ${xbNotifNbspOutside(r.label)}<br>${r.value}</td></tr>`;
+                } else {
+                    body += `<tr><td align="left">${xbNotifLabelIcon(r.label)}&nbsp;${xbNotifNbspOutside(r.label)}</td><td align="left">${xbNotifWrapProse(r.value, 24)}</td></tr>`;
+                }
             }
             if (p.credRows.length) {
-                body += '<tr><td colspan="2" align="center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>';
+                body += '<tr><td colspan="2" align="center"><b>🔐&nbsp;CREDENTIAL&nbsp;DETAIL&nbsp;🔐</b></td></tr>';
                 for (const r of p.credRows) {
-                    body += `<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`;
+                    if (xbNotifPlainLen(r.value) > 30) {
+                        body += `<tr><td colspan="2" align="left">${xbNotifLabelIcon(r.label)} ${xbNotifNbspOutside(r.label)}<br>${r.value}</td></tr>`;
+                    } else {
+                        body += `<tr><td align="left">${xbNotifLabelIcon(r.label)}&nbsp;${xbNotifNbspOutside(r.label)}</td><td align="left">${r.value}</td></tr>`;
+                    }
                 }
                 if (p.credRows.some(r => /2fa/i.test(r.label))) {
-                    body += '<tr><td colspan="2" align="center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>';
+                    body += '<tr><td colspan="2" align="center">📝 Note: Open 2fa.cn<br>and paste your<br>2FA Recovery key<br>to get the login code.</td></tr>';
                 }
             }
             for (const n of p.notes) {
-                body += `<tr><td colspan="2" align="center">${n}</td></tr>`;
+                body += `<tr><td colspan="2" align="center">${xbNotifWrapProse(n, 28)}</td></tr>`;
             }
             if (p.status) {
-                body += `<tr><td colspan="2" align="center">${p.status}</td></tr>`;
+                body += `<tr><td colspan="2" align="center">${xbNotifWrapProse(p.status, 28)}</td></tr>`;
             }
             const timeText = xbNotifTimeWib(opts && opts.tsMs);
-            body += `<tr><td align="left">🕐 Time</td><td align="left">${timeText}${xbNotifWidthPad(p, isPublicDest ? 23 : 29, timeText)}</td></tr>`;
+            body += `<tr><td align="left">🕐&nbsp;Time</td><td align="left">${xbNotifNbspOutside(timeText)}${xbNotifWidthPad(p, isPublicDest ? 23 : 29, timeText)}</td></tr>`;
             body += xbNotifFooterRowsRich();
-            return `${sep}\n<table bordered>${body}</table>\n${sep}`;
+            return `<p>${sep}</p><table bordered>${body}</table><p>${sep}</p>`;
         }
 
         // Fallback teks klasik (rich gagal / caption foto): struktur
@@ -23759,33 +23874,43 @@ function renderXbExBody(forceFull = false) {
         function formatWebNotifBodyToCleanCard(rawBody, fallbackTitle = '', tsMs = 0) {
             const p = xbNotifParse(rawBody, fallbackTitle);
             const plain = v => xbEscHtmlSec(String(v || '').replace(/<[^>]+>/g, '').trim());
-            let rows = `<tr><td colspan="2" class="xb-ntf-rich-title">${plain(p.title)}</td></tr>`;
+            const wrapPlain = (v, w) => xbNotifWrapProse(plain(v), w);
+            let rows = `<tr><td colspan="2" class="xb-ntf-rich-title">${plain(p.title).replace(/ /g, '&nbsp;')}</td></tr>`;
             for (const r of p.rows) {
-                rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value">${plain(r.value)}</td></tr>`;
+                if (plain(r.value).length > 30 && /<code/i.test(r.value)) {
+                    rows += `<tr><td colspan="2" class="xb-ntf-rich-value">${xbNotifLabelIcon(r.label)} ${wrapPlain(r.label, 13)}<br><span class="xb-ntf-rich-code">${plain(r.value)}</span></td></tr>`;
+                } else {
+                    rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)}&nbsp;${wrapPlain(r.label, 13)}</td><td class="xb-ntf-rich-value">${wrapPlain(r.value, 24)}</td></tr>`;
+                }
             }
             if (p.credRows.length) {
-                rows += '<tr><td colspan="2" class="xb-ntf-rich-center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>';
+                rows += '<tr><td colspan="2" class="xb-ntf-rich-center"><b>🔐&nbsp;CREDENTIAL&nbsp;DETAIL&nbsp;🔐</b></td></tr>';
                 for (const r of p.credRows) {
-                    rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value xb-ntf-rich-code">${plain(r.value)}</td></tr>`;
+                    if (plain(r.value).length > 30) {
+                        rows += `<tr><td colspan="2" class="xb-ntf-rich-value">${xbNotifLabelIcon(r.label)} ${wrapPlain(r.label, 13)}<br><span class="xb-ntf-rich-code">${plain(r.value)}</span></td></tr>`;
+                    } else {
+                        rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)}&nbsp;${wrapPlain(r.label, 13)}</td><td class="xb-ntf-rich-value xb-ntf-rich-code">${plain(r.value)}</td></tr>`;
+                    }
                 }
                 if (p.credRows.some(r => /2fa/i.test(r.label))) {
-                    rows += '<tr><td colspan="2" class="xb-ntf-rich-center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>';
+                    rows += '<tr><td colspan="2" class="xb-ntf-rich-center">📝 Note: Open 2fa.cn<br>and paste your<br>2FA Recovery key<br>to get the login code.</td></tr>';
                 }
             }
             for (const n of p.notes) {
-                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${plain(n)}</td></tr>`;
+                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${wrapPlain(n, 28)}</td></tr>`;
             }
             if (p.status) {
-                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${plain(p.status)}</td></tr>`;
+                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${wrapPlain(p.status, 28)}</td></tr>`;
             }
-            rows += `<tr><td class="xb-ntf-rich-label">🕐 Time</td><td class="xb-ntf-rich-value">${xbNotifTimeWib(tsMs)}</td></tr>`;
+            rows += `<tr><td class="xb-ntf-rich-label">🕐&nbsp;Time</td><td class="xb-ntf-rich-value">${xbNotifNbspOutside(xbNotifTimeWib(tsMs))}</td></tr>`;
             // Footer satu sel colspan=2 tengah 3 baris <br>, sama
             // templat terkunci rich Telegram; tabel .xb-ntf-rich
             // width:100% = full setara tombol di bawahnya.
-            rows += '<tr><td colspan="2" class="xb-ntf-rich-center">🛡️ Engineered by Abie Haryatmo<br>' +
-                '🤝 Powered by XianBee-Tech<br>' +
-                `🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}" target="_blank" rel="noopener">XianBee-Tech (Web)</a></td></tr>`;
-            return `<table class="xb-ntf-rich"><tbody>${rows}</tbody></table>`;
+            rows += '<tr><td colspan="2" class="xb-ntf-rich-center">🛡️ Engineered&nbsp;by&nbsp;Abie&nbsp;Haryatmo<br>' +
+                '🤝 Powered&nbsp;by&nbsp;XianBee-Tech<br>' +
+                `🌐 Ordered&nbsp;via&nbsp;:&nbsp;<a href="${XB_NOTIF_WEB_URL}" target="_blank" rel="noopener">XianBee-Tech&nbsp;(Web)</a></td></tr>`;
+            const sepLine = '<div class="xb-ntf-sep">' + '━'.repeat(29) + '</div>';
+            return `${sepLine}<table class="xb-ntf-rich"><tbody>${rows}</tbody></table>${sepLine}`;
         }
 
         function renderNotificationsList() {
