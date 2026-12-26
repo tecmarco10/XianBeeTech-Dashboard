@@ -3042,8 +3042,7 @@
         .xb-ntf-card.pinned-stock { border-color: rgba(52,211,153,0.55); }
         .xb-ntf-card.selected { border-color: rgba(248,113,113,0.7); }
         [data-theme="platinum"] .xb-ntf-card { box-shadow: 0 4px 12px rgba(15,23,42,0.06), inset 0 1px 0 #ffffff; }
-        .xb-ntf-rich { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--bg-input); border: 1px solid var(--ex-hairline); font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; }
-        .xb-ntf-rich + .xb-ntf-rich { margin-top: 6px; }
+        .xb-ntf-rich { width: 100%; border-collapse: collapse; background: var(--bg-input); border: 1px solid var(--ex-hairline); font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; }
         .xb-ntf-rich td { border: 1px solid var(--ex-hairline); padding: 5px 7px; text-align: left; vertical-align: top; word-break: break-word; }
         .xb-ntf-rich-title { text-align: center !important; font-weight: 800; color: var(--text-primary); font-size: 0.70rem; }
         .xb-ntf-rich-label { color: var(--text-muted); font-weight: 700; white-space: nowrap; width: 38%; }
@@ -22546,11 +22545,9 @@ function renderXbExBody(forceFull = false) {
         const _recentTgPushCache = {};
 
         // =========================================================
-        // 🔔 RICH TABLE NOTIF WEB (4 KOTAK, perintah Abie 2026-12-26)
-        // Empat tabel bordered polos bertumpuk selebar full sama
-        // (tanpa striped): 1 judul+separuh pertama isi, 2 sisa isi,
-        // 3 waktu, 4 footer satu sel. Garis ━ di luar kotak:
-        // DM x29, grup/channel x23. Judul bold rata tengah
+        // 🔔 RICH TABLE NOTIF WEB (desain terkunci Abie 2026-12-25)
+        // Satu tabel bordered polos (tanpa striped), garis ━ di luar
+        // tabel: DM x29, grup/channel x23. Judul bold rata tengah
         // pola simbol+JUDUL+simbol, isi label/nilai rata kiri dengan
         // simbol sebaris di label, 🕐 Time WIB otomatis, nominal
         // masuk/keluar bertanda +/-, credential hanya Username /
@@ -22713,25 +22710,19 @@ function renderXbExBody(forceFull = false) {
             return out;
         }
 
-        // Footer kotak 4: SATU sel colspan=2 rata tengah, 3 baris
-        // <br> tanpa garis pemisah antarbaris. Jangan dipecah jadi
-        // 3 <tr> lagi. Lebar tiap kotak dipaksa xbNotifBoxPadRows
-        // (pad &nbsp; tak terlihat) selebar garis/tombol.
+        // Footer SATU sel colspan=2 rata tengah, 3 baris <br> tanpa
+        // garis pemisah antarbaris (templat terkunci satu kotak).
+        // Jangan dipecah jadi 3 <tr> lagi. Catatan lebar: sel colspan
+        // judul/footer TIDAK memaksa tabel full di Telegram (isi
+        // pendek = tabel menyempit kalah dari tombol, bukti video
+        // Abie); lebar dipaksa xbNotifWidthPad di sel nilai Time.
         function xbNotifFooterRowsRich() {
             return '<tr><td colspan="2" align="center">🛡️ Engineered by Abie Haryatmo<br>' +
                 '🤝 Powered by XianBee-Tech<br>' +
                 `🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}">XianBee-Tech (Web)</a></td></tr>`;
         }
 
-        // Bagi baris isi 4-kotak: separuh pertama ikut kotak 1
-        // sesudah judul, sisanya kotak 2. Isi 0-1 baris: kotak 1
-        // judul saja, baris itu (bila ada) masuk kotak 2.
-        function xbNotifSplitContent(items) {
-            const cut = items.length <= 1 ? 0 : Math.ceil(items.length / 2);
-            return [items.slice(0, cut), items.slice(cut)];
-        }
-
-        // Taksiran lebar rich (konstanta sama backend
+        // Taksiran lebar rich (konstanta sama backend satu-kotak
         // xbRichEstWidth_/xbRichWidthPad_): teks tabel +-0,82x teks
         // paragraf, &nbsp; +-0,25em, garis ━ +-0,62em per karakter.
         // Kalibrasi final dari screenshot dummy HP bila kurang/lebih.
@@ -22752,105 +22743,69 @@ function renderXbExBody(forceFull = false) {
             }
             return w;
         }
-        // Taksiran lebar satu baris tabel rich: 2 sel label+nilai,
-        // atau 1 sel colspan (baris <br> terpanjang yang dihitung).
-        function xbNotifRowEstWidth(rowHtml) {
-            const cells = String(rowHtml || '').split(/<td[^>]*>/i).slice(1)
-                .map(c => c.replace(/<\/td>[\s\S]*$/i, ''));
-            if (cells.length >= 2) {
-                return (xbNotifEstWidth(cells[0]) + xbNotifEstWidth(cells[1])) * 0.82 + 2.2;
-            }
-            const lines = String(cells[0] || '').split(/<br\s*\/?>/i);
-            return Math.max.apply(null, lines.map(l => xbNotifEstWidth(l))) * 0.82 + 1.1;
-        }
-        // Pad &nbsp; tak terlihat PER KOTAK (rich saja, fallback
-        // teks bersih) supaya tiap kotak pendek tetap full selebar
-        // garis ━29 DM / ━23 channel-grup = selebar tombol, dan
-        // keempat kotak sama lebar. Pad ditaruh di sel nilai baris
-        // 2-kolom terakhir; kotak isinya cuma sel colspan rata
-        // tengah (judul saja/footer/note) pad dibagi kiri-kanan
-        // baris terpanjangnya supaya teks tetap rata tengah.
-        function xbNotifBoxPadRows(rows, sepLen) {
+        // Pad &nbsp; tak terlihat di sel nilai Time (rich saja,
+        // fallback teks bersih) supaya tabel pendek full selebar
+        // garis ━29 DM / ━23 channel-grup = selebar tombol.
+        function xbNotifWidthPad(p, sepLen, timeText) {
             const target = sepLen * 0.62;
-            // Sel colspan (judul/note/footer) tidak memaksa lebar
-            // tabel di Telegram: bila kotak punya baris 2-kolom,
-            // lebar paksa dihitung dari baris 2-kolom saja.
-            const twoCol = rows.filter(r => (r.match(/<td/g) || []).length >= 2);
-            const longest = Math.max.apply(null, [0].concat(
-                (twoCol.length ? twoCol : rows).map(xbNotifRowEstWidth)));
-            if (longest >= target) return rows;
-            const n = Math.min(140, Math.ceil((target - longest) / (0.25 * 0.82)));
-            const out = rows.slice();
-            let idx = -1;
-            out.forEach((r, i) => { if ((r.match(/<td/g) || []).length >= 2) idx = i; });
-            if (idx >= 0) {
-                out[idx] = out[idx].replace(/<\/td><\/tr>$/, '&nbsp;'.repeat(n) + '</td></tr>');
-                return out;
+            let longest = xbNotifEstWidth(p.title) * 0.82 + 1.1;
+            const footer = xbNotifEstWidth('🌐 Ordered via : XianBee-Tech (Web)') * 0.82 + 1.1;
+            if (footer > longest) longest = footer;
+            const rows = p.rows.concat(p.credRows,
+                [{ label: 'Time', value: timeText }]);
+            for (const r of rows) {
+                const w = (xbNotifEstWidth(r.label) + 1.4 +
+                    xbNotifEstWidth(r.value)) * 0.82 + 2.2;
+                if (w > longest) longest = w;
             }
-            idx = out.length - 1;
-            const left = '&nbsp;'.repeat(Math.floor(n / 2));
-            const right = '&nbsp;'.repeat(n - Math.floor(n / 2));
-            out[idx] = out[idx].replace(/(<td[^>]*>)([\s\S]*)(<\/td><\/tr>)$/,
-                (m, open, inner, close) => {
-                    const lines = inner.split(/<br\s*\/?>/i);
-                    let li = 0;
-                    lines.forEach((l, i) => {
-                        if (xbNotifEstWidth(l) > xbNotifEstWidth(lines[li])) li = i;
-                    });
-                    lines[li] = left + lines[li] + right;
-                    return open + lines.join('<br>') + close;
-                });
-            return out;
+            if (p.credRows.length) {
+                const w = xbNotifEstWidth('🔐 CREDENTIAL DETAIL 🔐') * 0.82 + 1.1;
+                if (w > longest) longest = w;
+            }
+            for (const n of p.notes.concat(p.status ? [p.status] : [])) {
+                const w = xbNotifEstWidth(n) * 0.82 + 1.1;
+                if (w > longest) longest = w;
+            }
+            if (longest >= target) return '';
+            const n = Math.min(60, Math.ceil((target - longest) / (0.25 * 0.82)));
+            return '&nbsp;'.repeat(n);
         }
 
-        // Keluaran utama: rich table HTML (sendRichMessage), 4
-        // kotak tabel bertumpuk selebar full sama di antara garis
-        // ━ luar: 1 judul+separuh pertama isi, 2 sisa isi,
-        // 3 waktu, 4 footer satu sel tanpa garis pemisah.
+        // Keluaran utama: rich table HTML (sendRichMessage).
         function xbNotifRichTableHtml(htmlText, isPublicDest, opts) {
-            const sepLen = isPublicDest ? 23 : 29;
-            const sep = '━'.repeat(sepLen);
+            const sep = '━'.repeat(isPublicDest ? 23 : 29);
             const p = xbNotifParse(htmlText);
             if (opts && opts.statusLine) {
                 p.status = String(opts.statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
             }
             if (opts && opts.stripStatus) p.status = '';
-            const content = [];
+            let body = `<tr><td colspan="2" align="center"><b>${p.title}</b></td></tr>`;
             for (const r of p.rows) {
-                content.push(`<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`);
+                body += `<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`;
             }
             if (p.credRows.length) {
-                content.push('<tr><td colspan="2" align="center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>');
+                body += '<tr><td colspan="2" align="center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>';
                 for (const r of p.credRows) {
-                    content.push(`<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`);
+                    body += `<tr><td align="left">${xbNotifLabelIcon(r.label)} ${r.label}</td><td align="left">${r.value}</td></tr>`;
                 }
                 if (p.credRows.some(r => /2fa/i.test(r.label))) {
-                    content.push('<tr><td colspan="2" align="center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>');
+                    body += '<tr><td colspan="2" align="center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>';
                 }
             }
             for (const n of p.notes) {
-                content.push(`<tr><td colspan="2" align="center">${n}</td></tr>`);
+                body += `<tr><td colspan="2" align="center">${n}</td></tr>`;
             }
             if (p.status) {
-                content.push(`<tr><td colspan="2" align="center">${p.status}</td></tr>`);
+                body += `<tr><td colspan="2" align="center">${p.status}</td></tr>`;
             }
-            const split = xbNotifSplitContent(content);
-            const box1 = xbNotifBoxPadRows(
-                [`<tr><td colspan="2" align="center"><b>${p.title}</b></td></tr>`].concat(split[0]), sepLen);
-            const box2 = xbNotifBoxPadRows(split[1].length ? split[1]
-                : ['<tr><td colspan="2" align="center">&nbsp;</td></tr>'], sepLen);
-            const box3 = xbNotifBoxPadRows(
-                [`<tr><td align="left">🕐 Time</td><td align="left">${xbNotifTimeWib(opts && opts.tsMs)}</td></tr>`], sepLen);
-            const box4 = xbNotifBoxPadRows([xbNotifFooterRowsRich()], sepLen);
-            return sep + '\n' + [box1, box2, box3, box4]
-                .map(rows => `<table bordered>${rows.join('')}</table>`).join('\n') + '\n' + sep;
+            const timeText = xbNotifTimeWib(opts && opts.tsMs);
+            body += `<tr><td align="left">🕐 Time</td><td align="left">${timeText}${xbNotifWidthPad(p, isPublicDest ? 23 : 29, timeText)}</td></tr>`;
+            body += xbNotifFooterRowsRich();
+            return `${sep}\n<table bordered>${body}</table>\n${sep}`;
         }
 
-        // Fallback teks klasik (rich gagal / caption foto):
-        // pengelompokan 4 kotak sama, dipisah garis ━; footer
-        // Ordered via XianBee-Tech (Web), Time WIB. Kotak detail
-        // kosong (isi 0 baris) dilewati di teks supaya tidak ada
-        // garis dobel bertumpuk.
+        // Fallback teks klasik (rich gagal / caption foto): struktur
+        // sama, footer Ordered via XianBee-Tech (Web), Time WIB.
         function xbNotifStandardizeText(htmlText, isPublicDest, opts) {
             const sep = '━'.repeat(isPublicDest ? 23 : 29);
             const p = xbNotifParse(htmlText);
@@ -22858,21 +22813,18 @@ function renderXbExBody(forceFull = false) {
                 p.status = String(opts.statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
             }
             if (opts && opts.stripStatus) p.status = '';
-            const content = [];
-            for (const r of p.rows) content.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
+            const lines = [sep, `<b>${p.title}</b>`, sep];
+            for (const r of p.rows) lines.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
             if (p.credRows.length) {
-                content.push('<b>🔐 CREDENTIAL DETAIL 🔐</b>');
-                for (const r of p.credRows) content.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
+                lines.push(sep, '<b>🔐 CREDENTIAL DETAIL 🔐</b>');
+                for (const r of p.credRows) lines.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
                 if (p.credRows.some(r => /2fa/i.test(r.label))) {
-                    content.push('📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.');
+                    lines.push('📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.');
                 }
             }
-            for (const n of p.notes) content.push(n);
-            if (p.status) content.push(p.status);
-            const split = xbNotifSplitContent(content);
-            const lines = [sep, `<b>${p.title}</b>`].concat(split[0]);
-            if (split[1].length) lines.push(sep, ...split[1]);
-            lines.push(sep, `🕐 <code>Time</code> ▸ ${xbNotifTimeWib(opts && opts.tsMs)}`);
+            for (const n of p.notes) lines.push(n);
+            if (p.status) lines.push(sep, p.status);
+            lines.push(`🕐 <code>Time</code> ▸ ${xbNotifTimeWib(opts && opts.tsMs)}`);
             if (!(opts && opts.noFooter)) {
                 lines.push(sep,
                     '🛡️ <b>Engineered by Abie Haryatmo</b>',
@@ -23762,51 +23714,41 @@ function renderXbExBody(forceFull = false) {
             return `🔹 <code>${cleanLbl}</code> ▸ ${valueHtml}`;
         }
 
-        // Kartu notif in-web: 4 kotak tabel bertumpuk selebar
-        // full sama, sama rich table Telegram (1 judul+separuh
-        // pertama isi, 2 sisa isi, 3 waktu, 4 footer satu sel
-        // tanpa garis pemisah; bordered polos, judul tengah,
-        // label/nilai rata kiri, credential tanpa email, Time
-        // WIB, footer tengah Ordered via XianBee-Tech (Web)).
-        // Nilai selalu teks polos ter-escape: body bisa berisi
-        // input user.
+        // Kartu notif in-web: desain tabel sama dengan rich table
+        // Telegram (bordered polos, judul tengah, label/nilai rata
+        // kiri, credential tanpa email, Time WIB, footer tengah
+        // Ordered via XianBee-Tech (Web)). Nilai selalu teks polos
+        // ter-escape: body bisa berisi input user.
         function formatWebNotifBodyToCleanCard(rawBody, fallbackTitle = '', tsMs = 0) {
             const p = xbNotifParse(rawBody, fallbackTitle);
             const plain = v => xbEscHtmlSec(String(v || '').replace(/<[^>]+>/g, '').trim());
-            const content = [];
+            let rows = `<tr><td colspan="2" class="xb-ntf-rich-title">${plain(p.title)}</td></tr>`;
             for (const r of p.rows) {
-                content.push(`<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value">${plain(r.value)}</td></tr>`);
+                rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value">${plain(r.value)}</td></tr>`;
             }
             if (p.credRows.length) {
-                content.push('<tr><td colspan="2" class="xb-ntf-rich-center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>');
+                rows += '<tr><td colspan="2" class="xb-ntf-rich-center"><b>🔐 CREDENTIAL DETAIL 🔐</b></td></tr>';
                 for (const r of p.credRows) {
-                    content.push(`<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value xb-ntf-rich-code">${plain(r.value)}</td></tr>`);
+                    rows += `<tr><td class="xb-ntf-rich-label">${xbNotifLabelIcon(r.label)} ${plain(r.label)}</td><td class="xb-ntf-rich-value xb-ntf-rich-code">${plain(r.value)}</td></tr>`;
                 }
                 if (p.credRows.some(r => /2fa/i.test(r.label))) {
-                    content.push('<tr><td colspan="2" class="xb-ntf-rich-center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>');
+                    rows += '<tr><td colspan="2" class="xb-ntf-rich-center">📝 Note: Open 2fa.cn and paste your 2FA Recovery key to get the login code.</td></tr>';
                 }
             }
             for (const n of p.notes) {
-                content.push(`<tr><td colspan="2" class="xb-ntf-rich-center">${plain(n)}</td></tr>`);
+                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${plain(n)}</td></tr>`;
             }
             if (p.status) {
-                content.push(`<tr><td colspan="2" class="xb-ntf-rich-center">${plain(p.status)}</td></tr>`);
+                rows += `<tr><td colspan="2" class="xb-ntf-rich-center">${plain(p.status)}</td></tr>`;
             }
-            const split = xbNotifSplitContent(content);
+            rows += `<tr><td class="xb-ntf-rich-label">🕐 Time</td><td class="xb-ntf-rich-value">${xbNotifTimeWib(tsMs)}</td></tr>`;
             // Footer satu sel colspan=2 tengah 3 baris <br>, sama
-            // templat rich Telegram; tiap tabel .xb-ntf-rich
-            // width:100% = full sama selebar tombol di bawahnya.
-            const boxes = [
-                [`<tr><td colspan="2" class="xb-ntf-rich-title">${plain(p.title)}</td></tr>`].concat(split[0]),
-                split[1].length ? split[1]
-                    : ['<tr><td colspan="2" class="xb-ntf-rich-center">&nbsp;</td></tr>'],
-                [`<tr><td class="xb-ntf-rich-label">🕐 Time</td><td class="xb-ntf-rich-value">${xbNotifTimeWib(tsMs)}</td></tr>`],
-                ['<tr><td colspan="2" class="xb-ntf-rich-center">🛡️ Engineered by Abie Haryatmo<br>' +
-                    '🤝 Powered by XianBee-Tech<br>' +
-                    `🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}" target="_blank" rel="noopener">XianBee-Tech (Web)</a></td></tr>`]
-            ];
-            return boxes.map(rows =>
-                `<table class="xb-ntf-rich"><tbody>${rows.join('')}</tbody></table>`).join('');
+            // templat terkunci rich Telegram; tabel .xb-ntf-rich
+            // width:100% = full setara tombol di bawahnya.
+            rows += '<tr><td colspan="2" class="xb-ntf-rich-center">🛡️ Engineered by Abie Haryatmo<br>' +
+                '🤝 Powered by XianBee-Tech<br>' +
+                `🌐 Ordered via : <a href="${XB_NOTIF_WEB_URL}" target="_blank" rel="noopener">XianBee-Tech (Web)</a></td></tr>`;
+            return `<table class="xb-ntf-rich"><tbody>${rows}</tbody></table>`;
         }
 
         function renderNotificationsList() {
