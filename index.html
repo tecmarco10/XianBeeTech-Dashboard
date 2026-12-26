@@ -64579,6 +64579,216 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }, 700);
     })();
 </script>
+<script>
+/* ============================================================
+   LINK PER HALAMAN (Abie 2026-12-26)
+   ?tab=home|boost|vault|wallet|profile|admin
+   ?open=login|live-stock|cart|notifications|deposit|deposit-idr|
+         exchange|transfer|leaderboard|help|legion|smm|preorder|security
+   ?tab=admin&admin=boost_ops|studios|store|system
+   ?open=admin-vouchers|admin-flash-sale|admin-age-checker
+   Folder cantik /assets dll redirect ke pola di atas.
+   Aturan: PC tidak berubah (tanpa param = tidak ada aksi),
+   splash HP selesai dulu, login dulu baru tab tujuan
+   (guest tidak dilempar ke halaman kosong).
+   ============================================================ */
+(function xbLinkHalaman() {
+  var TAB = { home: 1, boost: 1, vault: 1, wallet: 1, profile: 1, admin: 1 };
+  var ADMIN_SUB = { boost_ops: 1, studios: 1, store: 1, system: 1 };
+  var OPEN = {
+    'login': 1, 'live-stock': 1, 'cart': 1, 'notifications': 1,
+    'deposit': 1, 'deposit-idr': 1, 'exchange': 1, 'transfer': 1,
+    'leaderboard': 1, 'help': 1, 'legion': 1, 'smm': 1,
+    'preorder': 1, 'security': 1,
+    'admin-vouchers': 1, 'admin-flash-sale': 1, 'admin-age-checker': 1
+  };
+  /* Boleh dibuka guest (katalog/boost/live stock memang publik). */
+  var PUBLIC_TAB = { home: 1, boost: 1 };
+  var PUBLIC_OPEN = { 'login': 1, 'live-stock': 1, 'leaderboard': 1, 'smm': 1 };
+
+  var params;
+  try { params = new URLSearchParams(window.location.search); }
+  catch (e) { return; }
+  /* Link reset password jangan diganggu router. */
+  if (params.get('reset_token')) return;
+  var tab = String(params.get('tab') || '').toLowerCase();
+  var open = String(params.get('open') || '').toLowerCase();
+  var adminSub = String(params.get('admin') || '').toLowerCase();
+  var item = String(params.get('item') || '');
+  if (tab && !TAB[tab]) tab = '';
+  if (open && !OPEN[open]) open = '';
+  if (!tab && !open) return;
+  if (adminSub && !ADMIN_SUB[adminSub]) adminSub = '';
+
+  var needAuth = open ? !PUBLIC_OPEN[open] : !PUBLIC_TAB[tab];
+  if (open && open.indexOf('admin-') === 0) needAuth = true;
+  if (tab === 'admin') needAuth = true;
+
+  function gate() { return document.getElementById('enterpriseAuthGate'); }
+  function loggedIn() {
+    try {
+      if (localStorage.getItem('xb_session_token')) return true;
+      if (localStorage.getItem('xb_guest_mode') === 'true') return false;
+    } catch (e) {}
+    var u = String(window.currentUsername || '').toLowerCase();
+    return Boolean(u && u !== 'client' && u.indexOf('guest') === -1);
+  }
+  function splashBusy() {
+    if ((window.innerWidth || 1280) > 959) return false;
+    var sp = document.getElementById('xbSplash');
+    if (!sp) return false;
+    try {
+      var cs = getComputedStyle(sp);
+      return cs.display !== 'none' && cs.visibility !== 'hidden' &&
+        Number(cs.opacity || 1) > 0.05;
+    } catch (e) { return true; }
+  }
+  function cleanUrl() {
+    try {
+      var u = new URL(window.location.href);
+      ['tab', 'open', 'admin', 'item'].forEach(function (k) {
+        u.searchParams.delete(k);
+      });
+      window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (e) {}
+  }
+  function goTab(t) {
+    if (typeof switchTab === 'function') switchTab(t);
+  }
+  function apply() {
+    cleanUrl();
+    if (open === 'login') {
+      var g = gate(); if (g) g.classList.add('active');
+      return;
+    }
+    if (open === 'live-stock') {
+      if (typeof window.xbOpenLiveStockPage === 'function') window.xbOpenLiveStockPage();
+      else if (typeof xbKerenLiveStock === 'function') xbKerenLiveStock();
+      return;
+    }
+    if (open === 'cart') { goTab('home'); setTimeout(function () {
+      if (typeof openCartModal === 'function') openCartModal(); }, 60); return; }
+    if (open === 'notifications') {
+      if (typeof openNotificationsModal === 'function') openNotificationsModal();
+      return;
+    }
+    if (open === 'deposit' || open === 'deposit-idr') {
+      goTab('wallet');
+      setTimeout(function () {
+        if (typeof openWalletSlide === 'function') openWalletSlide('deposit');
+        if (typeof window.setWalDepMode === 'function')
+          window.setWalDepMode(open === 'deposit-idr' ? 'IDR' : 'USDT');
+      }, 80);
+      return;
+    }
+    if (open === 'exchange') {
+      goTab('wallet');
+      setTimeout(function () {
+        if (typeof switchXbWalletTab === 'function') switchXbWalletTab('exchange');
+      }, 80);
+      return;
+    }
+    if (open === 'transfer') {
+      goTab('wallet');
+      setTimeout(function () {
+        if (typeof openWalletSlide === 'function') openWalletSlide('transfer');
+      }, 80);
+      return;
+    }
+    if (open === 'security') {
+      goTab('wallet');
+      setTimeout(function () {
+        if (typeof openWalletSlide === 'function') openWalletSlide('security');
+      }, 80);
+      return;
+    }
+    if (open === 'leaderboard') {
+      if (typeof openLeaderboardModal === 'function') openLeaderboardModal();
+      return;
+    }
+    if (open === 'help') {
+      if (typeof openLiveHelpdeskModal === 'function') openLiveHelpdeskModal();
+      return;
+    }
+    if (open === 'legion') {
+      goTab('home');
+      setTimeout(function () {
+        if (typeof openLegionCustomOrder === 'function') openLegionCustomOrder();
+      }, 80);
+      return;
+    }
+    if (open === 'smm') {
+      goTab('boost');
+      setTimeout(function () {
+        if (typeof switchBoostPlatform === 'function')
+          switchBoostPlatform('instagram');
+      }, 80);
+      return;
+    }
+    if (open === 'preorder') {
+      goTab('home');
+      setTimeout(function () {
+        if (item && typeof openDigitalPreOrderModal === 'function')
+          openDigitalPreOrderModal(item);
+        else if (typeof showToast === 'function')
+          showToast('Pilih produk digitalnya dulu, lalu Pre-Order dari kartunya.');
+      }, 80);
+      return;
+    }
+    if (open === 'admin-vouchers' || open === 'admin-flash-sale' ||
+        open === 'admin-age-checker') {
+      goTab('admin');
+      setTimeout(function () {
+        if (open === 'admin-vouchers' &&
+            typeof openAdminVouchersManagerModal === 'function')
+          openAdminVouchersManagerModal();
+        else if (open === 'admin-flash-sale' &&
+            typeof openAdminFlashSaleManagerModal === 'function')
+          openAdminFlashSaleManagerModal();
+        else if (open === 'admin-age-checker' &&
+            typeof openAdminGithubAgeChecker === 'function')
+          openAdminGithubAgeChecker();
+      }, 120);
+      return;
+    }
+    if (tab) {
+      goTab(tab);
+      if (tab === 'admin' && adminSub &&
+          typeof switchAdminCockpitTab === 'function') {
+        setTimeout(function () { switchAdminCockpitTab(adminSub); }, 120);
+      }
+    }
+  }
+
+  var tries = 0, sawGateOpen = false, gateClosedPolls = 0;
+  var timer = setInterval(function () {
+    tries++;
+    if (splashBusy() && tries < 60) return; /* splash HP selesai dulu */
+    var g = gate();
+    var gateOpen = Boolean(g && g.classList.contains('active'));
+    if (gateOpen) { sawGateOpen = true; gateClosedPolls = 0; }
+    if (needAuth && !loggedIn()) {
+      /* Login dulu: tampilkan gate, tunggu sesi terisi.
+         Di Mini App auto-login Telegram mengisi sesi sendiri. */
+      if (!gateOpen && g && !sawGateOpen && tries > 4)
+        g.classList.add('active');
+      else if (!gateOpen && sawGateOpen && ++gateClosedPolls > 5) {
+        /* User memilih Guest/menutup gate: batalkan tujuan,
+           jangan jebak guest dengan gate berulang. */
+        clearInterval(timer); cleanUrl(); return;
+      }
+      if (tries < 900) return; /* tunggu maks ~3 menit */
+    }
+    /* Tujuan publik pun tunggu gate tutup, supaya pilihan
+       Guest/login tidak menimpa tab tujuan dengan home. */
+    if (gateOpen && open !== 'login' && open !== 'live-stock' &&
+        tries < 900) return;
+    clearInterval(timer);
+    /* Beri frame untuk render awal/auto-login sebelum pindah tab. */
+    setTimeout(apply, 120);
+  }, 200);
+})();
+</script>
 </body>
 </html>
 
