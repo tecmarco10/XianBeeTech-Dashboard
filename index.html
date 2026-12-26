@@ -22817,7 +22817,7 @@ function renderXbExBody(forceFull = false) {
                 if (rowMatch && !inCred) {
                     const label = xbNotifCanonLabel(rowMatch[1].trim());
                     const value = rowMatch[2].trim();
-                    if (/^(via|source|ordered via)$/i.test(label)) continue;
+                    if (/^(via|source|ordered via|platform)$/i.test(label)) continue;
                     if (/^time$/i.test(label)) continue;
                     if (label && value) out.rows.push({ label, value });
                     continue;
@@ -22838,7 +22838,7 @@ function renderXbExBody(forceFull = false) {
                 const genMatch = plain.match(/^(?:[^\p{L}\p{N}\s]{1,3}\s*)?([A-Za-z][A-Za-z0-9 \/&\-]{1,23}):\s+(.+)$/u);
                 if (genMatch && (out.title || fallbackTitle) && !/^(note|http|https)$/i.test(genMatch[1].trim())) {
                     const gLabel = xbNotifCanonLabel(genMatch[1].trim());
-                    if (/^(via|source|ordered via|time)$/i.test(gLabel)) continue;
+                    if (/^(via|source|ordered via|time|platform)$/i.test(gLabel)) continue;
                     if (/e-?mail|outlook/i.test(gLabel) && /credential|username|password/i.test(plain)) continue;
                     out.rows.push({ label: gLabel, value: genMatch[2].trim() });
                     continue;
@@ -24370,7 +24370,6 @@ function renderXbExBody(forceFull = false) {
                 fmtAlignedNotifRow('User ID', `<code>${currentUserId}</code>`),
                 fmtAlignedNotifRow('Item', `<b>${itemTitle}</b>`),
                 fmtAlignedNotifRow('Price', `<b>$${parseFloat(priceUsdt).toFixed(2)} USDT</b>`),
-                fmtAlignedNotifRow('Platform', `🌐 Web Store`),
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `⏳ Status: Waiting for client checkout on Web Store.`
             ].join('\n');
@@ -52269,7 +52268,6 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 fmtAlignedNotifRow('Normal', `$${origPrice.toFixed(2)} USDT`),
                 fmtAlignedNotifRow('Offer', `<b>$${offerUsdt.toFixed(2)} USDT (-${discPct}%)</b>`),
                 fmtAlignedNotifRow('Note', note),
-                fmtAlignedNotifRow('Platform', `🌐 Web Store`),
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `⏳ Status: Select an executive action below.`
             ].join('\n');
@@ -64599,17 +64597,22 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     'login': 1, 'live-stock': 1, 'cart': 1, 'notifications': 1,
     'deposit': 1, 'deposit-idr': 1, 'exchange': 1, 'transfer': 1,
     'leaderboard': 1, 'help': 1, 'legion': 1, 'smm': 1,
-    'preorder': 1, 'security': 1,
+    'preorder': 1, 'security': 1, 'register': 1, 'forgot': 1,
+    'reset': 1, 'change-password': 1, 'set-password': 1,
+    'pin': 1, 'logout': 1, 'verify-email': 1,
     'admin-vouchers': 1, 'admin-flash-sale': 1, 'admin-age-checker': 1
   };
   /* Boleh dibuka guest (katalog/boost/live stock memang publik). */
   var PUBLIC_TAB = { home: 1, boost: 1 };
-  var PUBLIC_OPEN = { 'login': 1, 'live-stock': 1, 'leaderboard': 1, 'smm': 1 };
+  var PUBLIC_OPEN = { 'login': 1, 'live-stock': 1, 'leaderboard': 1, 'smm': 1,
+    'register': 1, 'forgot': 1, 'reset': 1, 'verify-email': 1 };
 
   var params;
   try { params = new URLSearchParams(window.location.search); }
   catch (e) { return; }
-  /* Link reset password jangan diganggu router. */
+  /* Link reset password jangan diganggu router (alur lama
+     yang membuka stage reset); tujuan reset tanpa token
+     diarahkan ke form forgot di apply(). */
   if (params.get('reset_token')) return;
   var tab = String(params.get('tab') || '').toLowerCase();
   var open = String(params.get('open') || '').toLowerCase();
@@ -64659,6 +64662,51 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     cleanUrl();
     if (open === 'login') {
       var g = gate(); if (g) g.classList.add('active');
+      return;
+    }
+    if (open === 'register' || open === 'verify-email') {
+      var g2 = gate(); if (g2) g2.classList.add('active');
+      setTimeout(function () {
+        if (typeof switchAuthPortalTab === 'function')
+          switchAuthPortalTab('signup');
+        if (open === 'verify-email' &&
+            typeof xbOtpShowStep === 'function') xbOtpShowStep('otp');
+      }, 80);
+      return;
+    }
+    if (open === 'forgot' || open === 'reset' ||
+        open === 'change-password') {
+      /* Ganti password = jalur reset resmi (email/Telegram),
+         tidak ada form change-password terpisah di web. */
+      var g3 = gate(); if (g3 && !loggedIn()) g3.classList.add('active');
+      setTimeout(function () {
+        if (typeof window.xbOpenForgot === 'function') window.xbOpenForgot();
+        else if (typeof xbLandingForgot === 'function') xbLandingForgot();
+      }, 80);
+      return;
+    }
+    if (open === 'set-password') {
+      setTimeout(function () {
+        if (typeof window.xbOpenSetPassword === 'function') {
+          var em = '';
+          try { em = localStorage.getItem('xb_web_user_email') ||
+                     localStorage.getItem('xb_email') || ''; } catch (e) {}
+          window.xbOpenSetPassword({
+            username: String(window.currentUsername || '').replace(/^@/, ''),
+            email: em });
+        } else if (typeof window.xbOpenForgot === 'function')
+          window.xbOpenForgot();
+      }, 80);
+      return;
+    }
+    if (open === 'pin') {
+      if (typeof openSecurityPinModal === 'function') openSecurityPinModal();
+      return;
+    }
+    if (open === 'logout') {
+      /* Aksi logout tetap lewat modal konfirmasi resmi. */
+      if (typeof executeUniversalLogout === 'function')
+        executeUniversalLogout(false);
       return;
     }
     if (open === 'live-stock') {
@@ -64781,8 +64829,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
     }
     /* Tujuan publik pun tunggu gate tutup, supaya pilihan
        Guest/login tidak menimpa tab tujuan dengan home. */
-    if (gateOpen && open !== 'login' && open !== 'live-stock' &&
-        tries < 900) return;
+    if (gateOpen && !PUBLIC_OPEN[open] && tries < 900) return;
     clearInterval(timer);
     /* Beri frame untuk render awal/auto-login sebelum pindah tab. */
     setTimeout(apply, 120);
