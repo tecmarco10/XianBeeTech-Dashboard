@@ -22575,25 +22575,58 @@ function renderXbExBody(forceFull = false) {
             }
         }
 
+        // Simbol label notif sesuai isi (Abie 2026-12-26): tidak ada
+        // lagi label biru generik (💠/🔹/🔷) di keluaran Telegram
+        // maupun kartu in-web. 🔹 di body internal hanya penanda
+        // baris yang diparse xbNotifParse, tidak pernah keluar apa
+        // adanya. Label tak dikenal jatuh ke 📋, bukan biru generik.
         function xbNotifLabelIcon(label) {
-            const l = String(label || '').toLowerCase();
-            if (/invoice|trx|transfer id|order id/.test(l)) return '🧾';
-            if (/^time$|expires|expiry|deadline/.test(l)) return '🕐';
-            if (/username|client|recipient|sender|buyer|user(?! id)/.test(l)) return '👤';
-            if (/user id|acc id|account id|^id$/.test(l)) return '🪪';
-            if (/password|pass$|pin/.test(l)) return '🔑';
-            if (/2fa|recovery|auth token|session|cookies/.test(l)) return '🛡️';
-            if (/price|amount|paid|payment|top-up|deposit|credit|discount|bonus|reward|refund|payout|received|sent|total|pay idr|modal/.test(l)) return '💰';
-            if (/balance/.test(l)) return '👛';
-            if (/service|product|order|item|type|platform|package|plan/.test(l)) return '🛠️';
-            if (/target/.test(l)) return '🎯';
-            if (/quantity|qty|stock|accounts|summary|batch|scopes/.test(l)) return '🔢';
-            if (/track|speed|progress/.test(l)) return '⚡';
-            if (/method|gateway|via|source/.test(l)) return '💳';
-            if (/message|contact|note|sn/.test(l)) return '💬';
+            const l = String(label || '').toLowerCase().trim();
+            if (/2fa|recovery|session|cookies/.test(l)) return '🛡️';
+            if (/password|kata sandi|pass$|pin|pair key|auth token|^token$/.test(l)) return '🔑';
+            if (/tx hash|hash|pay link|tunnel/.test(l)) return '🔗';
+            if (/invoice|trx|transfer id|order id|offer id|tx id|mission/.test(l)) return '🧾';
+            if (/^acc ids?$|username|client(?! id)|buyer|pembeli|recipient|penerima|sender|pengirim|^from$|^to$|holder|sample|^account$|user(?! id)/.test(l)) return '👤';
+            if (/user id|from id|client id|account id|^id$/.test(l)) return '🪪';
+            if (/balance|saldo|\bbal\b|wallet|dompet/.test(l)) return '👛';
+            if (/price|harga|amount|jumlah|paid|payment|pembayaran|top-up|deposit|credit|kredit|discount|diskon|bonus|reward|refund|payout|received|sent|total|pay idr|net idr|modal|earned|reached|wanted|normal|offer|approved|counter|your bid|tawaran/.test(l)) return '💰';
+            if (/service|layanan|product|produk|item|order|pesanan|asset|aset|type|tipe|package|paket|plan/.test(l)) return '📦';
+            if (/catalog|katalog/.test(l)) return '📚';
+            if (/target|tujuan/.test(l)) return '🎯';
+            if (/quantity|qty|stok|stock/.test(l)) return '🔢';
+            if (/^accounts$|akun/.test(l)) return '👥';
+            if (/added|baru/.test(l)) return '🆕';
+            if (/checked|scan/.test(l)) return '🔍';
+            if (/healthy|sehat/.test(l)) return '💚';
+            if (/suspend/.test(l)) return '🚫';
+            if (/score|skor/.test(l)) return '⭐';
+            if (/summary|ringkasan|result|hasil/.test(l)) return '📋';
+            if (/milestone/.test(l)) return '🏆';
+            if (/delivery|pengiriman/.test(l)) return '🚚';
+            if (/deals|promo/.test(l)) return '🏷️';
+            if (/track|speed|kecepatan/.test(l)) return '⚡';
+            if (/progress|progres/.test(l)) return '📈';
+            if (/^bar$/.test(l)) return '📊';
+            if (/duration|durasi/.test(l)) return '⏱️';
+            if (/^time$|waktu|tanggal|expires|expiry|deadline/.test(l)) return '🕐';
+            if (/method|metode|gateway/.test(l)) return '💳';
+            if (/platform|network|jaringan|source|sumber|via/.test(l)) return '🌐';
+            if (/no rek|rekening|bank/.test(l)) return '🏦';
+            if (/contact|kontak/.test(l)) return '📞';
+            if (/message|pesan|chat/.test(l)) return '💬';
+            if (/note|catatan/.test(l)) return '📝';
+            if (/^sn$|serial/.test(l)) return '🔖';
+            if (/extra info|info/.test(l)) return 'ℹ️';
             if (/status/.test(l)) return '📌';
-            if (/database|engine|includes/.test(l)) return '🗄️';
-            return '🔹';
+            if (/error|gagal/.test(l)) return '❌';
+            if (/database/.test(l)) return '🗄️';
+            if (/engine|preset/.test(l)) return '⚙️';
+            if (/module|modul/.test(l)) return '🧩';
+            if (/scopes|izin/.test(l)) return '🔐';
+            if (/sheet/.test(l)) return '📊';
+            if (/batch/.test(l)) return '🗂️';
+            if (/kategori|category|tahun|year/.test(l)) return '📂';
+            return '📋';
         }
 
         // Judul lama web -> judul terkunci catatan kelompok.
@@ -22628,7 +22661,8 @@ function renderXbExBody(forceFull = false) {
             if (symbol && text.endsWith(symbol)) text = text.slice(0, -symbol.length).trim();
             text = text.replace(/\s+/g, ' ').trim().toUpperCase();
             if (XB_NOTIF_TITLE_MAP[text]) return XB_NOTIF_TITLE_MAP[text];
-            if (!symbol) symbol = '🔔';
+            // Simbol judul biru generik lama (💠/🔹/🔷) tidak keluar lagi.
+            if (!symbol || /^(💠|🔹|🔷|🔸|🔶)$/.test(symbol)) symbol = '🔔';
             return `${symbol} ${text} ${symbol}`;
         }
 
@@ -22670,8 +22704,10 @@ function renderXbExBody(forceFull = false) {
                     out.status = line.replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
                     continue;
                 }
-                // Baris isi lama: 🔹 <code>Label</code> ▸ nilai
-                const rowMatch = line.match(/^🔹\s*(?:<code>)?([^<▸]+?)(?:<\/code>)?\s*▸\s*(.*)$/);
+                // Baris isi lama: 🔹/💠/🔷 <code>Label</code> ▸ nilai
+                // (prefix biru generik dibuang, simbol keluar dari
+                // xbNotifLabelIcon sesuai isi labelnya).
+                const rowMatch = line.match(/^(?:🔹|💠|🔷|🔸|🔶)\s*(?:<code>)?([^<▸]+?)(?:<\/code>)?\s*▸\s*(.*)$/);
                 if (rowMatch && !inCred) {
                     const label = rowMatch[1].trim();
                     const value = rowMatch[2].trim();
@@ -22683,7 +22719,7 @@ function renderXbExBody(forceFull = false) {
                 // Baris credential: Label: <code>nilai</code>
                 const credMatch = line.match(/^([^:<]{2,32}):\s*(.*)$/);
                 if ((inCred || /^(username|password|2fa)/i.test(plain)) && credMatch) {
-                    let label = credMatch[1].replace(/<[^>]+>/g, '').trim();
+                    let label = credMatch[1].replace(/<[^>]+>/g, '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
                     // Credential tanpa email: baris email/outlook/mail dibuang.
                     if (/e-?mail|outlook|mail/i.test(label)) continue;
                     if (/^2fa/i.test(label)) label = '2FA Recovery';
@@ -22702,7 +22738,8 @@ function renderXbExBody(forceFull = false) {
                     continue;
                 }
                 if (!out.title && !plain.includes('▸')) { out.title = line; continue; }
-                out.notes.push(line);
+                // Awalan catatan biru generik lama -> 📝 sesuai isinya.
+                out.notes.push(line.replace(/^(💠|🔹|🔷|🔸|🔶)\s*/, '📝 '));
             }
             out.title = xbNotifNormalizeTitle(out.title || fallbackTitle || '');
             const titlePlain = out.title.replace(/<[^>]+>/g, '');
