@@ -3043,10 +3043,11 @@
         .xb-ntf-card.selected { border-color: rgba(248,113,113,0.7); }
         [data-theme="platinum"] .xb-ntf-card { box-shadow: 0 4px 12px rgba(15,23,42,0.06), inset 0 1px 0 #ffffff; }
         .xb-ntf-rich { width: 100%; border-collapse: collapse; background: var(--bg-input); border: 1px solid var(--ex-hairline); font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; }
-        .xb-ntf-rich td { border: 1px solid var(--ex-hairline); padding: 5px 7px; text-align: left; vertical-align: top; word-break: break-word; }
-        .xb-ntf-rich-title { text-align: center !important; font-weight: 800; color: var(--text-primary); font-size: 0.70rem; }
-        .xb-ntf-rich-label { color: var(--text-muted); font-weight: 700; white-space: nowrap; width: 38%; }
-        .xb-ntf-rich-value { color: var(--text-primary); font-weight: 700; }
+        .xb-ntf-rich td, .xb-ntf-rich th { border: 1px solid var(--ex-hairline); padding: 5px 7px; text-align: left; vertical-align: top; word-break: break-word; }
+        .xb-ntf-rich th { background: rgba(148,163,184,0.22); text-align: center; }
+        .xb-ntf-rich-title { text-align: center !important; font-weight: 800; color: var(--text-primary); font-size: 0.70rem; background: rgba(148,163,184,0.22); }
+        .xb-ntf-rich-label { color: var(--text-muted); font-weight: 700; white-space: nowrap; width: 38%; text-align: left; }
+        .xb-ntf-rich td.xb-ntf-rich-value { color: var(--text-primary); font-weight: 700; text-align: center; }
         .xb-ntf-rich-code { user-select: all; }
         .xb-ntf-rich-center { text-align: center !important; color: var(--text-secondary); }
         .xb-ntf-rich a { color: inherit; font-weight: 800; }
@@ -22548,8 +22549,8 @@ function renderXbExBody(forceFull = false) {
         // =========================================================
         // 🔔 RICH TABLE NOTIF WEB (desain terkunci Abie 2026-12-25)
         // Satu tabel bordered polos (tanpa striped), garis ━ di luar
-        // tabel: DM x29, grup/channel x23. Judul bold rata tengah
-        // pola simbol+JUDUL+simbol, isi label/nilai rata kiri dengan
+        // tabel: DM x29, grup/channel x25. Judul bold rata tengah
+        // pola simbol+JUDUL+simbol, label rata kiri, isi rata tengah dengan
         // simbol sebaris di label, 🕐 Time WIB otomatis, nominal
         // masuk/keluar bertanda +/-, credential hanya Username /
         // Password / 🛡️ 2FA Recovery (tanpa email), footer di dalam
@@ -22562,7 +22563,7 @@ function renderXbExBody(forceFull = false) {
         // =========================================================
         const XB_NOTIF_WEB_URL = 'https://xianbeetech.loc.cc';
 
-        function xbNotifTimeWib(tsMs) {
+        function xbNotifTimeWib(tsMs, shortTime) {
             const d = new Date(Number(tsMs) > 0 ? Number(tsMs) : Date.now());
             try {
                 const parts = new Intl.DateTimeFormat('en-GB', {
@@ -22570,10 +22571,40 @@ function renderXbExBody(forceFull = false) {
                     year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
                 }).formatToParts(d);
                 const g = t => (parts.find(p => p.type === t) || {}).value || '';
+                // Channel/grup Time pendek (tanpa tahun), DM panjang.
+                if (shortTime) return `${g('day')} ${g('month')}, ${g('hour')}:${g('minute')} WIB`;
                 return `${g('day')} ${g('month')} ${g('year')}, ${g('hour')}:${g('minute')} WIB`;
             } catch (e) {
                 return d.toISOString().slice(0, 16).replace('T', ', ') + ' WIB';
             }
+        }
+
+        // Account ID terkunci: @username biru bisa diklik (GitHub).
+        function xbNotifAccountIdHtml(username) {
+            const u = String(username || '').replace(/^@+/, '').trim();
+            if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(u)) {
+                return `<code>${xbEscHtmlSec(u)}</code>`;
+            }
+            return `<a href="https://github.com/${encodeURIComponent(u)}">@${xbEscHtmlSec(u)}</a>`;
+        }
+        // Username dari accId GitHub "<kategori>-<username>".
+        function xbNotifUserFromAccId(accId) {
+            const m = String(accId || '').match(/^(?:\d{4}|Arctic|6Badge|EliteDev|Followers|StudentPack|Contrib|Legion640|Legion800|Legion|OldRepo)-(.+)$/);
+            return m ? m[1] : '';
+        }
+        // Target boost terkunci: followers -> profil @username,
+        // stars/fork/watch -> link repo username/repo.
+        function xbNotifBoostTargetHtml(target, ghType) {
+            let clean = String(target || '')
+                .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+                .replace(/\.git$/i, '').replace(/[?#].*$/, '')
+                .replace(/^@+/, '').replace(/\/+$/, '').trim();
+            const svc = String(ghType || '').toLowerCase();
+            const isFollowers = !svc || svc.includes('follow');
+            if (isFollowers && clean.includes('/')) clean = clean.split('/')[0];
+            if (!clean) return '';
+            const disp = isFollowers ? `@${clean}` : clean;
+            return `<a href="https://github.com/${clean.split('/').map(encodeURIComponent).join('/')}">${xbEscHtmlSec(disp)}</a>`;
         }
 
         // Simbol label notif sesuai isi (Abie 2026-12-26): tidak ada
@@ -22598,7 +22629,12 @@ function renderXbExBody(forceFull = false) {
             'standard price': 'Price', 'destination': 'Dest',
             'active buyers / depositors': 'Buyers',
             'total users synced (sheet4)': 'Synced',
-            '2fa recovery': '2FA Recovery'
+            '2fa recovery': '2FA Recovery',
+            'service': 'Item', 'layanan': 'Item',
+            'acc id': 'Account ID', 'acc ids': 'Account ID',
+            'gateway': 'Method', 'top-up': 'Amount',
+            'old bal': 'Old Balance', 'new bal': 'New Balance',
+            'catalogs': 'Catalog'
         };
         function xbNotifCanonLabel(label) {
             let lab = String(label || '').replace(/\s+/g, ' ').trim().replace(/:$/, '');
@@ -22694,6 +22730,7 @@ function renderXbExBody(forceFull = false) {
             if (/service|layanan|product|produk|item|order|pesanan|asset|aset|type|tipe|package|paket|plan/.test(l)) return '📦';
             if (/catalog|katalog/.test(l)) return '📚';
             if (/target|tujuan/.test(l)) return '🎯';
+            if (/^stock \d+$/.test(l)) return '📦';
             if (/quantity|qty|stok|stock/.test(l)) return '🔢';
             if (/^accounts$|akun/.test(l)) return '👥';
             if (/added|baru/.test(l)) return '🆕';
@@ -22734,7 +22771,13 @@ function renderXbExBody(forceFull = false) {
         const XB_NOTIF_TITLE_MAP = {
             'ACCOUNT DISPATCHED': '🟢 ORDER COMPLETED 🟢',
             'ORDER CONFIRMED': '⏳ PRE-ORDER CONFIRMED ⏳',
-            'ASSET INSTANTLY SOLD': '🔥 ASSET SOLD 🔥',
+            'ASSET INSTANTLY SOLD': '🔥 ASSET INSTANTLY SOLD 🔥',
+            'REAL-TIME CART ALERT': '🛒 REAL-TIME CART ALERT 🛒',
+            'INCOMING PRICE OFFER': '🤝 INCOMING PRICE OFFER 🤝',
+            'INCOMING BOOST OFFER': '🚀 INCOMING BOOST OFFER 🚀',
+            'OFFER SUBMITTED': '🤝 OFFER SUBMITTED 🤝',
+            'ADMIN COUNTER OFFER': '⚡ COUNTER OFFER ⚡',
+            'COUNTER OFFER': '⚡ COUNTER OFFER ⚡',
             'GITHUB BOOST ACTIVATED': '🚀 BOOST ACTIVATED 🚀',
             'BALANCE TRANSFER SENT': '💸 TRANSFER SENT 💸',
             'BALANCE RECEIVED': '💸 TRANSFER RECEIVED 💸',
@@ -22765,7 +22808,7 @@ function renderXbExBody(forceFull = false) {
             let symbol = lead ? lead[1].trim() : '';
             let text = lead ? plain.slice(lead[0].length).trim() : plain;
             if (symbol && text.endsWith(symbol)) text = text.slice(0, -symbol.length).trim();
-            text = xbNotifShortTitleText(text.replace(/\s+/g, ' ').trim().toUpperCase());
+            text = xbNotifShortTitleText(text.replace(/\s*\(\+\d+[^)]*\)/g, '').replace(/\s+/g, ' ').trim().toUpperCase());
             if (XB_NOTIF_TITLE_MAP[text]) return XB_NOTIF_TITLE_MAP[text];
             // Simbol judul biru generik lama (💠/🔹/🔷) tidak keluar lagi.
             if (!symbol || /^(💠|🔹|🔷|🔸|🔶)$/.test(symbol)) symbol = '🔔';
@@ -22775,16 +22818,21 @@ function renderXbExBody(forceFull = false) {
         // Tanda +/- nominal masuk/keluar menurut judul + label.
         function xbNotifSignAmount(titlePlain, label, valueHtml) {
             const l = String(label || '').toLowerCase();
+            // Price (dan Normal/Offer/Counter/Total) TIDAK PERNAH
+            // bertanda +; tanda +/− hanya Amount/Balance/TRANSFER.
+            if (/^(price|normal|offer|counter|approved|your bid|total|payment)$/.test(l)) {
+                return String(valueHtml).replace(/\+\s*(?=\$|Rp)/, '');
+            }
             if (/balance/.test(l)) return valueHtml;
-            if (!/amount|price|payment|paid|top-up|deposit|credit|discount|bonus|reward|refund|payout|received|sent|total/.test(l)) return valueHtml;
+            if (!/amount|received|sent|transfer|credited/.test(l)) return valueHtml;
             const plainVal = String(valueHtml || '').replace(/<[^>]+>/g, '');
             if (/[+\-]\s*(\$|Rp)/.test(plainVal)) return valueHtml;
             const t = String(titlePlain || '').toUpperCase();
             let sign = '';
             if (/discount/.test(l) || /amount sent/.test(l)) sign = '-';
             else if (/amount received|credited/.test(l)) sign = '+';
-            else if (/DEPOSIT CONFIRMED|VERIFIED DEPOSIT|IDR DEPOSIT SUCCESS|TRANSFER RECEIVED|REFUND|BONUS|REWARD|LOYALTY|MANUAL TOP|ASSET SOLD|ADMIN.*LOG|SECRET.*LOG|CRYPTO DEPOSIT PAID/.test(t)) sign = '+';
-            else if (/TRANSFER SENT|PAYOUT|VOUCHER|ORDER COMPLETED|PRE-ORDER|BOOST ACTIVATED|BOOST COMPLETED|ORDER.*(PPOB|SMM|PREMIUM)|PPOB|SMM ORDER|VIP ORDER/.test(t)) sign = '-';
+            else if (/DEPOSIT CONFIRMED|VERIFIED DEPOSIT|IDR DEPOSIT SUCCESS|TRANSFER RECEIVED|CRYPTO DEPOSIT PAID/.test(t)) sign = '+';
+            else if (/TRANSFER SENT/.test(t)) sign = '-';
             if (!sign) return valueHtml;
             // Sisipkan tanda tepat sebelum nominal pertama ($ / Rp / angka).
             return String(valueHtml).replace(/(\$|Rp\.?\s?)(?=\d)/, sign + '$1');
@@ -22803,6 +22851,11 @@ function renderXbExBody(forceFull = false) {
                 if (line === '\u0001CRED\u0001') { inCred = true; continue; }
                 if (line === '\u0001/CRED\u0001') { inCred = false; continue; }
                 const plain = line.replace(/<[^>]+>/g, '').trim();
+                if (plain.startsWith('__XB_HEADER__')) {
+                    const h = plain.replace('__XB_HEADER__', '').trim();
+                    if (h) out.rows.push({ header: h });
+                    continue;
+                }
                 if (/^[╭╰╮╯┏┗┓┛━═\s]+$/.test(plain) && /[━═]{8,}/.test(plain)) continue;
                 if (/^(🛡️|🤝|🌐|🤖)\s*(Engineered by|Powered by|Ordered via[:\s]|Bot:|Via:|Web:)/.test(plain)) continue;
                 if (/^🔐\s*(CREDENTIALS?|CREDENTIAL DETAIL):?$/.test(plain)) continue;
@@ -22849,7 +22902,7 @@ function renderXbExBody(forceFull = false) {
             }
             out.title = xbNotifNormalizeTitle(out.title || fallbackTitle || '');
             const titlePlain = out.title.replace(/<[^>]+>/g, '');
-            out.rows = out.rows.map(r => ({ label: r.label, value: xbNotifSignAmount(titlePlain, r.label, r.value) }));
+            out.rows = out.rows.map(r => r.header ? r : ({ label: r.label, value: xbNotifSignAmount(titlePlain, r.label, r.value) }));
             return out;
         }
 
@@ -22888,7 +22941,7 @@ function renderXbExBody(forceFull = false) {
         }
         // Pad &nbsp; tak terlihat di sel nilai Time (rich saja,
         // fallback teks bersih) supaya tabel pendek full selebar
-        // garis ━29 DM / ━23 channel-grup = selebar tombol.
+        // garis ━29 DM / ━25 channel-grup = selebar tombol.
         function xbNotifWidthPad(p, sepLen, timeText) {
             const target = sepLen * 0.62;
             let longest = xbNotifEstWidth(p.title) * 0.82 + 1.1;
@@ -22897,6 +22950,11 @@ function renderXbExBody(forceFull = false) {
             const rows = p.rows.concat(p.credRows,
                 [{ label: 'Time', value: timeText }]);
             for (const r of rows) {
+                if (r.header) {
+                    const hw = xbNotifEstWidth(r.header) * 0.82 + 1.1;
+                    if (hw > longest) longest = hw;
+                    continue;
+                }
                 const vw = Math.max(...xbNotifWrapProse(r.value, 24)
                     .split(/<br\s*\/?>/i).map(x => xbNotifEstWidth(x)));
                 const w = (xbNotifEstWidth(r.label) + 1.4 + vw) * 0.82 + 2.2;
@@ -22917,27 +22975,30 @@ function renderXbExBody(forceFull = false) {
 
         // Keluaran utama: rich table HTML (sendRichMessage).
         function xbNotifRichTableHtml(htmlText, isPublicDest, opts) {
-            const sep = '━'.repeat(isPublicDest ? 23 : 29);
+            const sep = '━'.repeat(isPublicDest ? 25 : 29);
             const p = xbNotifParse(htmlText);
             if (opts && opts.statusLine) {
                 p.status = String(opts.statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
             }
             if (opts && opts.stripStatus) p.status = '';
-            let body = `<tr><td colspan="2" align="center"><b>${String(p.title).replace(/ /g, '&nbsp;')}</b></td></tr>`;
+            // Satu tabel: judul th abu nempel, label kiri, isi tengah.
+            let body = `<tr><th colspan="2" align="center"><b>${String(p.title).replace(/ /g, '&nbsp;')}</b></th></tr>`;
             for (const r of p.rows) {
-                if (/<code/i.test(r.value) && xbNotifPlainLen(r.value) > 30) {
+                if (r.header) {
+                    body += `<tr><th colspan="2" align="center"><b>${xbNotifNbspOutside(r.header)}</b></th></tr>`;
+                } else if (/<code/i.test(r.value) && xbNotifPlainLen(r.value) > 30) {
                     body += `<tr><td colspan="2" align="left">${xbNotifLabelIcon(r.label)} ${xbNotifNbspOutside(r.label)}<br>${r.value}</td></tr>`;
                 } else {
-                    body += `<tr><td align="left">${xbNotifLabelIcon(r.label)}&nbsp;${xbNotifNbspOutside(r.label)}</td><td align="left">${xbNotifWrapProse(r.value, 24)}</td></tr>`;
+                    body += `<tr><td align="left">${xbNotifLabelIcon(r.label)}&nbsp;${xbNotifNbspOutside(r.label)}</td><td align="center">${xbNotifWrapProse(r.value, 24)}</td></tr>`;
                 }
             }
             if (p.credRows.length) {
-                body += '<tr><td colspan="2" align="center"><b>🔐&nbsp;CREDENTIAL&nbsp;DETAIL&nbsp;🔐</b></td></tr>';
+                body += '<tr><th colspan="2" align="center"><b>🔐&nbsp;CREDENTIAL&nbsp;DETAIL&nbsp;🔐</b></th></tr>';
                 for (const r of p.credRows) {
                     if (xbNotifPlainLen(r.value) > 30) {
                         body += `<tr><td colspan="2" align="left">${xbNotifLabelIcon(r.label)} ${xbNotifNbspOutside(r.label)}<br>${r.value}</td></tr>`;
                     } else {
-                        body += `<tr><td align="left">${xbNotifLabelIcon(r.label)}&nbsp;${xbNotifNbspOutside(r.label)}</td><td align="left">${r.value}</td></tr>`;
+                        body += `<tr><td align="left">${xbNotifLabelIcon(r.label)}&nbsp;${xbNotifNbspOutside(r.label)}</td><td align="center">${r.value}</td></tr>`;
                     }
                 }
                 if (p.credRows.some(r => /2fa/i.test(r.label))) {
@@ -22950,8 +23011,8 @@ function renderXbExBody(forceFull = false) {
             if (p.status) {
                 body += `<tr><td colspan="2" align="center">${xbNotifWrapProse(p.status, 28)}</td></tr>`;
             }
-            const timeText = xbNotifTimeWib(opts && opts.tsMs);
-            body += `<tr><td align="left">🕐&nbsp;Time</td><td align="left">${xbNotifNbspOutside(timeText)}${xbNotifWidthPad(p, isPublicDest ? 23 : 29, timeText)}</td></tr>`;
+            const timeText = xbNotifTimeWib(opts && opts.tsMs, isPublicDest);
+            body += `<tr><td align="left">🕐&nbsp;Time</td><td align="center">${xbNotifNbspOutside(timeText)}${xbNotifWidthPad(p, isPublicDest ? 25 : 29, timeText)}</td></tr>`;
             body += xbNotifFooterRowsRich();
             return `<p>${sep}</p><table bordered>${body}</table><p>${sep}</p>`;
         }
@@ -22959,14 +23020,14 @@ function renderXbExBody(forceFull = false) {
         // Fallback teks klasik (rich gagal / caption foto): struktur
         // sama, footer Ordered via XianBee-Tech (Web), Time WIB.
         function xbNotifStandardizeText(htmlText, isPublicDest, opts) {
-            const sep = '━'.repeat(isPublicDest ? 23 : 29);
+            const sep = '━'.repeat(isPublicDest ? 25 : 29);
             const p = xbNotifParse(htmlText);
             if (opts && opts.statusLine) {
                 p.status = String(opts.statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ');
             }
             if (opts && opts.stripStatus) p.status = '';
             const lines = [sep, `<b>${p.title}</b>`, sep];
-            for (const r of p.rows) lines.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
+            for (const r of p.rows) lines.push(r.header ? `<b>${r.header}</b>` : `${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
             if (p.credRows.length) {
                 lines.push(sep, '<b>🔐 CREDENTIAL DETAIL 🔐</b>');
                 for (const r of p.credRows) lines.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${r.value}`);
@@ -22976,7 +23037,7 @@ function renderXbExBody(forceFull = false) {
             }
             for (const n of p.notes) lines.push(n);
             if (p.status) lines.push(sep, p.status);
-            lines.push(`🕐 <code>Time</code> ▸ ${xbNotifTimeWib(opts && opts.tsMs)}`);
+            lines.push(`🕐 <code>Time</code> ▸ ${xbNotifTimeWib(opts && opts.tsMs, isPublicDest)}`);
             if (!(opts && opts.noFooter)) {
                 lines.push(sep,
                     '🛡️ <b>Engineered by Abie Haryatmo</b>',
@@ -23004,7 +23065,7 @@ function renderXbExBody(forceFull = false) {
             // Hub hanya menerima pemanggil bersecret tepercaya (server);
             // sesi buyer biasa tidak broadcast sebagai bot toko.
             if (!getAdminSecret()) return null;
-            const isPublicDest = String(chatId).startsWith('-'); // grup/channel mana pun garis 23, DM 29
+            const isPublicDest = String(chatId).startsWith('-'); // grup/channel mana pun garis 25, DM 29
             if (isPublicDest && localStorage.getItem('xb_public_notifs_on') === 'false') {
                 return null;
             }
@@ -23873,10 +23934,26 @@ function renderXbExBody(forceFull = false) {
         // ter-escape: body bisa berisi input user.
         function formatWebNotifBodyToCleanCard(rawBody, fallbackTitle = '', tsMs = 0) {
             const p = xbNotifParse(rawBody, fallbackTitle);
-            const plain = v => xbEscHtmlSec(String(v || '').replace(/<[^>]+>/g, '').trim());
+            const plain = v => {
+                // Teks polos ter-escape; hanya link GitHub/web toko
+                // dan coret <s> (Normal/Your Offer) yang dipertahankan.
+                let t = String(v || '');
+                const links = [];
+                t = t.replace(/<a\s+href="(https:\/\/(?:github\.com|xianbeetech\.loc\.cc)\/[^"]*)"[^>]*>(.*?)<\/a>/gi,
+                    (m, href, txt) => { links.push({ href, txt: txt.replace(/<[^>]+>/g, '') }); return '\u0002' + (links.length - 1) + '\u0003'; });
+                t = t.replace(/<s>/gi, '\u0004').replace(/<\/s>/gi, '\u0005');
+                t = xbEscHtmlSec(t.replace(/<[^>]+>/g, '').trim());
+                t = t.replace(/\u0004/g, '<s>').replace(/\u0005/g, '</s>');
+                return t.replace(/\u0002(\d+)\u0003/g, (m, i) =>
+                    `<a href="${links[i].href}" target="_blank" rel="noopener">${xbEscHtmlSec(links[i].txt)}</a>`);
+            };
             const wrapPlain = (v, w) => xbNotifWrapProse(plain(v), w);
-            let rows = `<tr><td colspan="2" class="xb-ntf-rich-title">${plain(p.title).replace(/ /g, '&nbsp;')}</td></tr>`;
+            let rows = `<tr><th colspan="2" class="xb-ntf-rich-title">${plain(p.title).replace(/ /g, '&nbsp;')}</th></tr>`;
             for (const r of p.rows) {
+                if (r.header) {
+                    rows += `<tr><th colspan="2" class="xb-ntf-rich-title">${plain(r.header)}</th></tr>`;
+                    continue;
+                }
                 if (plain(r.value).length > 30 && /<code/i.test(r.value)) {
                     rows += `<tr><td colspan="2" class="xb-ntf-rich-value">${xbNotifLabelIcon(r.label)} ${wrapPlain(r.label, 13)}<br><span class="xb-ntf-rich-code">${plain(r.value)}</span></td></tr>`;
                 } else {
@@ -23884,7 +23961,7 @@ function renderXbExBody(forceFull = false) {
                 }
             }
             if (p.credRows.length) {
-                rows += '<tr><td colspan="2" class="xb-ntf-rich-center"><b>🔐&nbsp;CREDENTIAL&nbsp;DETAIL&nbsp;🔐</b></td></tr>';
+                rows += '<tr><th colspan="2" class="xb-ntf-rich-title"><b>🔐&nbsp;CREDENTIAL&nbsp;DETAIL&nbsp;🔐</b></th></tr>';
                 for (const r of p.credRows) {
                     if (plain(r.value).length > 30) {
                         rows += `<tr><td colspan="2" class="xb-ntf-rich-value">${xbNotifLabelIcon(r.label)} ${wrapPlain(r.label, 13)}<br><span class="xb-ntf-rich-code">${plain(r.value)}</span></td></tr>`;
@@ -24057,6 +24134,7 @@ function renderXbExBody(forceFull = false) {
                     });
                     const sortedCatKeys = Object.keys(groupedByCat).sort(compareStockCatalogOrder);
                     const groupedSectionsHtml = [];
+                    let stockBtnNo = 0;
 
                     sortedCatKeys.forEach(catKey => {
                         const catItems = groupedByCat[catKey];
@@ -24073,6 +24151,8 @@ function renderXbExBody(forceFull = false) {
                         });
 
                         const cardsInCatHtml = sortedCatItems.map(item => {
+                            stockBtnNo++;
+                            const btnNo = stockBtnNo;
                             const uLow = String(item.username || '').toLowerCase();
                             const isStillAvail = liveSet.size === 0 ? (item.status !== 'SOLD OUT') : liveSet.has(uLow);
                             const liveAccObj = allLiveAccountsFlat.find(a => String(a.username || '').toLowerCase() === uLow) || item.accountData || item;
@@ -24102,8 +24182,8 @@ function renderXbExBody(forceFull = false) {
                                         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;">
                                             <a href="${xbSafeUrlAttr(item.url)}" target="_blank" rel="noopener" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;">🌐 View</a>
                                             <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;color:#fbbf24;border-color:rgba(251,191,36,0.45);" onclick="closeModal('notificationsModal'); openNegoModalById(${xbJsStr(item.accId)})">🤝 Offer</button>
-                                            <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="addSpecificAccountById(${xbJsStr(item.accId)})">🛒 +Cart</button>
-                                            <button type="button" class="btn-ui buy-now" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="closeModal('notificationsModal'); buySpecificAccountById(${xbJsStr(item.accId)})">⚡ Buy</button>
+                                            <button type="button" class="btn-ui secondary" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="addSpecificAccountById(${xbJsStr(item.accId)})">🛒 ${totalInit === 1 ? 'Add Cart' : '+ Cart ' + btnNo}</button>
+                                            <button type="button" class="btn-ui buy-now" style="min-width:0;padding:5px 2px;font-size:0.59rem;border-radius:7px;" onclick="closeModal('notificationsModal'); buySpecificAccountById(${xbJsStr(item.accId)})">⚡ ${totalInit === 1 ? 'Buy Now' : 'Buy ' + btnNo}</button>
                                         </div>
                                     ` : `
                                         <div style="background:rgba(239,68,68,0.1);border:1px solid rgba(248,113,113,0.35);color:#f87171;border-radius:7px;padding:4px 8px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:0.57rem;font-weight:800;">
@@ -24359,17 +24439,32 @@ function renderXbExBody(forceFull = false) {
         }
 
         // Fire complete Notification Flow for ADD_TO_CART with Double-Line Header & Aligned Colons
-        async function triggerCartAlertNotifications(itemTitle, priceUsdt, accId = '') {
+        async function triggerCartAlertNotifications(itemTitle, priceUsdt, accId = '', extra = {}) {
             const dispUser = currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`;
             const actionKey = `REM_CART_${Date.now()}`;
+            // Format terkunci Cart: Buyer @username (id) satu baris,
+            // Item spesifik, Account ID @username link / Target boost
+            // link, Price tanpa tanda +.
+            const cartUser = xbNotifUserFromAccId(accId);
+            let cartItem = String(itemTitle || '').trim();
+            const yrM = cartItem.match(/^GitHub (\d{4})\b/);
+            if (yrM) cartItem = `GitHub Account ${yrM[1]}`;
+            else cartItem = cartItem.replace(/\s*\(@?[^)]*\)\s*$/, '').trim();
+            const cartRows = [
+                fmtAlignedNotifRow('Buyer', `<b>${xbEscHtmlSec(dispUser)}</b> (${xbEscHtmlSec(String(currentUserId))})`),
+                fmtAlignedNotifRow('Item', `<b>${xbEscHtmlSec(cartItem)}</b>`)
+            ];
+            if (cartUser) cartRows.push(fmtAlignedNotifRow('Account ID', xbNotifAccountIdHtml(cartUser)));
+            if (extra && extra.target) {
+                const tHtml = xbNotifBoostTargetHtml(extra.target, extra.ghType);
+                if (tHtml) cartRows.push(fmtAlignedNotifRow('Target', tHtml));
+            }
+            cartRows.push(fmtAlignedNotifRow('Price', `<b>$${parseFloat(priceUsdt).toFixed(2)} USDT</b>`));
             const cartAlertHtml = [
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `🛒 <b>REAL-TIME CART ALERT</b>`,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                fmtAlignedNotifRow('Client', `<b>${dispUser}</b>`),
-                fmtAlignedNotifRow('User ID', `<code>${currentUserId}</code>`),
-                fmtAlignedNotifRow('Item', `<b>${itemTitle}</b>`),
-                fmtAlignedNotifRow('Price', `<b>$${parseFloat(priceUsdt).toFixed(2)} USDT</b>`),
+                ...cartRows,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `⏳ Status: Waiting for client checkout on Web Store.`
             ].join('\n');
@@ -24512,7 +24607,7 @@ function renderXbExBody(forceFull = false) {
                     `🔹 <code>Track</code> ▸ <b>${trackLabel}</b>\n` +
                     `🔹 <code>Quantity</code> ▸ <b>+${itm.qty} Units</b>\n` +
                     `🔹 <code>Target</code> ▸ ${targetHtmlLink}\n` +
-                    `🔹 <code>Payment</code> ▸ <b>$${totalUsdt.toFixed(2)} (${paymentMethodLabel})</b>\n` +
+                    `🔹 <code>Price</code> ▸ <b>$${totalUsdt.toFixed(2)} USDT (${paymentMethodLabel})</b>\n` +
                     `🔹 <code>Via</code> ▸ <b>🌐 Order by Web</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `✅ Status: ACTIVE (Live Tracker)`
@@ -24617,14 +24712,18 @@ function renderXbExBody(forceFull = false) {
                     : (singleItem.id ? String(singleItem.id).replace(/-\d{10,}$/, '') : `${yrKey}-Account`);
                 const maskedAccId = maskData(fullAccId, "target");
 
+                const buyerAccHtml = (accObj && platKey === 'github')
+                    ? xbNotifAccountIdHtml(accObj.username)
+                    : `<code>${fullAccId}</code>`;
+                const buyerItemLbl = cleanServiceName.replace(/^GitHub Year /, 'GitHub Account ');
                 const buyerSingleMsg = accObj ? (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `📦 <b>ACCOUNT DISPATCHED</b> 📦\n` +
+                    `🟢 <b>ORDER COMPLETED</b> 🟢\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
-                    `🔹 <code>Service</code> ▸ <b>${cleanServiceName}</b>\n` +
-                    `🔹 <code>Acc ID</code> ▸ <code>${fullAccId}</code>\n` +
-                    `🔹 <code>Via</code> ▸ <b>🌐 Order by Web</b>\n` +
+                    `🔹 <code>Item</code> ▸ <b>${xbEscHtmlSec(buyerItemLbl)}</b>\n` +
+                    `🔹 <code>Account ID</code> ▸ ${buyerAccHtml}\n` +
+                    `🔹 <code>Price</code> ▸ <b>$${totalUsdt.toFixed(2)} USDT</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔐 <b>CREDENTIAL DETAIL</b>\n` +
                     `${buildAccountNotifCredsBlock(accObj)}\n\n` +
@@ -24634,9 +24733,8 @@ function renderXbExBody(forceFull = false) {
                     `📦 <b>ORDER CONFIRMED</b> 📦\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
-                    `🔹 <code>Service</code> ▸ <b>${cleanServiceName}</b>\n` +
+                    `🔹 <code>Item</code> ▸ <b>${xbEscHtmlSec(buyerItemLbl)}</b>\n` +
                     `🔹 <code>Price</code> ▸ <b>$${totalUsdt.toFixed(2)} USDT (${paymentMethodLabel})</b>\n` +
-                    `🔹 <code>Via</code> ▸ <b>🌐 Order by Web</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `✅ Status: Balance deducted & Order confirmed via Web Store.`
                 );
@@ -24659,7 +24757,10 @@ function renderXbExBody(forceFull = false) {
                 pushInWebNotification('admin', `🕵️ ADMIN LOG (${cleanServiceName})`, secretSingleLog);
 
                 if (!skipTgPush) {
-                    sendTelegramSilentPush(currentUserId, buyerSingleMsg, true);
+                    sendTelegramSilentPush(currentUserId, buyerSingleMsg, true, { inline_keyboard: [[
+                        { text: '🔐 My Assets', url: 'https://xianbeetech.loc.cc/assets' },
+                        { text: '🛍️ Shop Again', url: 'https://xianbeetech.loc.cc/market' }
+                    ]] });
                     ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, secretSingleLog, true));
                     const publicSingleLog = (
                         `━━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -24668,14 +24769,16 @@ function renderXbExBody(forceFull = false) {
                         `🔹 <code>Invoice</code> ▸ ${xbShortInvoice(invId)}\n` +
                         `🔹 <code>Client</code> ▸ ${mUser}\n` +
                         `🔹 <code>User ID</code> ▸ ${mId}\n` +
-                        `🔹 <code>Service</code> ▸ ${cleanServiceName}\n` +
-                        `🔹 <code>Price</code> ▸ $${totalUsdt.toFixed(2)} USDT (Balance)\n` +
-                        `🔹 <code>Acc ID</code> ▸ ${maskedAccId}\n` +
+                        `🔹 <code>Item</code> ▸ ${xbEscHtmlSec(cleanServiceName.replace(/^GitHub Year /, 'GitHub Account '))}\n` +
+                        `🔹 <code>Price</code> ▸ $${totalUsdt.toFixed(2)} USDT\n` +
+                        `🔹 <code>Account ID</code> ▸ ${maskedAccId}\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━\n` +
                         `✅ Status: Balance deducted &amp; Credentials auto-delivered.`
                     );
                     // Publik cukup channel saja: kiriman channel otomatis masuk grup.
-                    sendTelegramSilentPush(CHANNEL_ID, publicSingleLog, true);
+                    sendTelegramSilentPush(CHANNEL_ID, publicSingleLog, true, { inline_keyboard: [[
+                        { text: '🛍️ Shop Now', url: 'https://xianbeetech.loc.cc/market' }
+                    ]] });
                 }
             } else {
                 const unmaskedIdsList = unlockedAccounts.length > 0
@@ -24686,19 +24789,21 @@ function renderXbExBody(forceFull = false) {
                     const aSvcLbl = formatStandardServiceName(a.category, a.platform, a.platform);
                     const eachBuyerMsg = (
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `📦 <b>ACCOUNT DISPATCHED</b> 📦\n` +
+                        `🟢 <b>ORDER COMPLETED</b> 🟢\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                         `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
-                        `🔹 <code>Service</code> ▸ <b>${aSvcLbl}</b>\n` +
-                        `🔹 <code>Acc ID</code> ▸ <code>${a.category}-${a.username}</code>\n` +
-                        `🔹 <code>Via</code> ▸ <b>🌐 Order by Web</b>\n` +
+                        `🔹 <code>Item</code> ▸ <b>${xbEscHtmlSec(aSvcLbl.replace(/^GitHub Year /, 'GitHub Account '))}</b>\n` +
+                        `🔹 <code>Account ID</code> ▸ ${String(a.platform || 'github') === 'github' ? xbNotifAccountIdHtml(a.username) : `<code>${a.category}-${a.username}</code>`}\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                         `🔐 <b>CREDENTIAL DETAIL</b>\n` +
                         `${buildAccountNotifCredsBlock(a)}\n\n` +
                         `✅ Status: Credentials auto-delivered. Please secure your account immediately!`
                     );
                     pushInWebNotification('buyer', `📦 ${aSvcLbl.toUpperCase()} (${a.username})`, eachBuyerMsg);
-                    if (!skipTgPush) sendTelegramSilentPush(currentUserId, eachBuyerMsg, true);
+                    if (!skipTgPush) sendTelegramSilentPush(currentUserId, eachBuyerMsg, true, { inline_keyboard: [[
+                        { text: '🔐 My Assets', url: 'https://xianbeetech.loc.cc/assets' },
+                        { text: '🛍️ Shop Again', url: 'https://xianbeetech.loc.cc/market' }
+                    ]] });
                 }
 
                 const secretCartLog = (
@@ -24732,14 +24837,16 @@ function renderXbExBody(forceFull = false) {
                         `🔹 <code>Invoice</code> ▸ ${xbShortInvoice(invId)}\n` +
                         `🔹 <code>Client</code> ▸ ${mUser}\n` +
                         `🔹 <code>User ID</code> ▸ ${mId}\n` +
-                        `🔹 <code>Service</code> ▸ Cart Checkout (${itemsList.length} Assets)\n` +
-                        `🔹 <code>Price</code> ▸ $${totalUsdt.toFixed(2)} USDT (Balance)\n` +
-                        `🔹 <code>Acc ID</code> ▸ ${compactAccIds}\n` +
+                        `🔹 <code>Item</code> ▸ Cart Checkout (${itemsList.length} Assets)\n` +
+                        `🔹 <code>Price</code> ▸ $${totalUsdt.toFixed(2)} USDT\n` +
+                        `🔹 <code>Account ID</code> ▸ ${compactAccIds}\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━\n` +
                         `✅ Status: Balance deducted &amp; Credentials auto-delivered.`
                     );
                     // Publik cukup channel saja: kiriman channel otomatis masuk grup.
-                    sendTelegramSilentPush(CHANNEL_ID, publicCartLog, true);
+                    sendTelegramSilentPush(CHANNEL_ID, publicCartLog, true, { inline_keyboard: [[
+                        { text: '🛍️ Shop Now', url: 'https://xianbeetech.loc.cc/market' }
+                    ]] });
                 }
             }
         }
@@ -25617,15 +25724,35 @@ function renderXbExBody(forceFull = false) {
                     const addedCats = Object.keys(newAddedPerCat);
                     if (addedCats.length > 0 && newAddedAccountsList.length > 0) {
                         const totalAdded = newAddedAccountsList.length;
-                        const summaryStr = addedCats.map(k => `<b>GitHub ${k}</b> (+${newAddedPerCat[k]})`).join(', ');
+                        // Format terkunci New Stock: 1 akun = Item +
+                        // Account ID + Price di bawahnya; >1 akun =
+                        // header abu tahun sekali per tahun, lalu
+                        // Stock 1/2/3 @username $price (tanpa kurung/+).
+                        // Tombol per akun di render in-web di bawah
+                        // (Buy 1/+ Cart 1, khusus 1 akun Buy Now/Add Cart);
+                        // broadcast channel/DM tetap pengirim backend/bot.
+                        const stockRows = [];
+                        if (totalAdded === 1) {
+                            const a0 = newAddedAccountsList[0];
+                            stockRows.push(fmtAlignedNotifRow('Item', `<b>GitHub Account ${xbEscHtmlSec(String(a0.yearKey))}</b>`));
+                            stockRows.push(fmtAlignedNotifRow('Account ID', xbNotifAccountIdHtml(a0.username)));
+                            stockRows.push(fmtAlignedNotifRow('Price', `<b>$${parseFloat(a0.usdt).toFixed(2)}</b>`));
+                        } else {
+                            let stockNo = 0;
+                            for (const cat of addedCats) {
+                                stockRows.push(`__XB_HEADER__ GitHub Account ${cat}`);
+                                for (const a of newAddedAccountsList.filter(x => String(x.yearKey) === String(cat))) {
+                                    stockNo++;
+                                    stockRows.push(fmtAlignedNotifRow(`Stock ${stockNo}`,
+                                        `${xbNotifAccountIdHtml(a.username)} <b>$${parseFloat(a.usdt).toFixed(2)}</b>`));
+                                }
+                            }
+                        }
                         const stockAlertHtml = [
                             `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                            `🔥 <b>NEW STOCK ALERT (+${totalAdded} ACCOUNTS)</b>`,
+                            `🆕 <b>NEW STOCK ALERT</b> 🆕`,
                             `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                            fmtAlignedNotifRow('Catalogs', summaryStr),
-                            fmtAlignedNotifRow('Added', `<b>+${totalAdded} Verified Accounts</b>`),
-                            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                            `✅ Status: Instant Checkout, Make an Offer, or Add to Cart directly below.`
+                            ...stockRows
                         ].join('\n');
                         pushInWebNotification('buyer', `🔥 NEW STOCK ALERT (+${totalAdded} ACCOUNTS)`, stockAlertHtml, {
                             type: 'stock_alert',
@@ -45208,7 +45335,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             closeModal('directOrderModal');
             showToast('Added to Shopping Cart!');
             triggerCartAlertNotifications(ord.title, ord.usdt,
-                ord.isAccount ? String(modalProduct.id || '') : '');
+                ord.isAccount ? String(modalProduct.id || '') : '',
+                ord.isUnit ? { target: ord.target, ghType: ord.ghType } : {});
         }
 
         function executeDirectPayment(method) {
@@ -47544,22 +47672,27 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         syncUserCrmToGSheetFromWeb('topup', parseFloat(amountUsdt));
                         scheduleCloudStatePush();
 
-                        // Push Deposit Confirmed Notifications (Matches XianBee-TechStore.py)
+                        // Format terkunci Deposit: Method OxaPay +
+                        // jaringan ASLI dari respons server (bila ada,
+                        // jangan karang jaringan), Amount bertanda +.
+                        const oxaNetwork = String((info && (info.network || info.chain || info.selected_network || info.pay_network || info.currency_network)) || '').trim();
                         const depMsg = (
                             `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `⚡ <b>DEPOSIT CONFIRMED SUCCESSFULLY</b>\n` +
+                        `💸 <b>DEPOSIT CONFIRMED</b> 💸\n` +
                             `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                             `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
-                            `🔹 <code>Gateway</code> ▸ OxaPay Crypto\n` +
-                            `🔹 <code>Old Balance</code> ▸ $${oldBal.toFixed(2)}\n` +
-                            `🔹 <code>Top-Up</code> ▸ <b>$${parseFloat(amountUsdt).toFixed(2)} USDT</b>\n` +
-                            `🔹 <code>New Balance</code> ▸ <b>${userBalanceUsdt.toFixed(2)} USDT</b>\n` +
+                            `🔹 <code>Method</code> ▸ OxaPay${oxaNetwork ? ' (' + xbEscHtmlSec(oxaNetwork) + ')' : ''}\n` +
+                            `🔹 <code>Old Balance</code> ▸ $${oldBal.toFixed(2)} USDT\n` +
+                            `🔹 <code>Amount</code> ▸ <b>+$${parseFloat(amountUsdt).toFixed(2)} USDT</b>\n` +
+                            `🔹 <code>New Balance</code> ▸ <b>$${userBalanceUsdt.toFixed(2)} USDT</b>\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                         `✅ Status: Deposit confirmed & credited.`
                         );
                         pushInWebNotification('buyer', '⚡ DEPOSIT CONFIRMED', depMsg);
                         pushInWebNotification('admin', '💎 CRYPTO DEPOSIT PAID', `🔹 <code>Client</code> ▸ <b>@${currentUsername}</b>\n🔹 <code>Deposit</code> ▸ <b>$${parseFloat(amountUsdt).toFixed(2)} USDT</b> (${invId})\n✅ Status: Deposit confirmed & credited.`);
-                        sendTelegramSilentPush(currentUserId, depMsg, true);
+                        sendTelegramSilentPush(currentUserId, depMsg, true, { inline_keyboard: [[
+                            { text: '🛍️ Shop Now', url: 'https://xianbeetech.loc.cc/market' }
+                        ]] });
                         ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, depMsg, true));
 
                         const pubDepLog = (
@@ -49896,7 +50029,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             cart.push(ord);
             updateCartUI();
             showToast(ord.isBuilder ? `🛒 Added ${ord.title} to Cart!` : `🛒 Added ${ord.qty} ${XB_BOOST_SVCS[ord.ghType].label} to Cart!`);
-            triggerCartAlertNotifications(ord.title, ord.usdt);
+            triggerCartAlertNotifications(ord.title, ord.usdt, '', { target: ord.target, ghType: ord.ghType });
         }
 
         function openBoostTerminalCheckout() {
@@ -52241,17 +52374,24 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             const discPct = (((origPrice - offerUsdt) / origPrice) * 100).toFixed(1);
 
+            // Format terkunci Offer: Item GitHub Account TAHUN,
+            // Account ID @username link, Normal dicoret, Offer -%.
+            const offerItem = cleanItemName.replace(/^GitHub Year /, 'GitHub Account ');
+            const offerUser = xbNotifUserFromAccId(accId);
+            const offerAccHtml = offerUser ? xbNotifAccountIdHtml(offerUser)
+                : `<code>${xbEscHtmlSec(accId)}</code>`;
+            const offerNoteRows = (note && note !== '-')
+                ? [fmtAlignedNotifRow('Note', xbEscHtmlSec(note))] : [];
             const buyerOfferMsg = [
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `🤝 <b>OFFER SUBMITTED</b>`,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 fmtAlignedNotifRow('Offer ID', `<code>${negoId}</code>`),
-                fmtAlignedNotifRow('Item', `<b>${cleanItemName}</b>`),
-                fmtAlignedNotifRow('Acc ID', `<code>${accId}</code>`),
+                fmtAlignedNotifRow('Item', `<b>${xbEscHtmlSec(offerItem)}</b>`),
+                fmtAlignedNotifRow('Account ID', offerAccHtml),
                 fmtAlignedNotifRow('Normal', `<s>$${origPrice.toFixed(2)} USDT</s>`),
                 fmtAlignedNotifRow('Offer', `<b>$${offerUsdt.toFixed(2)} USDT (-${discPct}%)</b>`),
-                fmtAlignedNotifRow('Note', note),
-                fmtAlignedNotifRow('Source', `🌐 Web Store`),
+                ...offerNoteRows,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `⏳ Status: Sent to Executive Admin for review.`
             ].join('\n');
@@ -52261,13 +52401,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `🤝 <b>INCOMING PRICE OFFER</b>`,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 fmtAlignedNotifRow('Offer ID', `<code>${negoId}</code>`),
-                fmtAlignedNotifRow('Buyer', `<b>${dispUser}</b>`),
-                fmtAlignedNotifRow('User ID', `<code>${currentUserId}</code>`),
-                fmtAlignedNotifRow('Item', `<b>${cleanItemName}</b>`),
-                fmtAlignedNotifRow('Acc ID', `<code>${accId}</code>`),
-                fmtAlignedNotifRow('Normal', `$${origPrice.toFixed(2)} USDT`),
+                fmtAlignedNotifRow('Buyer', `<b>${xbEscHtmlSec(dispUser)}</b> (${xbEscHtmlSec(String(currentUserId))})`),
+                fmtAlignedNotifRow('Item', `<b>${xbEscHtmlSec(offerItem)}</b>`),
+                fmtAlignedNotifRow('Account ID', offerAccHtml),
+                fmtAlignedNotifRow('Normal', `<s>$${origPrice.toFixed(2)} USDT</s>`),
                 fmtAlignedNotifRow('Offer', `<b>$${offerUsdt.toFixed(2)} USDT (-${discPct}%)</b>`),
-                fmtAlignedNotifRow('Note', note),
+                ...offerNoteRows,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `⏳ Status: Select an executive action below.`
             ].join('\n');
@@ -52424,16 +52563,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const cntUsdt = parseFloat(cntInput.replace(',', '.'));
                 if (isNaN(cntUsdt) || cntUsdt <= 0) return showToast('Invalid USDT amount!');
 
+                const cntDiscPct = parseFloat(m.origPrice) > 0
+                    ? (((parseFloat(m.origPrice) - cntUsdt) / parseFloat(m.origPrice)) * 100).toFixed(1) : '0.0';
+                const cntUser = xbNotifUserFromAccId(m.accId);
                 const msgBuyer = [
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                    `⚡ <b>ADMIN COUNTER OFFER</b>`,
+                    `⚡ <b>COUNTER OFFER</b>`,
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                     fmtAlignedNotifRow('Offer ID', `<code>${m.negoId}</code>`),
-                    fmtAlignedNotifRow('Item', `<b>${itemLbl}</b>`),
-                    fmtAlignedNotifRow('Acc ID', `<code>${m.accId}</code>`),
+                    fmtAlignedNotifRow('Item', `<b>${xbEscHtmlSec(String(itemLbl).replace(/^GitHub Year /, 'GitHub Account '))}</b>`),
+                    fmtAlignedNotifRow('Account ID', cntUser ? xbNotifAccountIdHtml(cntUser) : `<code>${xbEscHtmlSec(String(m.accId || ''))}</code>`),
                     fmtAlignedNotifRow('Normal', `<s>$${parseFloat(m.origPrice).toFixed(2)} USDT</s>`),
                     fmtAlignedNotifRow('Your Bid', `<s>$${parseFloat(m.offerUsdt).toFixed(2)} USDT</s>`),
-                    fmtAlignedNotifRow('Counter', `<b>$${cntUsdt.toFixed(2)} USDT</b>`),
+                    fmtAlignedNotifRow('Counter', `<b>$${cntUsdt.toFixed(2)} USDT (-${cntDiscPct}%)</b>`),
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                     `✅ Status: Click below to accept and checkout immediately!`
                 ].join('\n');
