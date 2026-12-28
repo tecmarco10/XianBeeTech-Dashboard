@@ -21376,7 +21376,8 @@ function renderXbExBody(forceFull = false) {
                 // Sesi provisional wajib berakhir: verifikasi ulang sekali,
                 // gagal -> lepas provisional + kembali ke login, bukan
                 // toast "Verifying your session" berulang selamanya.
-                window.__xbProvTimer = setTimeout(function () {
+                let xbProvAttempts = 0;
+                const xbProvTick = function () {
                     if (!window.__xbProvisionalSession || localStorage.getItem('xb_session_token')) {
                         window.__xbProvisionalSession = false; return;
                     }
@@ -21385,6 +21386,17 @@ function renderXbExBody(forceFull = false) {
                             window.__xbProvisionalSession = false;
                             localStorage.setItem('xb_web_logged_in', 'true');
                             try { checkAdminVisibility(); renderViewport(); } catch (e) {}
+                            if (typeof syncCloudStateWithGSheet === 'function') {
+                                try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 300 }); } catch (e) {}
+                            }
+                            return;
+                        }
+                        // Backend lambat/antre bukan berarti sesi
+                        // tidak sah: coba lagi berkala sampai
+                        // ~75 dtk sebelum kembali ke login.
+                        xbProvAttempts++;
+                        if (xbProvAttempts < 4 && window.__xbProvisionalSession) {
+                            window.__xbProvTimer = setTimeout(xbProvTick, 15000);
                             return;
                         }
                         window.__xbProvisionalSession = false;
@@ -21397,7 +21409,8 @@ function renderXbExBody(forceFull = false) {
                         typeof window.xbTelegramInitDataRaw === 'function' && window.xbTelegramInitDataRaw()) {
                         window.xbTelegramVerifyInBackground().then(done).catch(done);
                     } else done();
-                }, 20000);
+                };
+                window.__xbProvTimer = setTimeout(xbProvTick, 20000);
             }
         };
         window.xbGuestBlocked = function () {
@@ -21760,13 +21773,28 @@ function renderXbExBody(forceFull = false) {
                 if (xbTgVerifyPromise) return xbTgVerifyPromise;
                 const initData = window.xbTelegramInitDataRaw();
                 if (!initData) return Promise.resolve(null);
-                xbTgVerifyPromise = nativeFetch(GSHEET_WEBHOOK_URL, { method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'xb_telegram_auth', init_data: initData }) })
-                    .then(r => r.text()).then(txt => { xbCaptureSession(txt);
-                        try { return JSON.parse(txt); } catch (e) { return null; } })
-                    .catch(() => null)
-                    .then(res => { xbTgVerifyPromise = null; return res; });
+                const xbTgOnce = function () {
+                    return nativeFetch(GSHEET_WEBHOOK_URL, { method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'xb_telegram_auth', init_data: initData }) })
+                        .then(r => r.text()).then(txt => { xbCaptureSession(txt);
+                            try { return JSON.parse(txt); } catch (e) { return null; } })
+                        .catch(() => null);
+                };
+                // 2026-12-28: verifikasi sesi Telegram dicoba sampai
+                // 3x (jeda 1,5 + 3 dtk). Backend bisa lambat/antre;
+                // kegagalan sesaat di Telegram PC sebelumnya membuat
+                // saldo tampil 0, tombol admin hilang, lalu keluar
+                // sendiri padahal saldo server tidak berubah.
+                xbTgVerifyPromise = (async function () {
+                    let res = null;
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                        res = await xbTgOnce();
+                        if (res && res.result && localStorage.getItem('xb_session_token')) break;
+                        if (attempt < 2) await new Promise(r => setTimeout(r, attempt === 0 ? 1500 : 3000));
+                    }
+                    return res;
+                })().then(res => { xbTgVerifyPromise = null; return res; });
                 return xbTgVerifyPromise;
             };
             window.xbTelegramWidgetVerify = function (user) {
@@ -54556,6 +54584,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                                 localStorage.setItem('xb_web_logged_in', 'true');
                                 isWebCloudAuthenticated = true;
                                 checkAdminVisibility();
+                                if (typeof syncCloudStateWithGSheet === 'function') {
+                                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 300 }); } catch (e) {}
+                                }
                             }
                         }).catch(() => {});
                     }
