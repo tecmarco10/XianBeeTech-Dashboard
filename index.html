@@ -21824,7 +21824,7 @@ function renderXbExBody(forceFull = false) {
                     if (typeof AbortController !== 'undefined') {
                         ctrl = new AbortController();
                         opts.signal = ctrl.signal;
-                        timer = setTimeout(() => { try { ctrl.abort(); } catch (eA) {} }, 15000);
+                        timer = setTimeout(() => { try { ctrl.abort(); } catch (eA) {} }, 30000);
                     }
                     return nativeFetch(GSHEET_WEBHOOK_URL, opts)
                         .then(r => r.text()).then(txt => { xbCaptureSession(txt);
@@ -21834,10 +21834,15 @@ function renderXbExBody(forceFull = false) {
                 };
                 xbTgVerifyPromise = (async function () {
                     let res = null;
-                    for (let attempt = 0; attempt < 4; attempt++) {
+                    // tg-diag1: initData Desktop bisa telat disuntik;
+                    // NO_INITDATA ditunggu sampai ~30 dtk, kegagalan
+                    // lain 4x seperti sebelumnya.
+                    for (let attempt = 0; attempt < 12; attempt++) {
                         res = await xbTgOnce();
                         if (res && res.result && localStorage.getItem('xb_session_token')) break;
-                        if (attempt < 3) await new Promise(r => setTimeout(r, [1500, 3000, 5000][attempt]));
+                        const noInit = res && res.code === 'TG_AUTH_NO_INITDATA';
+                        if (!noInit && attempt >= 3) break;
+                        if (attempt < 11) await new Promise(r => setTimeout(r, noInit ? 2500 : [1500, 3000, 5000][Math.min(attempt, 2)]));
                     }
                     try {
                         localStorage.setItem('xb_tg_auth_diag', JSON.stringify({
@@ -21846,6 +21851,13 @@ function renderXbExBody(forceFull = false) {
                             fields: (res && res.tg_fields) || null,
                             ts: Date.now() }));
                     } catch (eDiag) {}
+                    if (!(res && res.result) && typeof showToast === 'function' &&
+                        !window.__xbTgDiagToastShown) {
+                        window.__xbTgDiagToastShown = true;
+                        showToast('Session could not be verified (' +
+                            ((res && res.code) || 'NO_RESULT') +
+                            '). Close this window and reopen from the bot menu.');
+                    }
                     if (res && res.result && localStorage.getItem('xb_session_token')) {
                         window.__xbProvisionalSession = false;
                         localStorage.setItem('xb_web_logged_in', 'true');
@@ -22126,6 +22138,23 @@ function renderXbExBody(forceFull = false) {
                     localStorage.getItem('xb_tg_disconnected') !== 'true') {
                     window.xbTelegramVerifyInBackground();
                 }
+                // tg-diag1: kembali fokus ke jendela Mini App tanpa
+                // token = verifikasi ulang (initData mungkin baru
+                // disuntik Desktop sesudah boot).
+                const xbTgReverify = function () {
+                    try {
+                        if (!localStorage.getItem('xb_session_token') &&
+                            window.xbTelegramInitDataRaw() &&
+                            localStorage.getItem('xb_tg_disconnected') !== 'true') {
+                            window.__xbTgDiagToastShown = false;
+                            window.xbTelegramVerifyInBackground();
+                        }
+                    } catch (eRv) {}
+                };
+                window.addEventListener('focus', xbTgReverify);
+                document.addEventListener('visibilitychange', function () {
+                    if (!document.hidden) xbTgReverify();
+                });
             } catch (e) {}
         })();
 
