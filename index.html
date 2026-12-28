@@ -39357,6 +39357,99 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
             }
         }
 
+
+        // ===== EXECUTION ENGINE PC/VPS (gaya persis toggle PAT Studio) =====
+        const _xbRunnerSel = {
+            audit: (localStorage.getItem('xb_runner_audit') === 'vps' ? 'vps' : 'pc'),
+            creator: (localStorage.getItem('xb_runner_creator') === 'pc' ? 'pc' : 'vps'),
+            stealth: (localStorage.getItem('xb_runner_stealth') === 'vps' ? 'vps' : 'pc')
+        };
+        function xbRunnerNorm(v) { return String(v || '').toLowerCase() === 'vps' ? 'vps' : 'pc'; }
+        function xbRunnerLabel(v) { return xbRunnerNorm(v) === 'pc' ? '🖥️ Local PC (CMD)' : '☁️ Cloud VPS'; }
+        function xbRunnerShort(v) { return xbRunnerNorm(v) === 'pc' ? 'LOCAL PC (CMD)' : 'CLOUD VPS'; }
+        function xbRunnerToggleHtml(prefix, selected, onSelectFn) {
+            const sel = xbRunnerNorm(selected);
+            const btn = (k, title, sub) => {
+                const active = (k === sel);
+                return `<button type="button" id="${prefix}RunnerBtn_${k}" onclick="${onSelectFn}('${k}')" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5px 3px;border-radius:8px;border:1px solid ${active ? '#38bdf8' : 'rgba(148,163,184,0.32)'};background:${active ? 'var(--grad-primary)' : 'var(--bg-surface)'};color:${active ? '#ffffff' : 'var(--text-secondary)'};${active ? 'box-shadow:0 2px 8px rgba(99,102,241,0.35);' : ''}font-family:'JetBrains Mono',monospace;font-size:0.61rem;font-weight:800;cursor:pointer;line-height:1.2;">
+                                <span>${title}</span>
+                                <span style="font-size:0.5rem;opacity:${active ? '0.9' : '0.85'};">${sub}</span>
+                            </button>`;
+            };
+            return `<div style="background:var(--bg-input);border:1px solid rgba(168,85,247,0.45);border-radius:10px;padding:5px 7px;flex-shrink:0;">
+                        <label style="display:block;width:100%;text-align:center;font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:800;letter-spacing:0.5px;border-top:2px solid rgba(56,189,248,0.55);border-bottom:2px solid rgba(168,85,247,0.55);padding:3px 4px;margin-bottom:5px;color:#c084fc;">🖥️ EXECUTION ENGINE</label>
+                        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;">
+                            ${btn('pc', '🖥️ Local PC (CMD)', 'Safe Home IP')}
+                            ${btn('vps', '☁️ Cloud VPS', '24/7 Auto Bot')}
+                        </div>
+                    </div>`;
+        }
+        function xbPaintRunnerToggle(prefix, selected) {
+            const sel = xbRunnerNorm(selected);
+            ['pc', 'vps'].forEach(k => {
+                const el = document.getElementById(`${prefix}RunnerBtn_${k}`);
+                if (!el) return;
+                const active = (k === sel);
+                el.style.background = active ? 'var(--grad-primary)' : 'var(--bg-surface)';
+                el.style.borderColor = active ? '#38bdf8' : 'rgba(148,163,184,0.32)';
+                el.style.color = active ? '#ffffff' : 'var(--text-secondary)';
+                el.style.boxShadow = active ? '0 2px 8px rgba(99,102,241,0.35)' : 'none';
+            });
+        }
+        function xbRunnerHeartbeatText(heartbeats, target) {
+            const t = xbRunnerNorm(target);
+            const ts = heartbeats ? Number(heartbeats[t + '_ts'] || 0) : 0;
+            if (!ts) return `⚪ ${xbRunnerShort(t)} heartbeat: belum ada laporan (offline / belum lapor)`;
+            const ageSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+            const online = ageSec <= 120;
+            const ageTxt = ageSec < 60 ? `${ageSec}s lalu` : `${Math.round(ageSec / 60)}m lalu`;
+            return `${online ? '🟢' : '🔴'} ${xbRunnerShort(t)} ${online ? 'ONLINE' : 'OFFLINE'} • heartbeat ${ageTxt}`;
+        }
+        async function xbWorkerJobCall(subAction, payload) {
+            const res = await fetch(GSHEET_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(Object.assign({
+                    action: 'admin_worker_job',
+                    sub_action: subAction,
+                    secret: getAdminSecret()
+                }, payload || {}))
+            });
+            return await res.json();
+        }
+        function xbWorkerJobIdOf(data) {
+            if (!data) return '';
+            return String(data.job_id || (data.job && data.job.job_id) ||
+                (data.result && typeof data.result === 'object' && data.result.job_id) || '');
+        }
+        function xbWorkerJobOf(data) {
+            if (!data) return null;
+            if (data.job && typeof data.job === 'object') return data.job;
+            if (data.result && typeof data.result === 'object' && data.result.job) return data.result.job;
+            return null;
+        }
+        function xbWorkerHeartbeatsOf(data, job) {
+            return (data && data.heartbeats) || (job && job.heartbeats) || null;
+        }
+        function xbWorkerJobResults(job, data) {
+            const arr = (job && (job.results || job.items)) || (data && data.results) || [];
+            return Array.isArray(arr) ? arr : [];
+        }
+        function xbWorkerJobPct(job, doneFallback, totalFallback) {
+            let pct = Number(job && (job.pct != null ? job.pct : (job.progress_pct != null ? job.progress_pct : job.progress)));
+            if (!isFinite(pct) || pct < 0) {
+                const total = Number((job && job.total) || totalFallback || 0);
+                const done = Number((job && (job.done != null ? job.done : job.completed_count)) != null
+                    ? (job.done != null ? job.done : job.completed_count) : (doneFallback || 0));
+                pct = total > 0 ? Math.round((done / total) * 100) : 0;
+            }
+            return Math.max(0, Math.min(100, Math.round(pct)));
+        }
+        function xbWorkerJobTerminal(status) {
+            return ['COMPLETED', 'DONE', 'FAILED', 'ERROR', 'CANCELLED', 'CANCELED', 'STOPPED']
+                .includes(String(status || '').toUpperCase());
+        }
+
 let _ghAgeCheckerResults = [];
         let _ghPatCheckerResults = [];
         let _ghPatAbortFlag = false;
@@ -39403,12 +39496,14 @@ let _ghAgeCheckerResults = [];
                     <!-- STANDALONE CENTERED TITLE -->
                     <div class="xb-studio-title-bar">
                         <h3>🔑 GitHub PAT &amp; Age Auditor</h3>
-                        <button type="button" class="top-pill" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:4px 8px;font-size:0.70rem;" onclick="_ghPatAbortFlag=true;_ghAgeAbortFlag=true;closeModal('paymentGatewayModal')">✕</button>
+                        <button type="button" class="top-pill" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:4px 8px;font-size:0.70rem;" onclick="stopGhAuditPolling();closeModal('paymentGatewayModal')">✕</button>
                     </div>
                     <!-- SUBTITLE BAR BELOW LINES -->
                     <div class="xb-studio-sub-bar">
                         ULTRA-SAFE 40/BATCH PACING • ZERO SUSPEND SHIELD
                     </div>
+                    ${xbRunnerToggleHtml('ghAudit', _xbRunnerSel.audit, 'selectAuditRunner')}
+                    <div id="ghAuditRunnerHeartbeat" style="flex-shrink:0;text-align:center;font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:800;color:var(--text-secondary);"></div>
 
                     <!-- 2 NAVIGATION TABS -->
                     <div style="flex-shrink:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">
@@ -39448,7 +39543,7 @@ let _ghAgeCheckerResults = [];
                                 <button type="button" class="btn-ui primary" id="btnRunGhPatCheck" style="padding:7px 10px;font-size:0.7rem;" onclick="runBulkGithubPatCheck()">
                                     🛡️ Cek Ultra-Safe (40/Batch • 3.5s)
                                 </button>
-                                <button type="button" class="btn-ui secondary" id="btnStopGhPatCheck" style="display:none;padding:7px 10px;font-size:0.7rem;border-color:var(--danger);color:var(--danger);" onclick="_ghPatAbortFlag=true;">
+                                <button type="button" class="btn-ui secondary" id="btnStopGhPatCheck" style="display:none;padding:7px 10px;font-size:0.7rem;border-color:var(--danger);color:var(--danger);" onclick="stopGhPatCheck()">
                                     🛑 Stop
                                 </button>
                             </div>
@@ -39539,17 +39634,17 @@ let _ghAgeCheckerResults = [];
                                     📋 PASTE USERNAMES / LOGS:
                                 </label>
                                 <span id="ghAgeQuotaBadge" style="font-family:'JetBrains Mono',monospace;font-size:0.55rem;font-weight:800;color:var(--success);background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);padding:1px 6px;border-radius:5px;">
-                                    5 PAT Active (50/Token)
+                                    No built-in PAT pool
                                 </span>
                             </div>
                             <textarea class="form-input" id="ghAgeUsernamesInput" rows="2" style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;line-height:1.35;height:48px;min-height:48px;max-height:54px;padding:6px 9px;resize:none;" placeholder="Otomatis terisi dari Tab 1 atau paste username di sini..."></textarea>
 
                             <div style="display:grid;grid-template-columns:1fr auto auto;gap:5px;align-items:center;">
-                                <input type="text" class="form-input" id="ghAgeOptionalToken" style="padding:6px 8px;font-family:'JetBrains Mono',monospace;font-size:0.64rem;" placeholder="Auto 5 Built-in PATs (+Active)">
+                                <input type="text" class="form-input" id="ghAgeOptionalToken" style="padding:6px 8px;font-family:'JetBrains Mono',monospace;font-size:0.64rem;" placeholder="Optional PAT token(s) — no built-in pool (+ Tab 1 active)">
                                 <button type="button" class="btn-ui primary" id="btnRunGhAgeCheck" style="padding:7px 11px;font-size:0.69rem;white-space:nowrap;" onclick="runBulkGithubAgeCheck()">
                                     ⚡ Check Now
                                 </button>
-                                <button type="button" class="btn-ui secondary" id="btnStopGhAgeCheck" style="display:none;padding:7px 9px;font-size:0.69rem;border-color:var(--danger);color:var(--danger);" onclick="_ghAgeAbortFlag=true;">
+                                <button type="button" class="btn-ui secondary" id="btnStopGhAgeCheck" style="display:none;padding:7px 9px;font-size:0.69rem;border-color:var(--danger);color:var(--danger);" onclick="stopGhAgeCheck()">
                                     🛑
                                 </button>
                             </div>
@@ -39619,6 +39714,8 @@ let _ghAgeCheckerResults = [];
                     </div>
                 </div>
             `;
+            selectAuditRunner(_xbRunnerSel.audit);
+            resumeGhAuditJobs();
         }
 
         async function verifyGithubUsernamePublicStatus(username) {
@@ -39661,18 +39758,249 @@ let _ghAgeCheckerResults = [];
             return { status: 'unknown' };
         }
 
+
+        let _ghPatJobId = '';
+        let _ghAgeJobId = '';
+        let _ghPatPollTimer = null;
+        let _ghAgePollTimer = null;
+        let _ghPatJobTokens = [];
+
+        function ghAuditPatBtnText() {
+            return `🛡️ Cek via ${xbRunnerLabel(_xbRunnerSel.audit)}`;
+        }
+        function ghAuditAgeBtnText() {
+            return `⚡ Check via ${xbRunnerNorm(_xbRunnerSel.audit) === 'pc' ? 'PC' : 'VPS'}`;
+        }
+        function selectAuditRunner(val) {
+            _xbRunnerSel.audit = xbRunnerNorm(val);
+            try { localStorage.setItem('xb_runner_audit', _xbRunnerSel.audit); } catch (e) {}
+            xbPaintRunnerToggle('ghAudit', _xbRunnerSel.audit);
+            const bPat = document.getElementById('btnRunGhPatCheck');
+            if (bPat && !bPat.disabled) bPat.innerText = ghAuditPatBtnText();
+            const bAge = document.getElementById('btnRunGhAgeCheck');
+            if (bAge && !bAge.disabled) bAge.innerText = ghAuditAgeBtnText();
+            const hb = document.getElementById('ghAuditRunnerHeartbeat');
+            if (hb && !hb.dataset.live) hb.innerText = xbRunnerHeartbeatText(null, _xbRunnerSel.audit);
+        }
+        function stopGhAuditPolling() {
+            if (_ghPatPollTimer) { clearTimeout(_ghPatPollTimer); _ghPatPollTimer = null; }
+            if (_ghAgePollTimer) { clearTimeout(_ghAgePollTimer); _ghAgePollTimer = null; }
+        }
+        async function stopGhPatCheck() {
+            _ghPatAbortFlag = true;
+            if (_ghPatJobId) {
+                try { await xbWorkerJobCall('cancel', { job_id: _ghPatJobId }); } catch (e) {}
+                showToast('🛑 Cancel terkirim ke runner ' + xbRunnerShort(_xbRunnerSel.audit) + '.');
+            }
+        }
+        async function stopGhAgeCheck() {
+            _ghAgeAbortFlag = true;
+            if (_ghAgeJobId) {
+                try { await xbWorkerJobCall('cancel', { job_id: _ghAgeJobId }); } catch (e) {}
+                showToast('🛑 Cancel terkirim ke runner ' + xbRunnerShort(_xbRunnerSel.audit) + '.');
+            }
+        }
+        function ghAuditSetHeartbeat(heartbeats) {
+            const hb = document.getElementById('ghAuditRunnerHeartbeat');
+            if (hb) { hb.dataset.live = '1'; hb.innerText = xbRunnerHeartbeatText(heartbeats, _xbRunnerSel.audit); }
+        }
+        function renderGhPatJobResults(items) {
+            const resBody = document.getElementById('ghPatResultsBody');
+            const sumBadge = document.getElementById('ghPatSummaryBadge');
+            const listCnt = document.getElementById('ghPatListCount');
+            const transferBtn = document.getElementById('btnTransferPatToAge');
+            const _esc = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            let activeCnt = 0, flaggedCnt = 0, invalidCnt = 0;
+            _ghPatCheckerResults = (items || []).map((it, i) => {
+                const st = String(it.status || '').toUpperCase();
+                const tok = it.token || it.pat_token || _ghPatJobTokens[i] || '';
+                const item = {
+                    index: Number(it.index || i + 1),
+                    token: tok,
+                    masked: it.masked || (tok.length > 14 ? `${tok.slice(0, 10)}...${tok.slice(-4)}` : tok),
+                    active: it.active === true || st === 'ACTIVE' || st === 'COMPLETED' && !!(it.username || it.login),
+                    flagged: it.flagged === true || st === 'FLAGGED',
+                    isError403: it.isError403 === true || st === 'ERROR' || Number(it.http_code || 0) === 403,
+                    username: it.username || it.login || '',
+                    createdAt: it.createdAt || it.created_at || '',
+                    message: it.message || it.error || ''
+                };
+                if (item.flagged) item.active = false;
+                if (item.active) activeCnt++;
+                else if (item.flagged) flaggedCnt++;
+                else invalidCnt++;
+                return item;
+            });
+            if (resBody) {
+                resBody.innerHTML = _ghPatCheckerResults.map((item, i) => {
+                    const rowBg = i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.025)';
+                    let inner = '';
+                    if (item.active) {
+                        inner = `<div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;"><span style="color:var(--text-muted);font-weight:800;">${item.index}.</span><span style="color:var(--success);font-weight:800;flex-shrink:0;">[ACTIVE]</span><span style="color:#38bdf8;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${_esc(item.username)}</span></div><span style="color:var(--text-secondary);font-size:0.57rem;flex-shrink:0;">${_esc(item.masked)}</span>`;
+                    } else if (item.flagged) {
+                        inner = `<div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;"><span style="color:var(--text-muted);font-weight:800;">${item.index}.</span><span style="color:#c084fc;font-weight:800;flex-shrink:0;">[FLAGGED]</span><span style="color:var(--danger);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${_esc(item.username)} (Shadowbanned/404)</span></div><span style="color:var(--text-muted);font-size:0.57rem;flex-shrink:0;">${_esc(item.masked)}</span>`;
+                    } else {
+                        const tagErr = item.isError403 ? '[ERROR]' : '[INVALID]';
+                        const colErr = item.isError403 ? 'var(--warning)' : 'var(--danger)';
+                        inner = `<div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;"><span style="color:var(--text-muted);font-weight:800;">${item.index}.</span><span style="color:${colErr};font-weight:800;flex-shrink:0;">${tagErr}</span><span style="color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_esc(item.message)}</span></div><span style="color:var(--text-muted);font-size:0.57rem;flex-shrink:0;">${_esc(item.masked)}</span>`;
+                    }
+                    return `<div style="padding:6px 8px;border-bottom:1px solid var(--border-subtle);background:${rowBg};display:flex;align-items:center;justify-content:space-between;gap:6px;">${inner}</div>`;
+                }).join('');
+            }
+            if (sumBadge) sumBadge.innerText = `✅ ${activeCnt} | 🟣 ${flaggedCnt} | ❌ ${invalidCnt}`;
+            if (listCnt) listCnt.innerText = `${_ghPatCheckerResults.length}`;
+            if (transferBtn) transferBtn.innerText = `🚀 Lanjut Cek Umur & Link (${activeCnt} Akun Aktif) ➔`;
+            return { activeCnt, flaggedCnt, invalidCnt };
+        }
+        function renderGhAgeJobResults(items) {
+            _ghAgeCheckerResults = (items || []).map((it, i) => {
+                const uname = String(it.username || it.login || '').replace(/^@/, '');
+                const createdIso = it.createdIso || it.created_at || '9999-12-31T23:59:59Z';
+                const parsedTs = new Date(createdIso).getTime();
+                const is404 = it.is404 === true || it.flagged === true ||
+                    String(it.status || '').toUpperCase() === 'FLAGGED' ||
+                    String(it.createdText || '').includes('404');
+                const matchedPatObj = (_ghPatCheckerResults || []).find(
+                    p => p.active && p.username && uname && p.username.toLowerCase() === uname.toLowerCase());
+                let createdText = it.createdText || '';
+                if (!createdText) {
+                    createdText = is404 ? '❌ 404 Not Found / Suspended'
+                        : (it.created_at ? formatGithubCreatedWib(it.created_at) : (it.message || it.error || 'Unknown Date'));
+                    if (is404 && matchedPatObj && matchedPatObj.createdAt) {
+                        createdText = `🟣 FLAGGED / 404 (${formatGithubCreatedWib(matchedPatObj.createdAt)})`;
+                    }
+                }
+                return {
+                    index: i + 1,
+                    username: uname,
+                    url: it.url || `https://github.com/${uname}`,
+                    createdIso: createdIso,
+                    createdMs: !isNaN(parsedTs) ? parsedTs : Number.MAX_SAFE_INTEGER,
+                    createdText: createdText,
+                    statusColor: it.statusColor || (is404 ? '#c084fc' : (it.created_at || it.createdIso ? 'var(--success)' : 'var(--warning)')),
+                    patToken: it.patToken || it.token || (matchedPatObj ? matchedPatObj.token : '')
+                };
+            });
+            renderSortedAgeTables();
+            const b1 = document.getElementById('ghAgeCountBadge1');
+            const b2 = document.getElementById('ghAgeCountBadge2');
+            if (b1) b1.innerText = `${_ghAgeCheckerResults.length} Rows`;
+            if (b2) b2.innerText = `${_ghAgeCheckerResults.length} Rows`;
+        }
+        async function pollGhAuditJob(kind, jobId, total) {
+            const isPat = kind === 'pat_audit';
+            const progLbl = document.getElementById(isPat ? 'ghPatProgressLabel' : 'ghAgeProgressLabel');
+            const progPct = document.getElementById(isPat ? 'ghPatProgressPct' : 'ghAgeProgressPct');
+            const progFill = document.getElementById(isPat ? 'ghPatProgressFill' : 'ghAgeProgressFill');
+            if (!progLbl) return; // modal ditutup; job tetap jalan di runner
+            let data = null;
+            try { data = await xbWorkerJobCall('status', { job_id: jobId }); } catch (e) {}
+            const job = xbWorkerJobOf(data);
+            if (!job) {
+                if (progLbl) progLbl.innerText = `⚠️ Status job belum terbaca dari backend • ${xbRunnerShort(_xbRunnerSel.audit)}`;
+                const t = setTimeout(() => pollGhAuditJob(kind, jobId, total), 3000);
+                if (isPat) _ghPatPollTimer = t; else _ghAgePollTimer = t;
+                return;
+            }
+            ghAuditSetHeartbeat(xbWorkerHeartbeatsOf(data, job));
+            const st = String(job.status || 'QUEUED').toUpperCase();
+            const results = xbWorkerJobResults(job, data);
+            let counts = null;
+            if (isPat) counts = renderGhPatJobResults(results);
+            else renderGhAgeJobResults(results);
+            const pct = xbWorkerJobPct(job, results.length, total);
+            const step = job.step || job.stage_label || job.current_step || job.message || '';
+            if (progLbl) progLbl.innerText = st === 'QUEUED'
+                ? `⏳ QUEUED di ${xbRunnerShort(_xbRunnerSel.audit)} • menunggu runner mengambil job...`
+                : `${st} • ${results.length}/${total} • ${xbRunnerShort(_xbRunnerSel.audit)}${step ? ' • ' + step : ''}`;
+            if (progPct) progPct.innerText = `${pct}%`;
+            if (progFill) progFill.style.width = `${pct}%`;
+            if (!xbWorkerJobTerminal(st)) {
+                const t = setTimeout(() => pollGhAuditJob(kind, jobId, total), 2500);
+                if (isPat) _ghPatPollTimer = t; else _ghAgePollTimer = t;
+                return;
+            }
+            // Terminal: bersihkan job tersimpan, hidupkan tombol, sync existing.
+            try { localStorage.removeItem(isPat ? 'xb_gh_pat_job' : 'xb_gh_age_job'); } catch (e) {}
+            if (isPat) {
+                _ghPatJobId = '';
+                const btn = document.getElementById('btnRunGhPatCheck');
+                const stopBtn = document.getElementById('btnStopGhPatCheck');
+                if (st === 'COMPLETED' || st === 'DONE') {
+                    if (progLbl) progLbl.innerText = '📤 Menyinkronkan hasil ke Google Sheet...';
+                    await syncTab1DirectToPatAgeAudit_();
+                    await queueRealtimePatAutoSync(true);
+                    if (progLbl && counts) progLbl.innerText = `✅ Selesai via ${xbRunnerShort(_xbRunnerSel.audit)}! ${counts.activeCnt} Aktif • ${counts.flaggedCnt} Flagged • ${counts.invalidCnt} Invalid/403 • ☁️ Synced`;
+                    if (counts) showToast(`✅ Selesai! ${counts.activeCnt} Aktif, ${counts.flaggedCnt} Flagged/404, ${counts.invalidCnt} Invalid/403!`);
+                } else if (progLbl) {
+                    progLbl.innerText = `🛑 Job ${st} di ${xbRunnerShort(_xbRunnerSel.audit)} (${results.length}/${total} hasil tersimpan).`;
+                }
+                if (btn) { btn.disabled = false; btn.innerText = ghAuditPatBtnText(); }
+                if (stopBtn) stopBtn.style.display = 'none';
+            } else {
+                _ghAgeJobId = '';
+                const btn = document.getElementById('btnRunGhAgeCheck');
+                const stopBtn = document.getElementById('btnStopGhAgeCheck');
+                if ((st === 'COMPLETED' || st === 'DONE') && _ghAgeCheckerResults.length > 0) {
+                    if (progLbl) progLbl.innerText = `📤 Sorting Oldest ➔ Newest & Syncing ${_ghAgeCheckerResults.length} rows to GSheet...`;
+                    await pushSortedAgeResultsToGSheet(false);
+                    if (progLbl) progLbl.innerText = `✅ Sorted (Oldest ➔ Newest) & Saved to GSheet 'PAT_Age_Audit' via ${xbRunnerShort(_xbRunnerSel.audit)}!`;
+                } else if (progLbl) {
+                    progLbl.innerText = `🛑 Job ${st} di ${xbRunnerShort(_xbRunnerSel.audit)} (${results.length}/${total} hasil tersimpan).`;
+                }
+                if (btn) { btn.disabled = false; btn.innerText = ghAuditAgeBtnText(); }
+                if (stopBtn) stopBtn.style.display = 'none';
+            }
+        }
+        function resumeGhAuditJobs() {
+            [['pat_audit', 'xb_gh_pat_job'], ['age_audit', 'xb_gh_age_job']].forEach(([kind, key]) => {
+                let saved = null;
+                try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+                if (!saved || !saved.job_id) return;
+                if (saved.runner_target) selectAuditRunner(saved.runner_target);
+                if (kind === 'pat_audit') {
+                    _ghPatJobId = saved.job_id;
+                    const btn = document.getElementById('btnRunGhPatCheck');
+                    const stopBtn = document.getElementById('btnStopGhPatCheck');
+                    const progBox = document.getElementById('ghPatProgressBox');
+                    const standbyBox = document.getElementById('ghPatStandbyBox');
+                    const resWrap = document.getElementById('ghPatResultsWrapper');
+                    const actionsBar = document.getElementById('ghPatActionsBar');
+                    if (btn) { btn.disabled = true; btn.innerText = '⏳ Job berjalan di ' + xbRunnerShort(_xbRunnerSel.audit) + '...'; }
+                    if (stopBtn) stopBtn.style.display = 'inline-flex';
+                    if (progBox) progBox.style.display = 'flex';
+                    if (standbyBox) standbyBox.style.display = 'none';
+                    if (resWrap) resWrap.style.display = 'block';
+                    if (actionsBar) actionsBar.style.display = 'flex';
+                } else {
+                    _ghAgeJobId = saved.job_id;
+                    const btn = document.getElementById('btnRunGhAgeCheck');
+                    const stopBtn = document.getElementById('btnStopGhAgeCheck');
+                    const progBox = document.getElementById('ghAgeProgressBox');
+                    const standbyBox = document.getElementById('ghAgeStandbyBox');
+                    const tablesWrap = document.getElementById('ghAgeTablesWrapper');
+                    const bulkActions = document.getElementById('ghAgeBulkActions');
+                    if (btn) { btn.disabled = true; btn.innerText = '⏳ Checking...'; }
+                    if (stopBtn) stopBtn.style.display = 'inline-flex';
+                    if (progBox) progBox.style.display = 'flex';
+                    if (standbyBox) standbyBox.style.display = 'none';
+                    if (tablesWrap) tablesWrap.style.display = 'grid';
+                    if (bulkActions) bulkActions.style.display = 'grid';
+                }
+                pollGhAuditJob(kind, saved.job_id, Number(saved.total || 0));
+            });
+        }
+
         async function runBulkGithubPatCheck() {
             const rawText = (document.getElementById('ghPatTokensInput')?.value || '').trim();
             if (!rawText) {
                 return showToast('⚠️ Paste minimal 1 PAT token terlebih dahulu!');
             }
-
             const matchedTokens = rawText.match(/(ghp_[A-Za-z0-9]{20,60}|github_pat_[A-Za-z0-9_]{20,100})/g) || [];
             const tokens = [...new Set(matchedTokens)];
             if (tokens.length === 0) {
                 return showToast('⚠️ Tidak ditemukan format token yang valid!');
             }
-
             const btn = document.getElementById('btnRunGhPatCheck');
             const stopBtn = document.getElementById('btnStopGhPatCheck');
             const progBox = document.getElementById('ghPatProgressBox');
@@ -39683,13 +40011,11 @@ let _ghAgeCheckerResults = [];
             const resWrap = document.getElementById('ghPatResultsWrapper');
             const resBody = document.getElementById('ghPatResultsBody');
             const actionsBar = document.getElementById('ghPatActionsBar');
-            const sumBadge = document.getElementById('ghPatSummaryBadge');
-            const listCnt = document.getElementById('ghPatListCount');
-            const transferBtn = document.getElementById('btnTransferPatToAge');
 
             _ghPatAbortFlag = false;
+            _ghPatJobTokens = tokens.slice();
             btn.disabled = true;
-            btn.innerText = '⏳ Mengecek Aman...';
+            btn.innerText = '⏳ Mengirim ke ' + xbRunnerShort(_xbRunnerSel.audit) + '...';
             if (stopBtn) stopBtn.style.display = 'inline-flex';
             progBox.style.display = 'flex';
             if (standbyBox) standbyBox.style.display = 'none';
@@ -39697,144 +40023,33 @@ let _ghAgeCheckerResults = [];
             actionsBar.style.display = 'flex';
             resBody.innerHTML = '';
             _ghPatCheckerResults = [];
+            if (progLbl) progLbl.innerText = `⏳ QUEUED • mengirim ${tokens.length} token ke ${xbRunnerShort(_xbRunnerSel.audit)}...`;
+            if (progPct) progPct.innerText = '0%';
+            if (progFill) progFill.style.width = '0%';
 
-            let activeCnt = 0;
-            let flaggedCnt = 0;
-            let invalidCnt = 0;
-            const batchSize = 40;
-            const totalBatches = Math.ceil(tokens.length / batchSize);
-            const _esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-            for (let i = 0; i < tokens.length; i++) {
-                if (_ghPatAbortFlag) {
-                    progLbl.innerText = `🛑 Dihentikan manual pada ${i}/${tokens.length} token.`;
-                    break;
+            try {
+                const data = await xbWorkerJobCall('enqueue', {
+                    kind: 'pat_audit',
+                    runner_target: _xbRunnerSel.audit,
+                    tokens: tokens,
+                    params: { batch_size: 40, check_web_404: true }
+                });
+                const jobId = xbWorkerJobIdOf(data);
+                if (!data || !data.result || !jobId) {
+                    throw new Error((data && data.error) || 'Backend belum menerima job pat_audit (cek backend V199).');
                 }
-
-                // Cooldown 20 detik setiap selesai 1 batch (40 token) — waktu ideal jika ingin toggle Airplane Mode IP
-                if (i > 0 && i % batchSize === 0) {
-                    const nextBatchNum = Math.floor(i / batchSize) + 1;
-                    for (let cd = 20; cd >= 1; cd--) {
-                        if (_ghPatAbortFlag) break;
-                        progLbl.innerText = `⏳ Cooldown IP ${cd}s (Batch ${nextBatchNum}/${totalBatches})...`;
-                        await new Promise(r => setTimeout(r, 1000));
-                    }
-                    if (_ghPatAbortFlag) break;
-                }
-
-                const tok = tokens[i];
-                const curBatch = Math.floor(i / batchSize) + 1;
-                const masked = tok.length > 14 ? `${tok.slice(0, 10)}...${tok.slice(-4)}` : tok;
-                const pct = Math.round(((i + 1) / tokens.length) * 100);
-                progLbl.innerText = `[Batch ${curBatch}/${totalBatches}] Checking ${i + 1}/${tokens.length}...`;
-                progPct.innerText = `${pct}%`;
-                progFill.style.width = `${pct}%`;
-
-                let item = { index: i + 1, token: tok, masked, active: false, flagged: false, isError403: false, username: '', createdAt: '', message: '' };
-                try {
-                    const res = await fetch('https://api.github.com/user', {
-                        headers: {
-                            'Accept': 'application/vnd.github.v3+json',
-                            'Authorization': `Bearer ${tok}`
-                        }
-                    });
-                    if (res.status === 200) {
-                        const data = await res.json();
-                        const rateLimitMax = parseInt(res.headers.get('X-RateLimit-Limit') || '5000', 10);
-                        item.username = data.login || 'unknown';
-                        item.createdAt = data.created_at || '';
-
-                        // Verifikasi profil publik https://github.com/{username}: jika 404 atau limit dicekik <= 60 -> FLAGGED (bukan ACTIVE)
-                        const pubCheck = await verifyGithubUsernamePublicStatus(item.username);
-                        if (pubCheck.status === 'rate_limited') {
-                            item.active = false;
-                            item.flagged = false;
-                            item.message = window.xbStatusText('scanRate');
-                        } else if (pubCheck.status === 'flagged_404' || (!isNaN(rateLimitMax) && rateLimitMax <= 60)) {
-                            item.active = false;
-                            item.flagged = true;
-                            item.message = 'Shadowbanned/404';
-                        } else {
-                            item.active = true;
-                        }
-                    } else if (res.status === 403) {
-                        item.isError403 = true;
-                        item.message = 'Status: 403 (Suspended/Forbidden)';
-                    } else if (res.status === 429) {
-                        item.message = 'Rate Limited (Tunggu 1m)';
-                    } else {
-                        item.message = res.status === 401 ? 'Bad credentials/Expired' : `Status: ${res.status}`;
-                    }
-                } catch (e) {
-                    item.message = 'Network Error';
-                }
-
-                _ghPatCheckerResults.push(item);
-                if (item.active) activeCnt++;
-                else if (item.flagged) flaggedCnt++;
-                else invalidCnt++;
-
-                const rowBg = i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.025)';
-                const rowEl = document.createElement('div');
-                rowEl.style.cssText = `padding:6px 8px;border-bottom:1px solid var(--border-subtle);background:${rowBg};display:flex;align-items:center;justify-content:space-between;gap:6px;`;
-
-                if (item.active) {
-                    rowEl.innerHTML = `
-                        <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
-                            <span style="color:var(--text-muted);font-weight:800;">${item.index}.</span>
-                            <span style="color:var(--success);font-weight:800;flex-shrink:0;">[ACTIVE]</span>
-                            <span style="color:#38bdf8;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${_esc(item.username)}</span>
-                        </div>
-                        <span style="color:var(--text-secondary);font-size:0.57rem;flex-shrink:0;">${_esc(item.masked)}</span>
-                    `;
-                } else if (item.flagged) {
-                    rowEl.innerHTML = `
-                        <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
-                            <span style="color:var(--text-muted);font-weight:800;">${item.index}.</span>
-                            <span style="color:#c084fc;font-weight:800;flex-shrink:0;">[FLAGGED]</span>
-                            <span style="color:var(--danger);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${_esc(item.username)} (Shadowbanned/404)</span>
-                        </div>
-                        <span style="color:var(--text-muted);font-size:0.57rem;flex-shrink:0;">${_esc(item.masked)}</span>
-                    `;
-                } else {
-                    const tagErr = item.isError403 ? '[ERROR]' : '[INVALID]';
-                    const colErr = item.isError403 ? 'var(--warning)' : 'var(--danger)';
-                    rowEl.innerHTML = `
-                        <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
-                            <span style="color:var(--text-muted);font-weight:800;">${item.index}.</span>
-                            <span style="color:${colErr};font-weight:800;flex-shrink:0;">${tagErr}</span>
-                            <span style="color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_esc(item.message)}</span>
-                        </div>
-                        <span style="color:var(--text-muted);font-size:0.57rem;flex-shrink:0;">${_esc(item.masked)}</span>
-                    `;
-                }
-                resBody.appendChild(rowEl);
-
-                sumBadge.innerText = `✅ ${activeCnt} | 🟣 ${flaggedCnt} | ❌ ${invalidCnt}`;
-                listCnt.innerText = `${i + 1}/${tokens.length}`;
-                transferBtn.innerText = `🚀 Lanjut Cek Umur & Link (${activeCnt} Akun Aktif) ➔`;
-
-                if (i < tokens.length - 1 && !_ghPatAbortFlag) {
-                    // Jeda ultra-safe acak 2.5 - 4.5 detik antar token untuk menghindari secondary rate limit
-                    const jitterMs = 2500 + Math.floor(Math.random() * 2000);
-                    await new Promise(r => setTimeout(r, jitterMs));
-                }
+                _ghPatJobId = jobId;
+                try { localStorage.setItem('xb_gh_pat_job', JSON.stringify({ job_id: jobId, total: tokens.length, runner_target: _xbRunnerSel.audit })); } catch (e) {}
+                ghAuditSetHeartbeat(xbWorkerHeartbeatsOf(data, xbWorkerJobOf(data)));
+                btn.innerText = '⏳ Job berjalan di ' + xbRunnerShort(_xbRunnerSel.audit) + '...';
+                pollGhAuditJob('pat_audit', jobId, tokens.length);
+            } catch (e) {
+                if (progLbl) progLbl.innerText = '❌ ' + (e.message || 'Gagal enqueue pat_audit.');
+                showToast('❌ ' + (e.message || 'Gagal enqueue pat_audit.'));
+                btn.disabled = false;
+                btn.innerText = ghAuditPatBtnText();
+                if (stopBtn) stopBtn.style.display = 'none';
             }
-
-            if (!_ghPatAbortFlag) {
-                progLbl.innerText = `📤 Menyinkronkan hasil ke Google Sheet...`;
-            }
-            // Sync 1x bersih setelah seluruh batch selesai (tidak mengunci Apps Script di tengah jalan)
-            await syncTab1DirectToPatAgeAudit_();
-            await queueRealtimePatAutoSync(true);
-
-            if (!_ghPatAbortFlag) {
-                progLbl.innerText = `✅ Selesai! ${activeCnt} Aktif • ${flaggedCnt} Flagged • ${invalidCnt} Invalid/403 • ☁️ Synced`;
-            }
-            btn.disabled = false;
-            btn.innerText = '🛡️ Cek Ultra-Safe (40/Batch • 3.5s)';
-            if (stopBtn) stopBtn.style.display = 'none';
-            showToast(`✅ Selesai! ${activeCnt} Aktif, ${flaggedCnt} Flagged/404, ${invalidCnt} Invalid/403!`);
         }
 
         function transferActivePatsToAgeTab() {
@@ -39907,13 +40122,13 @@ let _ghAgeCheckerResults = [];
             return `${dayName}, ${dd} ${mmm} ${yyyy} • ${hh}:${mm}:${ss} WIB`;
         }
 
+
         async function runBulkGithubAgeCheck() {
             const rawText = (document.getElementById('ghAgeUsernamesInput')?.value || '').trim();
             if (!rawText) {
                 return showToast('⚠️ Please paste at least 1 GitHub username!');
             }
-
-            const rawLines = rawText.split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+            const rawLines = rawText.split(/[\r\n,]+/).map(x => x.trim()).filter(Boolean);
             const parsedUsernames = [];
             for (const line of rawLines) {
                 const logUserMatch = line.match(/\bUser:\s*([a-zA-Z0-9-]+)\b/i);
@@ -39937,15 +40152,13 @@ let _ghAgeCheckerResults = [];
                 }
             }
             const lines = [...new Set(parsedUsernames)];
-
             if (lines.length === 0) {
                 return showToast('⚠️ No valid usernames detected!');
             }
-
             const extraRaw = (document.getElementById('ghAgeOptionalToken')?.value || '').trim();
             const extraTokens = extraRaw ? extraRaw.split(/[\r\n,;\s]+/).map(t => t.trim()).filter(Boolean) : [];
             const activeTab1Tokens = (_ghPatCheckerResults || []).filter(r => r.active && r.token).map(r => r.token);
-            const activeTokens = [...new Set([...extraTokens, ...activeTab1Tokens, ...GH_AGE_PAT_POOL])];
+            const optionalTokens = [...new Set([...extraTokens, ...activeTab1Tokens, ...GH_AGE_PAT_POOL])];
 
             const btn = document.getElementById('btnRunGhAgeCheck');
             const stopBtn = document.getElementById('btnStopGhAgeCheck');
@@ -39961,7 +40174,7 @@ let _ghAgeCheckerResults = [];
 
             _ghAgeAbortFlag = false;
             btn.disabled = true;
-            btn.innerText = '⏳ Checking...';
+            btn.innerText = '⏳ Sending...';
             if (stopBtn) stopBtn.style.display = 'inline-flex';
             progBox.style.display = 'flex';
             if (standbyBox) standbyBox.style.display = 'none';
@@ -39970,152 +40183,35 @@ let _ghAgeCheckerResults = [];
             linksBody.innerHTML = '';
             datesBody.innerHTML = '';
             _ghAgeCheckerResults = [];
-
             document.getElementById('ghAgeCountBadge1').innerText = `${lines.length} Rows`;
             document.getElementById('ghAgeCountBadge2').innerText = `${lines.length} Rows`;
+            if (progLbl) progLbl.innerText = `⏳ QUEUED • mengirim ${lines.length} username ke ${xbRunnerShort(_xbRunnerSel.audit)}...`;
+            if (progPct) progPct.innerText = '0%';
+            if (progFill) progFill.style.width = '0%';
 
-            let failSkipOffset = 0;
-            const deadTokensSet = new Set();
-
-            for (let i = 0; i < lines.length; i++) {
-                if (_ghAgeAbortFlag) {
-                    progLbl.innerText = `🛑 Dihentikan pada ${i}/${lines.length} akun.`;
-                    break;
-                }
-
-                // Jeda pendinginan 8 detik setiap kelipatan 50 akun saat rotasi ke token berikutnya
-                if (i > 0 && i % 50 === 0) {
-                    for (let cd = 8; cd >= 1; cd--) {
-                        if (_ghAgeAbortFlag) break;
-                        progLbl.innerText = `⏳ Rotating PAT & Cooldown ${cd}s (${i}/${lines.length})...`;
-                        await new Promise(r => setTimeout(r, 1000));
-                    }
-                    if (_ghAgeAbortFlag) break;
-                }
-
-                const uname = lines[i];
-                const profileUrl = `https://github.com/${uname}`;
-                const pct = Math.round(((i + 1) / lines.length) * 100);
-
-                let tokenIdx = activeTokens.length > 0 ? ((Math.floor(i / 50) + failSkipOffset) % activeTokens.length) : 0;
-                let currentToken = activeTokens.length > 0 ? activeTokens[tokenIdx] : '';
-
-                progLbl.innerText = activeTokens.length > 0
-                    ? `[PAT #${tokenIdx + 1}/${activeTokens.length}] ${i + 1}/${lines.length}: @${uname}`
-                    : `[Public API] ${i + 1}/${lines.length}: @${uname}`;
-                progPct.innerText = `${pct}%`;
-                progFill.style.width = `${pct}%`;
-
-                // Ambil PAT token & createdAt dari Tab 1 jika username sudah terverifikasi di Tab 1
-                const matchedPatObj = (_ghPatCheckerResults || []).find(
-                    p => p.active && p.username && p.username.toLowerCase() === uname.toLowerCase()
-                );
-
-                let createdFormatted = '⏳ Loading...';
-                let createdIso = '9999-12-31T23:59:59Z';
-                let createdMs = Number.MAX_SAFE_INTEGER;
-                let statusColor = 'var(--text-primary)';
-
-                if (matchedPatObj && matchedPatObj.createdAt) {
-                    createdIso = matchedPatObj.createdAt;
-                    const parsedTs = new Date(createdIso).getTime();
-                    createdMs = !isNaN(parsedTs) ? parsedTs : Number.MAX_SAFE_INTEGER;
-                    createdFormatted = formatGithubCreatedWib(createdIso);
-                    statusColor = 'var(--success)';
-                } else {
-                    try {
-                        const livePool = activeTokens.filter(t => !deadTokensSet.has(t));
-                        let res = null;
-
-                        if (livePool.length > 0) {
-                            let localIdx = (Math.floor(i / 50) + failSkipOffset) % livePool.length;
-                            for (let attempt = 0; attempt < livePool.length; attempt++) {
-                                const tryTok = livePool[(localIdx + attempt) % livePool.length];
-                                res = await fetch(`https://api.github.com/users/${encodeURIComponent(uname)}`, {
-                                    headers: {
-                                        'Accept': 'application/vnd.github.v3+json',
-                                        'Authorization': `Bearer ${tryTok}`
-                                    }
-                                });
-                                if (res.status === 401 || res.status === 403) {
-                                    deadTokensSet.add(tryTok);
-                                    failSkipOffset++;
-                                } else {
-                                    break;
-                                }
-                            }
-                        }
-
-                        // Fallback langsung ke Public GitHub API (tanpa buang waktu retry token mati)
-                        if (!res || res.status === 401 || res.status === 403) {
-                            res = await fetch(`https://api.github.com/users/${encodeURIComponent(uname)}`, {
-                                headers: { 'Accept': 'application/vnd.github.v3+json' }
-                            });
-                        }
-
-                        const remQuota = res.headers.get('X-RateLimit-Remaining');
-                        if (remQuota !== null) {
-                            const qBadge = document.getElementById('ghAgeQuotaBadge');
-                            if (qBadge) qBadge.innerText = `Quota Left: ${remQuota}`;
-                        }
-
-                        if (res.status === 200) {
-                            const data = await res.json();
-                            createdIso = data.created_at || '9999-12-31T23:59:59Z';
-                            const parsedTs = data.created_at ? new Date(data.created_at).getTime() : NaN;
-                            createdMs = !isNaN(parsedTs) ? parsedTs : Number.MAX_SAFE_INTEGER;
-                            createdFormatted = formatGithubCreatedWib(data.created_at);
-                            statusColor = 'var(--success)';
-                        } else if (res.status === 404) {
-                            createdFormatted = '❌ 404 Not Found / Suspended';
-                            statusColor = 'var(--danger)';
-                        } else if (res.status === 401 || res.status === 403) {
-                            createdFormatted = `⚠️ Rate Limit / Token Invalid`;
-                            statusColor = 'var(--warning)';
-                        } else {
-                            createdFormatted = `⚠️ HTTP Error ${res.status}`;
-                            statusColor = 'var(--warning)';
-                        }
-                    } catch (err) {
-                        createdFormatted = '⚠️ Network Error';
-                        statusColor = 'var(--danger)';
-                    }
-                }
-
-                if (createdFormatted.includes('404') && matchedPatObj) {
-                    const origDate = matchedPatObj.createdAt ? formatGithubCreatedWib(matchedPatObj.createdAt) : '';
-                    createdFormatted = origDate
-                        ? `🟣 FLAGGED / 404 (${origDate})`
-                        : '🟣 FLAGGED / 404 (PAT Active, Shadowban)';
-                    statusColor = '#c084fc';
-                }
-
-                _ghAgeCheckerResults.push({
-                    index: i + 1,
-                    username: uname,
-                    url: profileUrl,
-                    createdIso: createdIso,
-                    createdMs: createdMs,
-                    createdText: createdFormatted,
-                    statusColor: statusColor,
-                    patToken: matchedPatObj ? matchedPatObj.token : ''
+            try {
+                const data = await xbWorkerJobCall('enqueue', {
+                    kind: 'age_audit',
+                    runner_target: _xbRunnerSel.audit,
+                    usernames: lines,
+                    optional_tokens: optionalTokens,
+                    params: { check_web_404: true }
                 });
-
-                renderSortedAgeTables();
-
-                if (i < lines.length - 1 && !_ghAgeAbortFlag) {
-                    await new Promise(r => setTimeout(r, 260));
+                const jobId = xbWorkerJobIdOf(data);
+                if (!data || !data.result || !jobId) {
+                    throw new Error((data && data.error) || 'Backend belum menerima job age_audit (cek backend V199).');
                 }
-            }
-
-            btn.disabled = false;
-            btn.innerText = '⚡ Check Now';
-            if (stopBtn) stopBtn.style.display = 'none';
-
-            if (_ghAgeCheckerResults.length > 0) {
-                progLbl.innerText = `📤 Sorting Oldest ➔ Newest & Syncing ${_ghAgeCheckerResults.length} rows to GSheet...`;
-                await pushSortedAgeResultsToGSheet(false);
-                progLbl.innerText = `✅ Sorted (Oldest ➔ Newest) & Saved to GSheet 'PAT_Age_Audit'!`;
+                _ghAgeJobId = jobId;
+                try { localStorage.setItem('xb_gh_age_job', JSON.stringify({ job_id: jobId, total: lines.length, runner_target: _xbRunnerSel.audit })); } catch (e) {}
+                ghAuditSetHeartbeat(xbWorkerHeartbeatsOf(data, xbWorkerJobOf(data)));
+                btn.innerText = '⏳ Checking...';
+                pollGhAuditJob('age_audit', jobId, lines.length);
+            } catch (e) {
+                if (progLbl) progLbl.innerText = '❌ ' + (e.message || 'Gagal enqueue age_audit.');
+                showToast('❌ ' + (e.message || 'Gagal enqueue age_audit.'));
+                btn.disabled = false;
+                btn.innerText = ghAuditAgeBtnText();
+                if (stopBtn) stopBtn.style.display = 'none';
             }
         }
 
@@ -41044,6 +41140,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             telemetry: null,
             lastLogSig: '',
             vaultData: null,
+            runner: _xbRunnerSel.stealth,
+            vpsJobId: '',
+            vpsJobStatus: '',
             pollTimer: null,
             cdTimer: null,
             cdUntil: 0,
@@ -41253,8 +41352,113 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
         function startPcTelemetryPolling() {
             if (_scbState.pollTimer) clearInterval(_scbState.pollTimer);
-            scbPollTelemetryOnce();
-            _scbState.pollTimer = setInterval(() => { if (!document.hidden) scbPollTelemetryOnce(); }, 2500);
+            const tick = () => { if (_scbState.vpsJobId) scbPollVpsJobOnce(); else scbPollTelemetryOnce(); };
+            tick();
+            _scbState.pollTimer = setInterval(() => { if (!document.hidden) tick(); }, 2500);
+        }
+
+        function selectStealthRunner(val) {
+            _scbState.runner = xbRunnerNorm(val);
+            _xbRunnerSel.stealth = _scbState.runner;
+            try { localStorage.setItem('xb_runner_stealth', _scbState.runner); } catch (e) {}
+            xbPaintRunnerToggle('scb', _scbState.runner);
+            scbPaintRunnerNav();
+            if (_scbState.tab === 'terminal' || _scbState.tab === 'vault' || _scbState.tab === 'settings') scbRenderBody();
+        }
+        function scbPaintRunnerNav() {
+            const vps = _scbState.runner === 'vps';
+            const bVault = document.getElementById('scbTab_vault');
+            const bBridge = document.getElementById('scbTab_settings');
+            if (bVault) bVault.innerText = vps ? '📦 Vault · PC' : '📦 Vault';
+            if (bBridge) bBridge.innerText = vps ? '⚙️ Bridge · PC' : '⚙️ Bridge';
+        }
+        function scbPcOnlyBannerHtml() {
+            if (_scbState.runner !== 'vps') return '';
+            return `<div style="background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.55);border-radius:9px;padding:6px 8px;font-family:'JetBrains Mono',monospace;font-size:0.58rem;font-weight:800;color:#fbbf24;text-align:center;">🖥️ PC-ONLY — tab ini khusus Local PC (CMD); runner ☁️ Cloud VPS tidak memakainya.</div>`;
+        }
+        function scbSynthVpsTelemetry(job, data) {
+            const stRaw = String(job.status || 'QUEUED').toUpperCase();
+            const st = stRaw === 'DONE' ? 'COMPLETED' : stRaw;
+            const results = xbWorkerJobResults(job, data);
+            const items = results.map(it => {
+                const ist = String(it.status || '').toUpperCase();
+                return {
+                    label: it.label || it.username || it.target || it.name || '-',
+                    detail: it.detail || it.message || it.error || '',
+                    status: (ist === 'DONE' || ist === 'ACTIVE') ? 'COMPLETED' : (ist || 'RUNNING')
+                };
+            });
+            const logs = (Array.isArray(job.logs) ? job.logs : []).map(lg =>
+                typeof lg === 'string' ? { time: '', tag: '[VPS]', msg: lg }
+                    : { time: lg.time || '', tag: lg.tag || '[VPS]', msg: lg.msg || lg.message || '' });
+            const pct = xbWorkerJobPct(job, items.filter(i => i.status === 'COMPLETED').length,
+                Number(job.total || items.length || 0));
+            const modObj = _SCB_MODULES.find(m => m.id === (job.feature || _scbState.mod));
+            return {
+                ok: true,
+                status: st,
+                feature: job.feature || _scbState.mod,
+                feature_label: job.feature_label || (modObj ? `${modObj.ico} ${modObj.title}` : '🛰️ Stealth Command'),
+                mission_id: job.job_id || _scbState.vpsJobId,
+                runner_target: 'vps',
+                stage: Number(job.stage || (st === 'COMPLETED' ? 4 : (st === 'QUEUED' ? 0 : 2))),
+                stage_label: job.step || job.stage_label || job.current_step ||
+                    (st === 'QUEUED' ? '⏳ QUEUED di CLOUD VPS • menunggu runner mengambil job' : st),
+                pct: pct,
+                items: items,
+                logs: logs
+            };
+        }
+        async function scbPollVpsJobOnce() {
+            if (!_scbState.vpsJobId) return;
+            let data = null;
+            try { data = await xbWorkerJobCall('status', { job_id: _scbState.vpsJobId }); } catch (e) {}
+            const job = xbWorkerJobOf(data);
+            const hbEl = document.getElementById('scbRunnerHeartbeat');
+            if (hbEl) hbEl.innerText = xbRunnerHeartbeatText(xbWorkerHeartbeatsOf(data, job), 'vps');
+            if (!job) return;
+            _scbState.vpsJobStatus = String(job.status || '').toUpperCase();
+            _scbState.telemetry = scbSynthVpsTelemetry(job, data);
+            _scbState.lastLogSig = '';
+            if (_scbState.tab === 'monitor') scbPatchMonitorDom();
+            if (xbWorkerJobTerminal(_scbState.vpsJobStatus)) {
+                try { localStorage.removeItem('xb_scb_vps_job'); } catch (e) {}
+                _scbState.vpsJobId = '';
+                if (_scbState.pollTimer) { clearInterval(_scbState.pollTimer); _scbState.pollTimer = null; }
+            }
+        }
+        async function scbDispatchVpsMission(modId, tokens, params, btn) {
+            if (btn) { btn.disabled = true; btn.innerText = '⏳ Dispatching to Cloud VPS...'; }
+            try {
+                const data = await xbWorkerJobCall('enqueue', {
+                    kind: 'stealth',
+                    runner_target: 'vps',
+                    feature: modId,
+                    tokens: tokens,
+                    params: params
+                });
+                const jobId = xbWorkerJobIdOf(data);
+                if (!data || !data.result || !jobId) {
+                    throw new Error((data && data.error) || 'Backend belum menerima job stealth (cek backend V199).');
+                }
+                _scbState.vpsJobId = jobId;
+                _scbState.vpsJobStatus = 'QUEUED';
+                try { localStorage.setItem('xb_scb_vps_job', JSON.stringify({ job_id: jobId, feature: modId })); } catch (e) {}
+                const modObj = _SCB_MODULES.find(m => m.id === modId);
+                _scbState.telemetry = {
+                    ok: true, status: 'QUEUED', feature: modId,
+                    feature_label: modObj ? `${modObj.ico} ${modObj.title}` : '🛰️ Stealth Command',
+                    mission_id: jobId, runner_target: 'vps', stage: 0,
+                    stage_label: '⏳ QUEUED di CLOUD VPS • menunggu runner mengambil job',
+                    pct: 0, items: [], logs: [{ time: '', tag: '[QUEUE]', msg: `Job ${jobId} QUEUED di CLOUD VPS` }]
+                };
+                _scbState.lastLogSig = '';
+                showToast(`☁️ Mission ${jobId} QUEUED di Cloud VPS!`);
+                switchPcCockpitTab('monitor');
+            } catch (e) {
+                showToast('❌ ' + (e.message || 'Gagal enqueue stealth ke VPS.'));
+                if (btn) { btn.disabled = false; btn.innerText = '⚡ Dispatch Mission'; }
+            }
         }
 
         async function scbPollTelemetryOnce() {
@@ -41431,6 +41635,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (orbDot) {
                 orbDot.className = 'scb-mon-orb-dot ' + (st === 'RUNNING' ? 'run' : (st === 'COMPLETED' ? 'done' : (st === 'FAILED' || st === 'STOPPED' ? 'err' : 'idle')));
             }
+            const streamLbl = document.getElementById('scbMonStreamLbl');
+            if (streamLbl) streamLbl.innerText = (t.runner_target === 'vps' || _scbState.vpsJobId)
+                ? 'LIVE CLOUD VPS TELEMETRY STREAM' : 'LIVE PC TELEMETRY STREAM';
             if (jtEl) jtEl.innerText = jobTitle;
             if (jsEl) jsEl.innerText = jobSub;
             if (pctEl) pctEl.innerText = `${pct}%`;
@@ -41487,7 +41694,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     _scbState.lastLogSig = sig;
                     lbEl.innerHTML = logs.length > 0
                         ? logs.map(scbFormatLogCardHtml).join('')
-                        : `<div style="margin:auto;text-align:center;color:var(--text-muted);padding:20px 10px;line-height:1.5;">🛰️ Telemetry stream ready.<br>Dispatch a mission from <b>⚡ Command</b> to monitor live PC execution.</div>`;
+                        : `<div style="margin:auto;text-align:center;color:var(--text-muted);padding:20px 10px;line-height:1.5;">🛰️ Telemetry stream ready.<br>Dispatch a mission from <b>⚡ Command</b> to monitor live execution.</div>`;
                     lbEl.scrollTop = lbEl.scrollHeight;
                 }
             }
@@ -42053,20 +42260,18 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         <div class="scb-srow"><span>Selected PAT Pool</span><b style="color:${patCnt>0?'#34d399':'#fbbf24'};">${patCnt} Account(s)</b></div>
                     </div>
 
+                    ${xbRunnerToggleHtml('scb', _scbState.runner, 'selectStealthRunner')}
+                    <div id="scbRunnerHeartbeat" style="text-align:center;font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:800;color:var(--text-secondary);">${_scbState.runner === 'vps' ? xbRunnerHeartbeatText(null, 'vps') : '🖥️ Dispatch langsung ke PC Bridge (tunnel lokal).'}</div>
+
                     <button type="button" id="scbDispatchBtn" class="btn-ui primary" style="width:100%;height:40px;border-radius:10px;font-size:0.72rem;"
                         onclick="scbDispatchMission(${xbJsStr(modId)})">
-                        ⚡ Dispatch ${mod.title} (${patCnt} PAT${patCnt===1?'':'s'})
+                        ${_scbState.runner === 'vps' ? '☁️' : '⚡'} Dispatch ${mod.title} via ${_scbState.runner === 'vps' ? 'Cloud VPS' : 'Local PC'} (${patCnt} PAT${patCnt===1?'':'s'})
                     </button>
                 </div>
             `;
         }
 
         async function scbDispatchMission(modId) {
-            const { url, key } = getPcBridgeCfg();
-            if (!url) {
-                showToast('⚠️ Set PC Bridge Tunnel URL in Bridge tab first!');
-                return switchPcCockpitTab('settings');
-            }
             const tokens = scbGetActiveTokens();
             if (tokens.length === 0) {
                 scbTogglePatSheet(true);
@@ -42077,6 +42282,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 return showToast('⚠️ Enter target username or owner/repo first!');
             }
             const btn = document.getElementById('scbDispatchBtn');
+            if (_scbState.runner === 'vps') {
+                return scbDispatchVpsMission(modId, tokens, params, btn);
+            }
+            _scbState.vpsJobId = '';
+            const { url, key } = getPcBridgeCfg();
+            if (!url) {
+                showToast('⚠️ Set PC Bridge Tunnel URL in Bridge tab first!');
+                return switchPcCockpitTab('settings');
+            }
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Dispatching to Local PC...'; }
             try {
                 const res = await fetch(`${url}/api/job/start`, {
@@ -42099,6 +42313,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function scbStopMission() {
+            if (_scbState.vpsJobId) {
+                try {
+                    await xbWorkerJobCall('cancel', { job_id: _scbState.vpsJobId });
+                    showToast('🛑 Cancel terkirim ke Cloud VPS.');
+                } catch (e) { showToast('⚠️ Gagal kirim cancel ke backend.'); }
+                scbPollVpsJobOnce();
+                return;
+            }
             const { url, key } = getPcBridgeCfg();
             if (!url) return;
             try {
@@ -42109,6 +42331,19 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         }
 
         async function scbResetMission() {
+            if (_scbState.vpsJobId || (_scbState.telemetry && _scbState.telemetry.runner_target === 'vps')) {
+                if (_scbState.vpsJobId && !xbWorkerJobTerminal(_scbState.vpsJobStatus)) {
+                    return showToast('⚠️ Stop running VPS mission first');
+                }
+                _scbState.vpsJobId = '';
+                _scbState.vpsJobStatus = '';
+                _scbState.telemetry = null;
+                _scbState.lastLogSig = '';
+                try { localStorage.removeItem('xb_scb_vps_job'); } catch (e) {}
+                showToast('🧹 Monitor cleared.');
+                if (_scbState.tab === 'monitor') scbRenderBody();
+                return;
+            }
             const { url, key } = getPcBridgeCfg();
             if (!url) return;
             try {
@@ -42258,12 +42493,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                                         <i style="background:#fbbf24;"></i>
                                         <i style="background:#34d399;"></i>
                                     </span>
-                                    <span style="font-size:0.52rem;font-weight:800;color:#38bdf8;letter-spacing:0.4px;">LIVE PC TELEMETRY STREAM</span>
+                                    <span id="scbMonStreamLbl" style="font-size:0.52rem;font-weight:800;color:#38bdf8;letter-spacing:0.4px;">LIVE PC TELEMETRY STREAM</span>
                                 </span>
                                 <span id="scbMonLogCnt" style="font-size:0.49rem;font-weight:800;color:var(--text-muted);">0 EVENTS</span>
                             </div>
                             <div class="scb-log-box" id="scbLogBox">
-                                <div style="margin:auto;text-align:center;color:var(--text-muted);padding:20px 10px;line-height:1.5;">🛰️ Telemetry stream ready.<br>Dispatch a mission from <b>⚡ Command</b> to monitor live PC execution.</div>
+                                <div style="margin:auto;text-align:center;color:var(--text-muted);padding:20px 10px;line-height:1.5;">🛰️ Telemetry stream ready.<br>Dispatch a mission from <b>⚡ Command</b> to monitor live execution.</div>
                             </div>
                         </div>
                     </div>
@@ -42275,9 +42510,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const jobs = Array.isArray(vd.pending_jobs) ? vd.pending_jobs : [];
                 const ex = vd.exports || {};
                 box.innerHTML = `
+                    ${scbPcOnlyBannerHtml()}
                     <div class="scb-term-card">
                         <div class="scb-term-hdr">
-                            <span class="scb-term-title">📦 Vault &amp; Checkpoints</span>
+                            <span class="scb-term-title">📦 Vault &amp; Checkpoints${_scbState.runner === 'vps' ? ' · PC-only' : ''}</span>
                             <button type="button" class="scb-paste-btn" style="height:24px;padding:0 8px;font-size:0.52rem;" onclick="loadPcVaultAndJobs(true)">↻ Sync</button>
                         </div>
                         <div class="scb-grid-2">
@@ -42312,9 +42548,10 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } else {
                 const cfg = getPcBridgeCfg();
                 box.innerHTML = `
+                    ${scbPcOnlyBannerHtml()}
                     <div class="scb-term-card">
                         <div class="scb-term-hdr">
-                            <span class="scb-term-title">⚙️ Local PC Bridge Setup</span>
+                            <span class="scb-term-title">⚙️ Local PC Bridge Setup${_scbState.runner === 'vps' ? ' · PC-only' : ''}</span>
                             <span class="scb-live-tag">${_scbState.bridgeOnline ? '● CONNECTED' : '● OFFLINE'}</span>
                         </div>
                         <div>
@@ -42391,13 +42628,20 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             `;
 
             scbRenderBody();
+            scbPaintRunnerNav();
             modal.classList.add('xb-fullpage-modal', 'active');
 
             // Defer background sync after paint so modal opens smoothly without lag
             setTimeout(() => {
                 scbLoadAuditPool(false);
                 scbPingBridge(true);
-                if (_scbState.tab === 'monitor') startPcTelemetryPolling();
+                if (!_scbState.vpsJobId) {
+                    try {
+                        const saved = JSON.parse(localStorage.getItem('xb_scb_vps_job') || 'null');
+                        if (saved && saved.job_id) { _scbState.vpsJobId = saved.job_id; _scbState.runner = 'vps'; }
+                    } catch (e) {}
+                }
+                if (_scbState.tab === 'monitor' || _scbState.vpsJobId) startPcTelemetryPolling();
             }, 220);
         }
 
@@ -42426,6 +42670,27 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
         let _crtLogsList = [];
         let _crtSelectedJobIds = new Set();
         let _crtAvatarB64 = '';
+        let _crtSelectedRunner = _xbRunnerSel.creator; // default 'vps'
+        let _crtHeartbeats = null;
+
+        function crtCreateBtnText() {
+            return `🌱 Start Creation via ${xbRunnerNorm(_crtSelectedRunner) === 'pc' ? 'Local PC' : 'Cloud VPS'}`;
+        }
+        function crtCustomizeBtnText() {
+            return `🎨 Apply Bio, Avatar & Repo via ${xbRunnerNorm(_crtSelectedRunner) === 'pc' ? 'Local PC' : 'Cloud VPS'}`;
+        }
+        function selectCreatorRunner(val) {
+            _crtSelectedRunner = xbRunnerNorm(val);
+            _xbRunnerSel.creator = _crtSelectedRunner;
+            try { localStorage.setItem('xb_runner_creator', _crtSelectedRunner); } catch (e) {}
+            xbPaintRunnerToggle('crt', _crtSelectedRunner);
+            const bCreate = document.getElementById('btnStartAccountCreator');
+            if (bCreate && !bCreate.disabled) bCreate.innerText = crtCreateBtnText();
+            const bCust = document.getElementById('btnStartCustomizeQueue');
+            if (bCust && !bCust.disabled) bCust.innerText = crtCustomizeBtnText();
+            const hb = document.getElementById('crtRunnerHeartbeat');
+            if (hb) hb.innerText = xbRunnerHeartbeatText(_crtHeartbeats, _crtSelectedRunner);
+        }
 
         function generateRealisticDevIdentity(emailStr, idxOffset = 0) {
             const firstNames = ['alex', 'ryan', 'liam', 'noah', 'ethan', 'lucas', 'mason', 'logan', 'owen', 'caleb', 'nathan', 'evan', 'dylan', 'leo', 'cole', 'nolan'];
@@ -42494,6 +42759,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         </div>
                     </div>
 
+                    ${xbRunnerToggleHtml('crt', _crtSelectedRunner, 'selectCreatorRunner')}
+                    <div id="crtRunnerHeartbeat" style="flex-shrink:0;text-align:center;font-family:'JetBrains Mono',monospace;font-size:0.56rem;font-weight:800;color:#94a3b8;"></div>
+
                     <!-- SCROLLABLE INNER WORKSPACE -->
                     <div style="flex:1;min-height:0;overflow-y:auto;padding-right:2px;display:flex;flex-direction:column;gap:10px;">
                         <!-- TAB 1: ACCOUNT CREATOR CONFIGURATOR -->
@@ -42530,7 +42798,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             </div>
 
                             <button type="button" class="btn-ui primary" id="btnStartAccountCreator" style="width:100%;padding:12px;font-size:0.8rem;border-radius:12px;" onclick="submitAccountCreatorQueue()">
-                                🌱 Start Account Creation Queue
+                                ${crtCreateBtnText()}
                             </button>
                         </div>
 
@@ -42576,7 +42844,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             </div>
 
                             <button type="button" class="btn-ui primary" id="btnStartCustomizeQueue" style="width:100%;padding:12px;font-size:0.8rem;border-radius:12px;" onclick="submitAccountCustomizeQueue()">
-                                🎨 Apply Bio, Avatar &amp; Repo
+                                ${crtCustomizeBtnText()}
                             </button>
                         </div>
 
@@ -42624,6 +42892,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             `;
 
             switchCreatorStudioTab(_crtActiveTab);
+            selectCreatorRunner(_crtSelectedRunner);
             pollCreatorStudioStatus();
             if (_crtPollTimer) clearInterval(_crtPollTimer);
             _crtPollTimer = setInterval(() => { if (!document.hidden) pollCreatorStudioStatus(); }, 5000);
@@ -42725,7 +42994,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             const [dMin, dMax] = _crtDelayPreset.split(',').map(n => parseInt(n, 10) || 60);
             const btn = document.getElementById('btnStartAccountCreator');
-            if (btn) { btn.disabled = true; btn.innerText = '⏳ Enqueuing Jobs...'; }
+            if (btn) { btn.disabled = true; btn.innerText = '⏳ Sending to ' + xbRunnerShort(_crtSelectedRunner) + '...'; }
 
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
@@ -42734,6 +43003,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     body: JSON.stringify({
                         action: 'admin_creator_job',
                         sub_action: 'enqueue_create',
+                        runner_target: _crtSelectedRunner,
                         secret: getAdminSecret(),
                         accounts: accounts,
                         delay_min: dMin,
@@ -42743,7 +43013,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const data = await res.json();
                 if (data && data.result) {
                     document.getElementById('crtEmailsTextarea').value = '';
-                    showToast(`🌱 Queued ${data.added} account(s) into Creator_Vault!`);
+                    showToast(`🌱 Queued ${data.added} account(s) into Creator_Vault via ${xbRunnerShort(_crtSelectedRunner)}!`);
                     switchCreatorStudioTab('telemetry');
                     pollCreatorStudioStatus();
                 } else {
@@ -42752,7 +43022,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } catch (e) {
                 showToast('⚠️ Network error connecting to GSheet.');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerText = '🌱 Start Account Creation Queue'; }
+                if (btn) { btn.disabled = false; btn.innerText = crtCreateBtnText(); }
             }
         }
 
@@ -42831,7 +43101,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
 
             const btn = document.getElementById('btnStartCustomizeQueue');
-            if (btn) { btn.disabled = true; btn.innerText = '⏳ Sending to VPS...'; }
+            if (btn) { btn.disabled = true; btn.innerText = '⏳ Sending to ' + xbRunnerShort(_crtSelectedRunner) + '...'; }
 
             try {
                 const res = await fetch(GSHEET_WEBHOOK_URL, {
@@ -42840,6 +43110,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     body: JSON.stringify({
                         action: 'admin_creator_job',
                         sub_action: 'enqueue_customize',
+                        runner_target: _crtSelectedRunner,
                         secret: getAdminSecret(),
                         items: itemsPayload
                     })
@@ -42848,7 +43119,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 if (data && data.result) {
                     _crtSelectedJobIds.clear();
                     _crtAvatarB64 = '';
-                    showToast(`🎨 Queued ${data.queued} profile customization job(s)!`);
+                    showToast(`🎨 Queued ${data.queued} profile customization job(s) via ${xbRunnerShort(_crtSelectedRunner)}!`);
                     switchCreatorStudioTab('telemetry');
                     pollCreatorStudioStatus();
                 } else {
@@ -42857,7 +43128,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             } catch (e) {
                 showToast('⚠️ Network error.');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerText = '🎨 Apply Bio, Avatar & Repo'; }
+                if (btn) { btn.disabled = false; btn.innerText = crtCustomizeBtnText(); }
             }
         }
 
@@ -42882,7 +43153,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const data = await res.json();
                 if (data && data.result) {
                     document.getElementById('crtManualOtpInput').value = '';
-                    showToast(`🔢 OTP (${otpVal}) dispatched to VPS worker!`);
+                    showToast(`🔢 OTP dispatched to ${xbRunnerShort(waitingJob.runner_target || _crtSelectedRunner)} worker!`);
                     pollCreatorStudioStatus();
                 }
             } catch (e) {
@@ -42958,6 +43229,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
                 _crtJobsList = Array.isArray(data.jobs) ? data.jobs : [];
                 _crtLogsList = Array.isArray(data.logs) ? data.logs : [];
+                if (data.heartbeats) {
+                    _crtHeartbeats = data.heartbeats;
+                    const hbEl = document.getElementById('crtRunnerHeartbeat');
+                    if (hbEl) hbEl.innerText = xbRunnerHeartbeatText(_crtHeartbeats, _crtSelectedRunner);
+                }
 
                 const waitingJobs = _crtJobsList.filter(j => String(j.status || '').toUpperCase() === 'WAITING_OTP');
                 const readyJobs = _crtJobsList.filter(j => ['2FA_ACTIVE', 'CUSTOMIZED'].includes(String(j.status || '').toUpperCase()));
@@ -43013,7 +43289,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                                 <div style="background:#0b0e19;border:1px solid rgba(56,189,248,0.3);border-left:3.5px solid ${badgeColor};border-radius:9px;padding:7px 9px;font-family:'JetBrains Mono',monospace;display:flex;flex-direction:column;gap:5px;">
                                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                                         <span style="font-size:0.72rem;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${xbEscHtmlSec(j.username)}</span>
-                                        <span style="font-size:0.56rem;font-weight:800;color:${badgeColor};background:rgba(255,255,255,0.06);padding:2px 6px;border-radius:5px;white-space:nowrap;">${xbEscHtmlSec(st)}</span>
+                                        <span style="display:inline-flex;gap:4px;flex-shrink:0;">${j.runner_target ? `<span style="font-size:0.56rem;font-weight:800;color:#c084fc;background:rgba(168,85,247,0.14);border:1px solid rgba(168,85,247,0.45);padding:2px 6px;border-radius:5px;white-space:nowrap;">${xbRunnerNorm(j.runner_target) === 'pc' ? '🖥️ PC' : '☁️ VPS'}</span>` : ''}<span style="font-size:0.56rem;font-weight:800;color:${badgeColor};background:rgba(255,255,255,0.06);padding:2px 6px;border-radius:5px;white-space:nowrap;">${xbEscHtmlSec(st)}</span></span>
                                     </div>
                                     <div style="font-size:0.6rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                                         📧 ${xbEscHtmlSec(j.email)} • 🔑 2FA: <b style="color:#38bdf8;">${xbEscHtmlSec(j.twofa || '-')}</b>
@@ -43844,8 +44120,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (btnResetTel) {
                 btnResetTel.style.display = isCompleted ? 'inline-flex' : 'none';
             }
+            if (batch.runner_target) {
+                const backendRunner = xbRunnerNorm(batch.runner_target);
+                if (backendRunner !== _patSelectedRunner) selectPatRunnerTarget(backendRunner);
+            }
             if (hdrBadge) {
-                hdrBadge.innerText = `Batch ${finishedCnt}/${total} • ${pct}%`;
+                hdrBadge.innerText = `Batch ${finishedCnt}/${total} • ${pct}%` +
+                    (batch.runner_target ? ` • ${xbRunnerLabel(batch.runner_target)}` : '');
             }
             if (progFill) {
                 progFill.style.width = `${pct}%`;
@@ -44112,7 +44393,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         const allStillPending = Array.isArray(data.batch.items) && data.batch.items.every(i => String(i.status || '').toUpperCase() === 'PENDING');
                         const hdrTitle = document.getElementById('patTelHeaderTitle');
                         if (allStillPending && idleMs > 45000 && hdrTitle) {
-                            hdrTitle.innerHTML = '⚠️ WAITING VPS WORKER (>45s) — CHECK BOT VPS';
+                            hdrTitle.innerHTML = '⚠️ WAITING ' + xbRunnerShort(data.batch.runner_target || _patSelectedRunner) + ' WORKER (>45s) — CHECK RUNNER';
                             hdrTitle.style.color = 'var(--warning)';
                         }
                         if (!_patPollTimer) {
