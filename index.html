@@ -16232,7 +16232,10 @@
                 try { if (u.username) currentUsername = String(u.username); } catch (e) {}
                 try { isGuestPreviewSession = false; } catch (e) {}
                 const gate = document.getElementById('enterpriseAuthGate');
-                if (gate) gate.classList.remove('active');
+                // Tanpa token: portal tetap tampil selama verify,
+                // dashboard saldo 0 dilarang. Verify sukses yang
+                // membuka portal (xbTelegramVerifyInBackground).
+                if (gate && localStorage.getItem('xb_session_token')) gate.classList.remove('active');
                 const box = document.getElementById('exProTgReconnectBox');
                 if (box) box.classList.remove('show');
                 if (typeof updateAuthPortalTickers === 'function') updateAuthPortalTickers();
@@ -16720,6 +16723,9 @@
                     sessionStorage.removeItem('xb_pc_bridge_key');
                     window.__xbProvisionalSession = false;
                     window.__xbTgStaySignedOut = true;
+                    // Epoch logout: salinan sesi cloud/device dibuang
+                    // + epoch naik, token epoch lama ditolak device lain.
+                    if (typeof window.xbTgCloudClear === 'function') window.xbTgCloudClear(true);
                     window.__xbTgDiagToastShown = false;
                     localStorage.setItem('xb_tg_disconnected', 'true');
                     sessionStorage.setItem('xb_tg_signed_out_session', String(Date.now()));
@@ -16781,29 +16787,39 @@
                 const tgApp = window.Telegram && window.Telegram.WebApp;
                 const tgU = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
 
-                // 0. Semua jalur launch disamakan: Mini App yang
-                //    dibuka dari reply-keyboard lama initData-nya
-                //    kosong (aturan Telegram) dan tanpa token sesi
-                //    tidak bisa diverifikasi -> dulu masuk dashboard
-                //    saldo 0. Sekarang minta bot mengirim tombol
-                //    inline Launch (jalur yang terbukti membawa
-                //    initData) + keyboard bawah versi baru, lewat
-                //    sendData yang memang hanya tersedia di jalur
-                //    keyboard ini.
+                // 0. Semua jalur launch disamakan di satu pintu
+                //    auth ini. Reply-keyboard initData kosong
+                //    (aturan Telegram); inline/menu membawa
+                //    initData; web memakai widget. Beda hanya
+                //    penanda sumber, hasil akhirnya sama.
                 const xbGateInitData = (typeof window.xbTelegramInitDataRaw === 'function')
                     ? window.xbTelegramInitDataRaw() : '';
                 const xbGateInTg = isTelegramMiniAppEnv() ||
                     Boolean(tgApp && tgApp.platform && tgApp.platform !== 'unknown');
+                // tg-cloud-session1: sendData DILARANG di login
+                // (resmi menutup Mini App = "login di close").
+                // Jalur keyboard/reload tanpa initData memulihkan
+                // sesi terverifikasi dari CloudStorage di jendela
+                // yang sama; tidak ada salinan = tetap di portal
+                // ini (Sign In manual/widget), tidak ditutup.
                 if (xbGateInTg && !xbGateInitData &&
-                    !localStorage.getItem('xb_session_token') &&
-                    tgApp && typeof tgApp.sendData === 'function') {
-                    try {
-                        tgApp.sendData(JSON.stringify({ action: 'XB_LAUNCH_REQUEST' }));
-                        if (typeof showToast === 'function') {
-                            showToast('🛍️ Tap the LAUNCH button the bot just sent in chat to sign in and sync.');
-                        }
+                    !localStorage.getItem('xb_session_token')) {
+                    localStorage.removeItem('xb_tg_disconnected');
+                    window.__xbTgStaySignedOut = false;
+                    if (typeof window.xbTgCloudRestore === 'function') {
+                        if (typeof showToast === 'function') showToast('⏳ Restoring your Telegram session…');
+                        window.xbTgCloudRestore().then(function (ok) {
+                            if (ok) {
+                                if (typeof showToast === 'function') showToast('✅ Welcome back! Signed in with Telegram.');
+                                return;
+                            }
+                            try { switchAuthPortalTab('signin'); } catch (eTab) {}
+                            if (typeof showToast === 'function') {
+                                showToast('Sign in once here, or open from the bot menu Store button for one-tap Telegram sign-in.');
+                            }
+                        }).catch(function () {});
                         return;
-                    } catch (eSendLaunch) {}
+                    }
                 }
 
                 // 1. Di dalam Telegram Mini App: masuk lagi LANGSUNG di
@@ -21823,6 +21839,7 @@ function renderXbExBody(forceFull = false) {
                     const j = JSON.parse(txt);
                     if (j && j.session_token) {
                         localStorage.setItem('xb_session_token', String(j.session_token));
+                        if (typeof window.xbTgCloudSave === 'function') window.xbTgCloudSave(String(j.session_token), j);
                         window.__xbProvisionalSession = false;
                         if (window.__xbProvTimer) { clearTimeout(window.__xbProvTimer); window.__xbProvTimer = null; }
                         if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
@@ -21856,6 +21873,166 @@ function renderXbExBody(forceFull = false) {
                     if (Array.isArray(window.__xbBootHashKeys) && window.__xbBootHashKeys.length) return true;
                     return /tgWebApp/.test(String(window.location.hash || ''));
                 } catch (e) { return false; }
+            };
+
+            // ===== LOGIN 4 JALUR 2026-12-29 (tg-cloud-session1) =====
+            // Fakta resmi Telegram: Mini App dari reply-keyboard
+            // web_app initData-nya KOSONG, dan sendData MENUTUP Mini
+            // App. Jadi tombol bawah (sekali tap langsung buka, tidak
+            // diubah) tidak bisa auto-login dari initData, dan
+            // sendData dilarang di jalur login. Samakannya: sesi
+            // Telegram yang sudah terverifikasi disimpan ke
+            // CloudStorage (per-bot, ikut antar HP/PC) + DeviceStorage
+            // cadangan, umur salinan cloud 7 hari, dengan epoch
+            // logout: logout menaikkan epoch + menghapus salinan,
+            // salinan/token epoch lama ditolak di semua device.
+            // Google tidak disentuh: simpan hanya provider telegram.
+            window.xbTgCloudSave = function (token, j) {
+                try {
+                    if (!token) return;
+                    var tg = window.Telegram && window.Telegram.WebApp;
+                    if (!tg || !tg.CloudStorage) return;
+                    var isTg = localStorage.getItem('xb_auth_provider') === 'telegram' ||
+                        Boolean(window.xbTelegramInitDataRaw && window.xbTelegramInitDataRaw());
+                    if (!isTg) return;
+                    var uid = String((j && j.user && (j.user.id || j.user.user_id)) ||
+                        (j && (j.uid || j.user_id)) ||
+                        localStorage.getItem('xb_uid') || localStorage.getItem('xb_tg_id') || '');
+                    if (!/^\d+$/.test(uid)) return;
+                    var epoch = parseInt(localStorage.getItem('xb_sess_epoch') || '0', 10) || 0;
+                    var rec = JSON.stringify({ t: String(token), uid: uid,
+                        uname: String(localStorage.getItem('xb_uname') || ''),
+                        epoch: epoch, exp: Date.now() + 7 * 24 * 3600 * 1000 });
+                    tg.CloudStorage.setItem('xb_sess_v2', rec, function () {});
+                    if (tg.DeviceStorage) tg.DeviceStorage.setItem('xb_sess_v2', rec, function () {});
+                } catch (e) {}
+            };
+            window.xbTgCloudClear = function (bumpEpoch) {
+                try {
+                    var tg = window.Telegram && window.Telegram.WebApp;
+                    if (tg && tg.DeviceStorage) tg.DeviceStorage.removeItem('xb_sess_v2', function () {});
+                    if (!tg || !tg.CloudStorage) return;
+                    if (!bumpEpoch) { tg.CloudStorage.removeItem('xb_sess_v2', function () {}); return; }
+                    tg.CloudStorage.getItem('xb_epoch_v2', function (err, val) {
+                        var next = (parseInt(val || '0', 10) || 0) + 1;
+                        try { localStorage.setItem('xb_sess_epoch', String(next)); } catch (e) {}
+                        tg.CloudStorage.setItem('xb_epoch_v2', String(next), function () {});
+                        tg.CloudStorage.removeItem('xb_sess_v2', function () {});
+                    });
+                } catch (e) {}
+            };
+            window.__xbTgRestorePromise = null;
+            window.xbTgCloudRestore = function () {
+                if (window.__xbTgRestorePromise) return window.__xbTgRestorePromise;
+                window.__xbTgRestorePromise = new Promise(function (resolve) {
+                    var done = function (v) { resolve(Boolean(v)); };
+                    try {
+                        var tg = window.Telegram && window.Telegram.WebApp;
+                        if (!tg || !tg.CloudStorage) return done(false);
+                        if (window.__xbTgStaySignedOut ||
+                            localStorage.getItem('xb_tg_disconnected') === 'true') return done(false);
+                        var apply = function (rec, cloudEpoch) {
+                            try {
+                                if (!rec || !rec.t || !/^\d+$/.test(String(rec.uid || ''))) return done(false);
+                                if (Number(rec.epoch || 0) < Number(cloudEpoch || 0)) {
+                                    window.xbTgCloudClear(false); return done(false);
+                                }
+                                if (Number(rec.exp || 0) < Date.now()) {
+                                    window.xbTgCloudClear(false); return done(false);
+                                }
+                                localStorage.setItem('xb_session_token', String(rec.t));
+                                localStorage.setItem('xb_uid', String(rec.uid));
+                                localStorage.setItem('xb_tg_id', String(rec.uid));
+                                if (rec.uname) {
+                                    localStorage.setItem('xb_uname', String(rec.uname));
+                                    localStorage.setItem('xb_username', String(rec.uname));
+                                    localStorage.setItem('xb_tg_last_handle', '@' + String(rec.uname).replace(/^@+/, ''));
+                                }
+                                localStorage.setItem('xb_sess_epoch', String(Number(rec.epoch || 0)));
+                                localStorage.setItem('xb_auth_provider', 'telegram');
+                                localStorage.setItem('xb_web_logged_in', 'true');
+                                localStorage.removeItem('xb_tg_disconnected');
+                                localStorage.removeItem('xb_guest_mode');
+                                try { currentUserId = String(rec.uid); } catch (e) {}
+                                try { if (rec.uname) currentUsername = String(rec.uname); } catch (e) {}
+                                try { isWebCloudAuthenticated = true; } catch (e) {}
+                                try { isGuestPreviewSession = false; } catch (e) {}
+                                window.__xbProvisionalSession = false;
+                                // Portal tetap tampil sampai pull
+                                // membuktikan token + saldo asli:
+                                // dashboard saldo 0 dilarang.
+                                if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
+                                if (typeof renderViewport === 'function') renderViewport();
+                                // Buktikan token ke server + tarik saldo/
+                                // assets asli. Token ditolak server =
+                                // salinan dibuang, kembali portal,
+                                // bukan dashboard saldo 0.
+                                if (typeof syncCloudStateWithGSheet === 'function') {
+                                    Promise.resolve(syncCloudStateWithGSheet('pull',
+                                        { force_sync: true, scope: 'session' })).then(function (data) {
+                                        if (data && data.result === false &&
+                                            data.code === 'SESSION_REQUIRED') {
+                                            localStorage.removeItem('xb_session_token');
+                                            localStorage.removeItem('xb_web_logged_in');
+                                            window.xbTgCloudClear(false);
+                                            var g2 = document.getElementById('enterpriseAuthGate');
+                                            if (g2) g2.classList.add('active');
+                                            return done(false);
+                                        }
+                                        var g4 = document.getElementById('enterpriseAuthGate');
+                                        if (g4) g4.classList.remove('active');
+                                        if (typeof renderViewport === 'function') renderViewport();
+                                        done(true);
+                                    }).catch(function () {
+                                        var g5 = document.getElementById('enterpriseAuthGate');
+                                        if (g5) g5.classList.remove('active');
+                                        done(true);
+                                    });
+                                } else {
+                                    var g6 = document.getElementById('enterpriseAuthGate');
+                                    if (g6) g6.classList.remove('active');
+                                    done(true);
+                                }
+                            } catch (e) { done(false); }
+                        };
+                        tg.CloudStorage.getItems(['xb_sess_v2', 'xb_epoch_v2'], function (err, vals) {
+                            var cloudEpoch = 0, rec = null;
+                            try {
+                                cloudEpoch = parseInt((vals && vals.xb_epoch_v2) || '0', 10) || 0;
+                                rec = vals && vals.xb_sess_v2 ? JSON.parse(vals.xb_sess_v2) : null;
+                            } catch (e) {}
+                            // Epoch cloud lebih baru dari token lokal =
+                            // sudah logout di device lain: token lokal
+                            // epoch lama ikut dibuang.
+                            try {
+                                var localEpoch = parseInt(localStorage.getItem('xb_sess_epoch') || '0', 10) || 0;
+                                if (cloudEpoch > localEpoch &&
+                                    localStorage.getItem('xb_auth_provider') === 'telegram' &&
+                                    localStorage.getItem('xb_session_token') && !rec) {
+                                    localStorage.removeItem('xb_session_token');
+                                    localStorage.removeItem('xb_web_logged_in');
+                                    localStorage.setItem('xb_sess_epoch', String(cloudEpoch));
+                                    var g3 = document.getElementById('enterpriseAuthGate');
+                                    if (g3) g3.classList.add('active');
+                                    return done(false);
+                                }
+                                if (cloudEpoch > localEpoch) {
+                                    localStorage.setItem('xb_sess_epoch', String(cloudEpoch));
+                                }
+                            } catch (e) {}
+                            if (rec) return apply(rec, cloudEpoch);
+                            if (tg.DeviceStorage) {
+                                tg.DeviceStorage.getItem('xb_sess_v2', function (e2, v2) {
+                                    var r2 = null;
+                                    try { r2 = v2 ? JSON.parse(v2) : null; } catch (e) {}
+                                    if (r2) return apply(r2, cloudEpoch);
+                                    done(false);
+                                });
+                            } else done(false);
+                        });
+                    } catch (e) { done(false); }
+                }).then(function (v) { window.__xbTgRestorePromise = null; return v; });
+                return window.__xbTgRestorePromise;
             };
             // 2026-12-28 tg-direct1: respons auth Telegram membawa
             // user_state langsung dari Sheet (saldo Sheet2 + vault/
@@ -21958,6 +22135,8 @@ function renderXbExBody(forceFull = false) {
                     if (res && res.result && localStorage.getItem('xb_session_token')) {
                         window.__xbProvisionalSession = false;
                         localStorage.setItem('xb_web_logged_in', 'true');
+                        var xbGateOk = document.getElementById('enterpriseAuthGate');
+                        if (xbGateOk) xbGateOk.classList.remove('active');
                         try { isWebCloudAuthenticated = true; } catch (eAuth) {}
                         if (res.user_state) window.xbApplyAuthUserState(res.user_state);
                         if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
@@ -54786,7 +54965,28 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     }
                 }
             }
-            const canEnter = xbTgAutoLogin || Boolean(window.__xbProvisionalSession) || (!isTgDisc && (isFromTelegramSession || xbCachedTgSession)) || isWebCloudAuthenticated || isGuestPreviewSession;
+            // tg-cloud-session1 boot urut: di Telegram tanpa token
+            // lokal, pulihkan sesi cloud dulu (keyboard/reload
+            // initData kosong). Selama belum terbukti, portal tetap
+            // tampil; dashboard saldo 0 dilarang.
+            const xbInTgBoot = typeof isTelegramMiniAppEnv === 'function' && isTelegramMiniAppEnv();
+            if (xbInTgBoot && !localStorage.getItem('xb_session_token') &&
+                !xbTgSignedOutThisSession && !isTgDisc &&
+                typeof window.xbTgCloudRestore === 'function' &&
+                !window.__xbTgBootRestoreDone) {
+                window.__xbTgBootRestoreDone = true;
+                window.xbTgCloudRestore().then(function (ok) {
+                    if (ok) {
+                        isWebCloudAuthenticated = true;
+                        checkAdminVisibility();
+                        renderViewport();
+                    }
+                }).catch(function () {});
+            }
+            const xbHasTokenBoot = Boolean(localStorage.getItem('xb_session_token'));
+            const canEnter = isGuestPreviewSession
+                || (xbHasTokenBoot && (xbTgAutoLogin || (!isTgDisc && (isFromTelegramSession || xbCachedTgSession)) || isWebCloudAuthenticated))
+                || (!xbInTgBoot && (xbTgAutoLogin || Boolean(window.__xbProvisionalSession) || (!isTgDisc && (isFromTelegramSession || xbCachedTgSession)) || isWebCloudAuthenticated));
             if (canEnter) {
                 if (gate) gate.classList.remove('active');
             } else {
