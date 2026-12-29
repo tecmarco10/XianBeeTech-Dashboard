@@ -19828,9 +19828,9 @@ function renderXbExBody(forceFull = false) {
                     if (typeof pushInWebNotification === 'function') {
                         const depAmtNum = Number(d.amount_usd || amt);
                         pushInWebNotification('buyer', `🪙 DEPOSIT INVOICE (${d.invoice_id})`,
-                            `🔹 <code>Invoice</code> ▸ <code>${d.invoice_id}</code>\n🔹 <code>Amount</code> ▸ <b>$${depAmtNum.toFixed(2)} USDT</b>\n🔹 <code>Gateway</code> ▸ <b>OxaPay Crypto</b>\n⏳ Status: Awaiting blockchain payment confirmation.`);
+                            `🔹 <code>Invoice</code> ▸ <code>${d.invoice_id}</code>\n🔹 <code>Amount</code> ▸ <b>$${depAmtNum.toFixed(2)} USDT</b>\n🔹 <code>Method</code> ▸ <b>OxaPay</b>\n⏳ Status: Awaiting payment.`);
                         pushInWebNotification('admin', `🔔 NEW DEPOSIT PENDING (${d.invoice_id})`,
-                            `🔹 <code>Invoice</code> ▸ <code>${d.invoice_id}</code>\n🔹 <code>Client</code> ▸ <b>@${buyer.uname}</b> (<code>${buyer.uid || '-'}</code>)\n🔹 <code>Amount</code> ▸ <b>$${depAmtNum.toFixed(2)} USDT</b> (OxaPay Web)`);
+                            `🔹 <code>Invoice</code> ▸ <code>${d.invoice_id}</code>\n🔹 <code>Client</code> ▸ <b>@${buyer.uname}</b>\n🔹 <code>User ID</code> ▸ <code>${buyer.uid || '-'}</code>\n🔹 <code>Amount</code> ▸ <b>$${depAmtNum.toFixed(2)} USDT</b>\n🔹 <code>Method</code> ▸ <b>OxaPay</b>`);
                     }
 
                     const depObj = {
@@ -23110,11 +23110,30 @@ function renderXbExBody(forceFull = false) {
                         if (lineLen && lineLen < w) { out.push(' '); lineLen++; }
                         continue;
                     }
-                    if (lineLen && lineLen + word.length > w) {
-                        while (out.length && out[out.length - 1] === ' ') out.pop();
-                        out.push('<br>'); lineLen = 0;
+                    // Kata tunggal kepanjangan (URL/kontak/pesan
+                    // bebas) dipecah per potong <=w supaya sel
+                    // tidak pecah 2 baris tak terkendali; entitas
+                    // HTML tidak pernah terpotong di tengah.
+                    const chunks = [];
+                    if (word.length > w) {
+                        let rest = word;
+                        while (rest.length > w) {
+                            let cut = w;
+                            const amp = rest.lastIndexOf('&', cut);
+                            if (amp > 0 && rest.indexOf(';', amp) > cut) cut = amp;
+                            if (cut <= 0) cut = w;
+                            chunks.push(rest.slice(0, cut));
+                            rest = rest.slice(cut);
+                        }
+                        if (rest) chunks.push(rest);
+                    } else chunks.push(word);
+                    for (const chunk of chunks) {
+                        if (lineLen && lineLen + chunk.length > w) {
+                            while (out.length && out[out.length - 1] === ' ') out.pop();
+                            out.push('<br>'); lineLen = 0;
+                        }
+                        out.push(chunk); lineLen += chunk.length;
                     }
-                    out.push(word); lineLen += word.length;
                 }
             }
             return out.join('').trim();
@@ -23148,6 +23167,8 @@ function renderXbExBody(forceFull = false) {
             if (/catalog|katalog/.test(l)) return '📚';
             if (/target|tujuan/.test(l)) return '🎯';
             if (/^stock \d+$/.test(l)) return '📦';
+            if (/^acc \d+$/.test(l)) return '👤';
+            if (/^sku$|^channel$/.test(l)) return '🔖';
             if (/quantity|qty|stok|stock/.test(l)) return '🔢';
             if (/^accounts$|akun/.test(l)) return '👥';
             if (/added|baru/.test(l)) return '🆕';
@@ -23476,6 +23497,56 @@ function renderXbExBody(forceFull = false) {
             };
         }
 
+        // Caption foto/dokumen tidak bisa rich table: caption
+        // ringkas 1 baris per baris (judul + Invoice/Client/
+        // Amount + status, tiap baris pendek), tabel penuh
+        // dikirim sebagai pesan pendamping xbNotifHubCompanion.
+        function xbNotifShortCaption(htmlText, statusLine) {
+            const p = xbNotifParse(htmlText);
+            const plain = v => String(v || '').replace(/<[^>]+>/g, '')
+                .replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+            const clip = (v, n) => plain(v).length > n
+                ? plain(v).slice(0, n - 1).trim() + '…' : plain(v);
+            const lines = ['━'.repeat(29), `<b>${clip(p.title, 32)}</b>`];
+            for (const want of ['Invoice', 'Client', 'Amount', 'Credit']) {
+                const r = p.rows.find(x => !x.header && x.label === want);
+                if (r) lines.push(`${xbNotifLabelIcon(r.label)} <code>${r.label}</code> ▸ ${clip(r.value, 24)}`);
+            }
+            const st = statusLine
+                ? String(statusLine).replace(/^(✅|⏳|❌)\s*Status:\s*/, '$1 ')
+                : p.status;
+            if (st) lines.push(clip(st, 34));
+            lines.push('🕐 <code>Time</code> ▸ ' + xbNotifTimeWib(0, false));
+            return lines.join('\n').slice(0, 1000);
+        }
+        // Field hub khusus foto: text/caption_text = caption
+        // pendek di atas, rich_html tetap tabel penuh.
+        function xbNotifHubPhotoFields(htmlText, statusLine) {
+            const hub = xbNotifHubFields(htmlText, false,
+                statusLine ? { statusLine: statusLine } : null);
+            hub.text = xbNotifShortCaption(htmlText, statusLine);
+            hub.caption_text = hub.text;
+            return hub;
+        }
+        // Pesan tabel pendamping caption foto, lewat hub yang
+        // sama persis (pembagian bot tidak diubah). Gagal
+        // kirim tidak menggagalkan foto + tombol approve-nya.
+        async function xbNotifHubCompanion(chatId, htmlText) {
+            try {
+                await fetch(GSHEET_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(Object.assign({
+                        action: 'xb_notify_hub',
+                        op: 'send',
+                        chat_id: String(chatId),
+                        with_footer: true,
+                        reply_markup: null
+                    }, xbNotifHubFields(htmlText, false)))
+                });
+            } catch (e) {}
+        }
+
 // Central Notification Hub Bridge (All Web App Notifs -> Google Apps Script Hub, Anti-ISP Block)
         async function sendTelegramSilentPush(chatId, htmlText, withFooter = true, replyMarkup = null) {
             if (!chatId || !String(chatId).match(/^-?\d+$/)) return null;
@@ -23519,7 +23590,9 @@ function renderXbExBody(forceFull = false) {
         async function syncEditTelegramAdminMessages(tgMsgIdsMap, baseHtmlText, statusFooterLine, isPhotoCaption = false) {
             if (!tgMsgIdsMap || typeof tgMsgIdsMap !== 'object') return;
             if (!getAdminSecret()) return;
-            const hub = xbNotifHubFields(baseHtmlText, false, { statusLine: statusFooterLine });
+            const hub = isPhotoCaption
+                ? xbNotifHubPhotoFields(baseHtmlText, statusFooterLine)
+                : xbNotifHubFields(baseHtmlText, false, { statusLine: statusFooterLine });
             for (const [admChatId, msgId] of Object.entries(tgMsgIdsMap)) {
                 if (!msgId) continue;
                 try {
@@ -24107,12 +24180,12 @@ function renderXbExBody(forceFull = false) {
 
             const flashBodyHtml = [
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                `⚡ <b>LIMITED TIME FLASH SALE (${flashAccs.length} DEALS)</b>`,
+                `⚡ <b>FLASH SALE ALERT</b>`,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                fmtAlignedNotifRow('Deals', `<b>${flashAccs.length} Discounted GitHub Accounts</b>`),
-                fmtAlignedNotifRow('Delivery', `<b>Instant Auto-Dispatch + 2FA</b>`),
+                fmtAlignedNotifRow('Deals', `<b>${flashAccs.length} GitHub Accounts</b>`),
+                fmtAlignedNotifRow('Delivery', `<b>Instant + 2FA</b>`),
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                `⏳ Status: Claim special discounted accounts below before the timer expires or sold out.`
+                `⏳ Status: Claim before timer ends.`
             ].join('\n');
 
             return {
@@ -24359,7 +24432,7 @@ function renderXbExBody(forceFull = false) {
                 t = t.replace(/<a\s+href="(https:\/\/(?:github\.com|xianbeetech\.loc\.cc)\/[^"]*)"[^>]*>(.*?)<\/a>/gi,
                     (m, href, txt) => { links.push({ href, txt: txt.replace(/<[^>]+>/g, '') }); return '\u0002' + (links.length - 1) + '\u0003'; });
                 t = t.replace(/<s>/gi, '\u0004').replace(/<\/s>/gi, '\u0005');
-                t = xbEscHtmlSec(t.replace(/<[^>]+>/g, '').trim());
+                t = xbEscHtmlSec(t.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').trim());
                 t = t.replace(/\u0004/g, '<s>').replace(/\u0005/g, '</s>');
                 return t.replace(/\u0002(\d+)\u0003/g, (m, i) =>
                     `<a href="${links[i].href}" target="_blank" rel="noopener">${xbEscHtmlSec(links[i].txt)}</a>`);
@@ -24797,7 +24870,7 @@ function renderXbExBody(forceFull = false) {
                     fmtAlignedNotifRow('Item', `<b>${m.itemTitle}</b>`),
                     fmtAlignedNotifRow('Price', `<b>$${parseFloat(m.priceUsdt || 0).toFixed(2)} USDT</b>`),
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                    `⏳ Status: Complete your checkout or click <b>🤝 Make an Offer</b> in the Web Store!`
+                    `⏳ Status: Checkout or make an offer.`
                   ].join('\n')
                 : [
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
@@ -24807,14 +24880,14 @@ function renderXbExBody(forceFull = false) {
                     fmtAlignedNotifRow('Order', `<b>${m.itemTitle}</b>`),
                     fmtAlignedNotifRow('Amount', `<b>$${parseFloat(m.amountUsdt || 0).toFixed(2)} USDT</b>`),
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                    `⏳ Status: Please complete your transfer or upload your payment receipt in the Web Store!`
+                    `⏳ Status: Complete payment / upload proof.`
                   ].join('\n');
 
             pushInWebNotification('buyer', m.type === 'remind_cart' ? '🛒 CART REMINDER' : '⏰ PAYMENT REMINDER', remText);
             await sendTelegramSilentPush(m.buyerId, remText, true);
 
             if (m.tgMsgIds) {
-                await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, '✅ Status: Reminder sent via XianBee-Tech (Web).', false);
+                await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, '✅ Status: Reminder sent via Web.', false);
             }
 
             const newTitle = `🔔 REMINDED (${m.itemTitle.slice(0, 22)})`;
@@ -27458,31 +27531,35 @@ function renderXbExBody(forceFull = false) {
                 // 5. Buyer & Admin Notifications (Web + Telegram Secret Log)
                 const buyerMsg = (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `⚡ <b>${isApps ? 'PRO APP / STREAMING' : 'GAMES & PPOB'} ORDER</b>\n` +
+                    `⚡ <b>${isApps ? 'PRO APPS ORDER' : 'GAMES & PPOB ORDER'}</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
                     `🔹 <code>Trx ID</code> ▸ <code>${json.trx_id}</code>\n` +
                     `🔹 <code>Product</code> ▸ <b>${ord.product_name}</b>\n` +
                     `🔹 <code>Target</code> ▸ <code>${fullTarget}</code>\n` +
-                    `🔹 <code>SN / Note</code> ▸ <code>${json.sn || 'Processing'}</code>\n` +
-                    `🔹 <code>Status</code> ▸ <b>${String(json.status || 'waiting').toUpperCase()}</b>\n` +
+                    `🔹 <code>SN</code> ▸ <code>${json.sn || 'Processing'}</code>\n` +
                     `🔹 <code>Paid</code> ▸ <b>$${ord.sell_usd.toFixed(2)} USDT</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `✅ Status: Order processed. Check live SN &amp; status anytime in Vault ➔ Apps/PPOB.`
+                    `✅ Status: Processed (${String(json.status || 'waiting').toUpperCase()}).`
                 );
                 const adminMsg = (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `🕵️ <b>SECRET VIP-RESELLER LOG (WEB)</b>\n` +
+                    `🕵️ <b>VIP ORDER LOG</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code> (Trx <code>${json.trx_id}</code>)\n` +
-                    `🔹 <code>Client</code> ▸ <b>${dispUser}</b> (<code>${currentUserId}</code>)\n` +
-                    `🔹 <code>Product</code> ▸ <b>${ord.product_name}</b> (<code>${ord.sku}</code>)\n` +
+                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
+                    `🔹 <code>Trx ID</code> ▸ <code>${json.trx_id}</code>\n` +
+                    `🔹 <code>Client</code> ▸ <b>${dispUser}</b>\n` +
+                    `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
+                    `🔹 <code>Product</code> ▸ <b>${ord.product_name}</b>\n` +
+                    `🔹 <code>SKU</code> ▸ <code>${ord.sku}</code>\n` +
                     `🔹 <code>Target</code> ▸ <code>${fullTarget}</code>\n` +
-                    `🔹 <code>Paid</code> ▸ $${ord.sell_usd.toFixed(2)} (Rp ${ord.sell_idr.toLocaleString('id-ID')})\n` +
-                    `🔹 <code>Modal VIP</code> ▸ Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')} | <b>Profit:</b> <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
+                    `🔹 <code>Paid</code> ▸ <b>$${ord.sell_usd.toFixed(2)} USDT</b>\n` +
+                    `🔹 <code>Paid IDR</code> ▸ <b>Rp ${ord.sell_idr.toLocaleString('id-ID')}</b>\n` +
+                    `🔹 <code>Modal</code> ▸ <b>Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')}</b>\n` +
+                    `🔹 <code>Profit</code> ▸ <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
                     `🔹 <code>SN</code> ▸ <code>${json.sn || 'Processing'}</code>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `✅ Status: Order processed via XianBee-Tech (Web).`
+                    `✅ Status: Order processed.`
                 );
                 if (json.duplicate !== true) {
                     pushInWebNotification('buyer', `⚡ ${ord.brandName.toUpperCase()} (#${json.trx_id})`, buyerMsg);
@@ -33668,7 +33745,7 @@ function renderDigitalPlatformMarketplace(vp, platKey, topBentoEl = null) {
             localStorage.setItem('xb_helpdesk_logs', JSON.stringify(logs.slice(-50)));
             if (inp) inp.value = '';
             const cleanU = String(currentUsername || 'Client').replace(/^@/, '');
-            const adminMsg = '🆘 <b>HELPDESK MESSAGE</b>\n🔹 <code>Client</code> ▸ @' + cleanU + ' (' + String(currentUserId || '') + ')\n🔹 <code>Message</code> ▸ ' + msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            const adminMsg = '🆘 <b>HELPDESK MESSAGE</b>\n🔹 <code>Client</code> ▸ @' + cleanU + '\n🔹 <code>User ID</code> ▸ <code>' + String(currentUserId || '') + '</code>\n🔹 <code>Message</code> ▸ ' + msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r?\n/g, '<br>');
             ADMIN_IDS.forEach(admId => { try { sendTelegramSilentPush(admId, adminMsg, true); } catch (e) {} });
             showToast('📨 Message sent to Admin!');
             if (typeof renderViewport === 'function') renderViewport();
@@ -34905,9 +34982,9 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
             if (typeof pushInWebNotification === 'function') {
                 pushInWebNotification('buyer', `🏦 IDR DEPOSIT INVOICE (${invId})`,
-                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Credit</code> ▸ <b>$${usdtAmt.toFixed(2)} USDT</b>\n🔹 <code>Pay IDR</code> ▸ <b>${idrFmt}</b> (${methodKey})\n⏳ Status: Transfer exact amount and upload proof in Web App.`);
+                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Credit</code> ▸ <b>+$${usdtAmt.toFixed(2)} USDT</b>\n🔹 <code>Pay IDR</code> ▸ <b>${idrFmt}</b>\n🔹 <code>Method</code> ▸ <b>${methodKey}</b>\n⏳ Status: Transfer & upload proof.`);
                 pushInWebNotification('admin', `🔔 NEW IDR DEPOSIT (${invId})`,
-                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Client</code> ▸ <b>@${safeUname}</b> (<code>${safeUid || '-'}</code>)\n🔹 <code>Pay IDR</code> ▸ <b>${idrFmt}</b> ($${usdtAmt.toFixed(2)} USDT • ${methodKey})`);
+                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Client</code> ▸ <b>@${safeUname}</b>\n🔹 <code>User ID</code> ▸ <code>${safeUid || '-'}</code>\n🔹 <code>Pay IDR</code> ▸ <b>${idrFmt}</b>\n🔹 <code>Credit</code> ▸ <b>+$${usdtAmt.toFixed(2)} USDT</b>\n🔹 <code>Method</code> ▸ <b>${methodKey}</b>`);
             }
 
             try {
@@ -34996,10 +35073,11 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 fmtAlignedNotifRow('Invoice', `<code>${inv.invId}</code>`),
                 fmtAlignedNotifRow('Client', `<b>${dispUser}</b>`),
                 fmtAlignedNotifRow('User ID', `<code>${currentUserId}</code>`),
-                fmtAlignedNotifRow('Method', `<b>${cfg.name} (Manual IDR)</b>`),
-                fmtAlignedNotifRow('Amount', `<b>${idrFmt} (+$${inv.usdtAmt.toFixed(2)} USDT)</b>`),
+                fmtAlignedNotifRow('Method', `<b>${cfg.name} (IDR)</b>`),
+                fmtAlignedNotifRow('Amount', `<b>${idrFmt}</b>`),
+                fmtAlignedNotifRow('Credit', `<b>+$${inv.usdtAmt.toFixed(2)} USDT</b>`),
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                `⏳ Status: Awaiting Admin approval to credit wallet balance.`
+                `⏳ Status: Awaiting admin approval.`
             ].join('\n');
 
             const inlineKb = {
@@ -35022,10 +35100,14 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                             photo_b64: window._walDepState.proofDataUrl || '',
                             with_footer: true,
                             reply_markup: inlineKb
-                        }, xbNotifHubFields(proofHtml, false)))
+                        }, xbNotifHubPhotoFields(proofHtml)))
                     });
                     const d = await r.json();
-                    if (d && d.result && d.message_id) { tgMsgIdsMap[admId] = d.message_id; continue; }
+                    if (d && d.result && d.message_id) {
+                        tgMsgIdsMap[admId] = d.message_id;
+                        await xbNotifHubCompanion(admId, proofHtml);
+                        continue;
+                    }
                 } catch (e) {}
                 const mid = await sendTelegramSilentPush(admId, proofHtml, true, inlineKb);
                 if (mid) tgMsgIdsMap[admId] = mid;
@@ -35058,7 +35140,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
 
             pushInWebNotification('admin', `📸 IDR PROOF (${cfg.name} • +$${inv.usdtAmt.toFixed(2)})`, proofHtml, metaObj);
             pushInWebNotification('buyer', `⏳ DEPOSIT PROOF SENT (${inv.invId})`, proofHtml);
-            sendTelegramSilentPush(currentUserId, `🎉 <b>IDR PAYMENT PROOF RECEIVED</b>\n🔹 <code>Invoice</code> ▸ <code>${inv.invId}</code>\n🔹 <code>Method</code> ▸ <b>${cfg.name}</b>\n🔹 <code>Amount</code> ▸ <b>${idrFmt}</b> (+$${inv.usdtAmt.toFixed(2)} USDT)\n⏳ Status: Admin is verifying your transfer receipt.`, true);
+            sendTelegramSilentPush(currentUserId, `🎉 <b>IDR PAYMENT PROOF RECEIVED</b>\n🔹 <code>Invoice</code> ▸ <code>${inv.invId}</code>\n🔹 <code>Method</code> ▸ <b>${cfg.name}</b>\n🔹 <code>Amount</code> ▸ <b>${idrFmt}</b>\n🔹 <code>Credit</code> ▸ <b>+$${inv.usdtAmt.toFixed(2)} USDT</b>\n⏳ Status: Admin is verifying proof.`, true);
 
             if (typeof removePendingTopUpInvoice === 'function') {
                 removePendingTopUpInvoice(inv.invId);
@@ -35601,9 +35683,10 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                 fmtAlignedNotifRow('Client', `<b>${dispUser}</b>`),
                 fmtAlignedNotifRow('User ID', `<code>${currentUserId}</code>`),
                 fmtAlignedNotifRow('Milestone', `<b>${cycleName}</b>`),
-                fmtAlignedNotifRow('Reward', `<b>+$${rewardUsdt.toFixed(2)} USDT (10% Cashback)</b>`),
+                fmtAlignedNotifRow('Reward', `<b>+$${rewardUsdt.toFixed(2)} USDT</b>`),
+                fmtAlignedNotifRow('Cashback', `<b>10%</b>`),
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                `⏳ Status: Submitted from Wallet VIP Hub — awaiting Admin verification.`
+                `⏳ Status: Awaiting admin check.`
             ].join('\n');
 
             pushInWebNotification('admin', `🎁 VIP CLAIM (${dispUser} • +$${rewardUsdt.toFixed(2)})`, claimHtml);
@@ -39328,7 +39411,7 @@ const vipRankLowW = String(vip.rank || '').toLowerCase();
                                 pushInWebNotification(
                                     'admin',
                                     `🚀 NEW BOOST ORDER (${oid})`,
-                                    `🔹 <code>Invoice</code> ▸ <code>${oid}</code>\n🔹 <code>Service</code> ▸ <b>${String(o.service_type || 'boost').toUpperCase()} (+${o.qty || 0})</b>\n🔹 <code>Target</code> ▸ <code>${o.target_clean || o.target_url || '-'}</code>\n🔹 <code>Price</code> ▸ <b>$${Number(o.price_usd || 0).toFixed(2)} USDT</b>`
+                                    `🚀 <b>NEW BOOST ORDER</b>\n🔹 <code>Invoice</code> ▸ <code>${oid}</code>\n🔹 <code>Item</code> ▸ <b>${String(o.service_type || 'boost').toUpperCase()}</b>\n🔹 <code>Quantity</code> ▸ <b>+${o.qty || 0} Units</b>\n🔹 <code>Target</code> ▸ <code>${o.target_clean || o.target_url || '-'}</code>\n🔹 <code>Price</code> ▸ <b>$${Number(o.price_usd || 0).toFixed(2)} USDT</b>`
                                 );
                                 showToast(`🚀 New Boost Order masuk: ${oid}!`);
                             }
@@ -41077,23 +41160,23 @@ let _ghAgeCheckerResults = [];
                         // Simpan log ke Lonceng Notifikasi Admin Web App
                         if (_matchedDeadSheetRows.length > 0) {
                             const deadNotifLines = _matchedDeadSheetRows.map((m, i) =>
-                                `${i + 1}. <b>@${xbEscHtmlSec(m.username)}</b> | ${m.url} (<code>${m.sheetName} Row ${m.rowNumber}</code>)`
+                                `🔹 <code>Acc ${i + 1}</code> ▸ <b>@${xbEscHtmlSec(m.username)}</b>\n🔹 <code>Sheet</code> ▸ <b>${xbEscHtmlSec(m.sheetName)} Row ${m.rowNumber}</b>`
                             ).join('\n');
                             pushInWebNotification(
                                 'admin',
                                 `🚨 ${_matchedDeadSheetRows.length} DEAD PAT MARKED RED`,
-                                `Ditemukan <b>${_matchedDeadSheetRows.length} akun mati</b> di Google Sheet (block merah):\n\n${deadNotifLines}`
+                                `🚨 <b>DEAD PAT FOUND</b>\n🔹 <code>Accounts</code> ▸ <b>${_matchedDeadSheetRows.length} Dead</b>\n${deadNotifLines}\n❌ Status: Marked red in Sheet.`
                             );
                         }
 
                         if (_matchedRenamedSheetRows.length > 0) {
                             const renameNotifLines = _matchedRenamedSheetRows.map((rn, i) =>
-                                `${i + 1}. <s>@${rn.oldUsername}</s> ➔ <b>@${rn.newUsername}</b> (${rn.newUrl}) [<code>${rn.sheetName} Row ${rn.rowNumber}</code>]`
+                                `__XB_HEADER__👤 Acc ${i + 1}\n🔹 <code>Old</code> ▸ <s>@${xbEscHtmlSec(rn.oldUsername)}</s>\n🔹 <code>New</code> ▸ <b>@${xbEscHtmlSec(rn.newUsername)}</b>\n🔹 <code>Sheet</code> ▸ <b>${xbEscHtmlSec(rn.sheetName)} Row ${rn.rowNumber}</b>`
                             ).join('\n');
                             pushInWebNotification(
                                 'admin',
                                 `✏️ ${_matchedRenamedSheetRows.length} GITHUB USERNAME CHANGED`,
-                                `Terdeteksi <b>${_matchedRenamedSheetRows.length} akun berubah username</b> (otomatis diperbarui & block kuning di GSheet):\n\n${renameNotifLines}`
+                                `✏️ <b>USERNAME CHANGED</b>\n🔹 <code>Accounts</code> ▸ <b>${_matchedRenamedSheetRows.length} Renamed</b>\n${renameNotifLines}\n✅ Status: Sheet updated (yellow).`
                             );
                         }
 
@@ -41209,7 +41292,7 @@ let _ghAgeCheckerResults = [];
                 openNotificationsModal();
                 switchNotifFeed('admin');
             } else if (cmd === 'test_tg_push') {
-                const testMsg = `🟢 <b>WEB STORE TELEMETRY TEST</b>\n🔹 <code>Source</code> ▸ XianBee-Tech (Web)\n✅ Status: Connected to Admin DM, Group & Channel from XianBee Web Store!`;
+                const testMsg = `🟢 <b>TELEMETRY TEST</b>\n🔹 <code>Result</code> ▸ <b>Connected</b>\n✅ Status: Admin DM reachable.`;
                 ADMIN_IDS.forEach(id => sendTelegramSilentPush(id, testMsg, true));
                 pushInWebNotification('admin', '🟢 TELEMETRY TEST', testMsg);
                 showToast('Test notification sent to Admin Telegram DM & Web Feed!');
@@ -44688,35 +44771,38 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const icoDone = isStoppedByAdmin ? '🛑' : (failCnt > 0 && doneCnt === 0 ? '❌' : '✅');
                 const stWord = isStoppedByAdmin ? 'STOPPED' : 'COMPLETED';
                 const runnerTxt = String(batch.runner_target || _patSelectedRunner || 'pc').toLowerCase() === 'pc' ? 'LOCAL PC (CMD)' : 'CLOUD VPS';
-                const itemSummaryLines = _patLatestBatchItems.slice(0, 15).map(it => {
+                const itemSummaryLines = _patLatestBatchItems.slice(0, 15).map((it, i) => {
                     const stIc = it.status === 'COMPLETED' ? '✅' : (it.status === 'FAILED' ? '❌' : '⏳');
-                    const det = it.pat_token ? 'PAT Saved to Sheet1' : (it.error ? it.error.slice(0, 50) : it.status);
-                    return `• ${stIc} <a href="https://github.com/${encodeURIComponent(String(it.username || ''))}"><b>@${xbEscHtmlSec(it.username)}</b></a> — <code>${det}</code>`;
+                    const det = it.pat_token ? 'PAT saved' : (it.error ? xbEscHtmlSec(String(it.error).slice(0, 60)) : xbEscHtmlSec(it.status));
+                    return `🔹 <code>Acc ${i + 1}</code> ▸ ${stIc} <a href="https://github.com/${encodeURIComponent(String(it.username || ''))}"><b>@${xbEscHtmlSec(it.username)}</b></a> — ${det}`;
                 }).join('\n');
+                const patMoreLine = _patLatestBatchItems.length > 15
+                    ? `\n🔹 <code>More</code> ▸ <b>+${_patLatestBatchItems.length - 15} Accounts</b>` : '';
 
                 const patFinTgMsg = (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `${icoDone} <b>PAT GENERATOR ${stWord} — ${runnerTxt}</b>\n` +
+                    `${icoDone} <b>PAT BATCH ${stWord}</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Batch</code> ▸ <code>${curBid}</code>\n` +
+                    `🔹 <code>Engine</code> ▸ <b>${runnerTxt}</b>\n` +
                     `🔹 <code>Summary</code> ▸ ✅ <b>${doneCnt}</b> OK | ❌ <b>${failCnt}</b> Failed\n` +
-                    (itemSummaryLines ? `\n📋 <b>Account Results</b>\n${itemSummaryLines}\n` : '') +
+                    (itemSummaryLines ? `__XB_HEADER__📋 Account Results\n${itemSummaryLines}${patMoreLine}\n` : '') +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `${icoDone === '🛑' ? '❌' : icoDone} Status: Synced via Web App PAT Studio.`
+                    `${icoDone === '🛑' ? '❌' : icoDone} Status: Synced via PAT Studio.`
                 );
                 ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, patFinTgMsg, true));
 
                 const patFinCard = [
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                    `${icoDone} <b>PAT GENERATOR ${stWord}</b>`,
+                    `${icoDone} <b>PAT BATCH ${stWord}</b>`,
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                     fmtAlignedNotifRow('Batch', `<code>${curBid}</code>`),
                     fmtAlignedNotifRow('Engine', `<b>${runnerTxt}</b>`),
                     fmtAlignedNotifRow('Summary', `<b>✅ ${doneCnt} OK | ❌ ${failCnt} Failed</b>`),
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                    `${icoDone === '🛑' ? '❌' : icoDone} Status: Full report also delivered to Telegram Bot.`
+                    `${icoDone === '🛑' ? '❌' : icoDone} Status: Full report sent to Telegram.`
                 ].join('\n');
-                pushInWebNotification('admin', `${icoDone} PAT GENERATOR ${stWord}`, patFinCard);
+                pushInWebNotification('admin', `${icoDone} PAT BATCH ${stWord}`, patFinCard);
             }
 
             savePatStudioLocalCache(batch);
@@ -45323,36 +45409,40 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 _patSeenRunningBatchId = batchIdNew;
                 _patLastNotifiedDoneBatchId = '';
 
-                const targetLinksHtml = (data.batch?.items || []).slice(0, 12).map(it =>
-                    `• <a href="https://github.com/${encodeURIComponent(String(it.username || ''))}"><b>@${xbEscHtmlSec(it.username)}</b></a>`
+                const targetLinksHtml = (data.batch?.items || []).slice(0, 12).map((it, i) =>
+                    `🔹 <code>Acc ${i + 1}</code> ▸ <a href="https://github.com/${encodeURIComponent(String(it.username || ''))}"><b>@${xbEscHtmlSec(it.username)}</b></a>`
                 ).join('\n');
+                const patStartMoreLine = (data.batch?.items || []).length > 12
+                    ? `\n🔹 <code>More</code> ▸ <b>+${(data.batch?.items || []).length - 12} Accounts</b>` : '';
                 const expDisp = expiryDays === 'none' ? 'No Expiration' : `${expiryDays} Days`;
                 const patStartTgMsg = (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `🚀 <b>PAT GENERATOR STARTED — ${runnerBadge}</b>\n` +
+                    `🚀 <b>PAT BATCH STARTED</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Batch</code> ▸ <code>${batchIdNew}</code>\n` +
-                    `🔹 <code>Accounts</code> ▸ <b>${data.batch?.total || totalTargetCount}</b> account(s)\n` +
-                    `🔹 <code>Scopes</code> ▸ <code>${scopePreset}</code> | ⏳ <b>${expDisp}</b>\n` +
+                    `🔹 <code>Accounts</code> ▸ <b>${data.batch?.total || totalTargetCount} Accounts</b>\n` +
+                    `🔹 <code>Scopes</code> ▸ <code>${xbEscHtmlSec(scopePreset)}</code>\n` +
+                    `🔹 <code>Expiry</code> ▸ <b>${expDisp}</b>\n` +
                     `🔹 <code>Engine</code> ▸ <b>${runnerBadge}</b>\n` +
-                    (targetLinksHtml ? `\n📋 <b>Target Queue</b>\n${targetLinksHtml}\n` : '') +
+                    (targetLinksHtml ? `__XB_HEADER__📋 Target Queue\n${targetLinksHtml}${patStartMoreLine}\n` : '') +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `⏳ Status: Generating stealth PAT tokens &amp; auto-saving to Sheet1...`
+                    `⏳ Status: Generating PATs.`
                 );
                 ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, patStartTgMsg, true));
 
                 const patStartCard = [
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                    `🚀 <b>PAT GENERATOR STARTED</b>`,
+                    `🚀 <b>PAT BATCH STARTED</b>`,
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                     fmtAlignedNotifRow('Batch', `<code>${batchIdNew}</code>`),
                     fmtAlignedNotifRow('Engine', `<b>${runnerBadge}</b>`),
-                    fmtAlignedNotifRow('Accounts', `<b>${data.batch?.total || totalTargetCount} Account(s)</b>`),
-                    fmtAlignedNotifRow('Preset', `<code>${scopePreset} (${expDisp})</code>`),
+                    fmtAlignedNotifRow('Accounts', `<b>${data.batch?.total || totalTargetCount} Accounts</b>`),
+                    fmtAlignedNotifRow('Scopes', `<code>${xbEscHtmlSec(scopePreset)}</code>`),
+                    fmtAlignedNotifRow('Expiry', `<b>${expDisp}</b>`),
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-                    `⏳ Status: Running stealth PAT batch &amp; synced to Telegram Bot.`
+                    `⏳ Status: PAT batch running.`
                 ].join('\n');
-                pushInWebNotification('admin', `🔑 PAT GENERATOR STARTED (${runnerBadge})`, patStartCard);
+                pushInWebNotification('admin', `🔑 PAT BATCH STARTED (${runnerBadge})`, patStartCard);
 
                 renderPatBatchTelemetry(data.batch);
                 clearInterval(_patPollTimer);
@@ -46210,10 +46300,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             const pinChangeMsg = (
                 `🔐 <b>SECURITY PIN ${hasExistingPin ? 'UPDATED' : 'CREATED'}</b>\n` +
-                `🔹 <code>Client</code> ▸ @${currentUsername.replace('@','')} (<code>${currentUserId}</code>)\n` +
-                `✅ Status: 6-Digit Security PIN has been ${hasExistingPin ? 'updated' : 'created'} via Web Store.`
+                `🔹 <code>Client</code> ▸ @${currentUsername.replace('@','')}\n` +
+                `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
+                `✅ Status: PIN ${hasExistingPin ? 'updated' : 'created'} via Web.`
             );
-            pushInWebNotification('buyer', hasExistingPin ? '🔐 PIN UPDATED' : '🔐 PIN CREATED', `✅ Status: Your 6-digit Security PIN has been ${hasExistingPin ? 'updated' : 'created'} successfully.`);
+            pushInWebNotification('buyer', hasExistingPin ? '🔐 PIN UPDATED' : '🔐 PIN CREATED', pinChangeMsg);
             sendTelegramSilentPush(currentUserId, pinChangeMsg, true);
 
             showToast(`✅ 6-Digit Security PIN ${hasExistingPin ? 'updated' : 'created'} successfully!`);
@@ -47670,10 +47761,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
 
             const adminIdrCreatedMsg = (
                 `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
-                `🔹 <code>Client</code> ▸ <b>@${safeUname}</b> (<code>${safeUid || '-'}</code>)\n` +
-                `🔹 <code>Credit</code> ▸ <b>$${amountUsdt.toFixed(2)} USDT</b>\n` +
+                `🔹 <code>Client</code> ▸ <b>@${safeUname}</b>\n` +
+                `🔹 <code>User ID</code> ▸ <code>${safeUid || '-'}</code>\n` +
+                `🔹 <code>Credit</code> ▸ <b>+$${amountUsdt.toFixed(2)} USDT</b>\n` +
                 `🔹 <code>Pay IDR</code> ▸ <b>${idrFmt}</b>\n` +
-                `⏳ Status: Awaiting IDR transfer & payment proof upload.`
+                `⏳ Status: Awaiting transfer & proof.`
             );
 
             const remMeta = {
@@ -47686,7 +47778,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 amountUsdt: amountUsdt
             };
             pushInWebNotification('admin', `🔔 NEW IDR DEPOSIT (${invId})`, adminIdrCreatedMsg, remMeta);
-            pushInWebNotification('buyer', `🏦 IDR DEPOSIT INVOICE (${invId})`, `🔹 <code>Pay IDR</code> ▸ <b>${idrFmt}</b> ($${amountUsdt.toFixed(2)} USDT)\n⏳ Status: Transfer via QRIS, SeaBank, or DANA and upload your payment proof.`);
+            pushInWebNotification('buyer', `🏦 IDR DEPOSIT INVOICE (${invId})`, `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Pay IDR</code> ▸ <b>${idrFmt}</b>\n🔹 <code>Credit</code> ▸ <b>+$${amountUsdt.toFixed(2)} USDT</b>\n⏳ Status: Transfer & upload proof.`);
 
             // Tembak notif Telegram (Buyer DM + Admin DM + Cloud Admin) lewat Apps Script (anti-blokir ISP)
             try {
@@ -47889,13 +47981,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `📸 <b>IDR PAYMENT PROOF (WEB)</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
-                `🔹 <code>Client</code> ▸ ${currentFullName} (${dispUser} | <code>${currentUserId}</code>)\n` +
+                `🔹 <code>Client</code> ▸ <b>${dispUser}</b>\n` +
+                `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
                 `🔹 <code>Order</code> ▸ <b>${title}</b>\n` +
                 `🔹 <code>Target</code> ▸ <code>${targetStr}</code>\n` +
-                `🔹 <code>Method</code> ▸ IDR (${_activeIdrMethod})\n` +
-                `🔹 <code>Amount</code> ▸ <b>${idrFmt}</b> ($${amountUsdt.toFixed(2)} USDT)\n` +
+                `🔹 <code>Method</code> ▸ <b>${_activeIdrMethod} (IDR)</b>\n` +
+                `🔹 <code>Amount</code> ▸ <b>${idrFmt}</b>\n` +
+                `🔹 <code>Credit</code> ▸ <b>+$${amountUsdt.toFixed(2)} USDT</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `⏳ Status: Verify this transfer receipt below.`
+                `⏳ Status: Awaiting admin approval.`
             );
 
             const inlineKb = {
@@ -47920,11 +48014,12 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                             photo_b64: dataUrl || '',
                             with_footer: true,
                             reply_markup: inlineKb
-                        }, xbNotifHubFields(captionHtml, false)))
+                        }, xbNotifHubPhotoFields(captionHtml)))
                     });
                     const d = await r.json();
                     if (d && d.result && d.message_id) {
                         tgMsgIdsMap[admId] = d.message_id;
+                        await xbNotifHubCompanion(admId, captionHtml);
                     }
                 } catch (err) {
                     console.log('Upload photo error:', err);
@@ -47956,8 +48051,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             };
 
             pushInWebNotification('admin', `📸 IDR PAYMENT PROOF (${invId})`, captionHtml, proofMeta);
-            pushInWebNotification('buyer', `✅ PAYMENT PROOF SUBMITTED (${invId})`, `🔹 <code>Order</code> ▸ <b>${title}</b> (${idrFmt})\n⏳ Status: Screenshot sent to Admin for verification.`);
-            sendTelegramSilentPush(currentUserId, `🎉 <b>IDR PAYMENT PROOF RECEIVED</b>\n🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Amount</code> ▸ <b>${idrFmt}</b> ($${amountUsdt.toFixed(2)} USDT)\n⏳ Status: Our Executive Admin is verifying your payment screenshot.`, true);
+            pushInWebNotification('buyer', `✅ PAYMENT PROOF SUBMITTED (${invId})`, `🔹 <code>Order</code> ▸ <b>${title}</b>\n🔹 <code>Amount</code> ▸ <b>${idrFmt}</b>\n⏳ Status: Proof sent to admin.`);
+            sendTelegramSilentPush(currentUserId, `🎉 <b>IDR PAYMENT PROOF RECEIVED</b>\n🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Amount</code> ▸ <b>${idrFmt}</b>\n🔹 <code>Credit</code> ▸ <b>+$${amountUsdt.toFixed(2)} USDT</b>\n⏳ Status: Admin is verifying proof.`, true);
 
             removePendingTopUpInvoice(invId);
 
@@ -47997,8 +48092,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Invoice</code> ▸ <code>${m.invId}</code>\n` +
                     `🔹 <code>Order</code> ▸ <b>${m.title}</b>\n` +
-                    `🔹 <code>Credited Amount</code> ▸ <b>+$${amt.toFixed(2)} USDT</b>\n` +
-                    `✅ Status: Your IDR payment proof has been verified and credited!`
+                    `🔹 <code>Amount</code> ▸ <b>+$${amt.toFixed(2)} USDT</b>\n` +
+                    `✅ Status: Payment verified & credited.`
                 );
                 const cleanBuyerU = String(m.buyerUname || '').replace(/^@/, '');
                 const buyerNotifObj = {
@@ -48063,8 +48158,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const _crCredited = parseFloat(crData.credited_usdt || 0) || amt;
                 if (_crBonus > 0) {
                     okMsg = okMsg.replace(
-                        `🔹 <code>Credited Amount</code> ▸ <b>+$${amt.toFixed(2)} USDT</b>`,
-                        `🔹 <code>Credited Amount</code> ▸ <b>+$${_crCredited.toFixed(2)} USDT</b>\n🔹 <code>Includes Top-Up Bonus</code> ▸ +$${_crBonus.toFixed(2)} USDT (Top-Up $${amt.toFixed(2)})`);
+                        `🔹 <code>Amount</code> ▸ <b>+$${amt.toFixed(2)} USDT</b>`,
+                        `🔹 <code>Amount</code> ▸ <b>+$${_crCredited.toFixed(2)} USDT</b>\n🔹 <code>Bonus</code> ▸ <b>+$${_crBonus.toFixed(2)} USDT</b>\n🔹 <code>Top-Up</code> ▸ <b>$${amt.toFixed(2)} USDT</b>`);
                 }
                 if (String(m.buyerId) === String(currentUserId) || cleanBuyerU.toLowerCase() === String(currentUsername || '').replace(/^@/, '').toLowerCase()) {
                     const updatedSelfBal = (crData && crData.new_balance !== undefined) ? parseFloat(crData.new_balance) : (userBalanceUsdt + amt);
@@ -48076,7 +48171,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 await sendTelegramSilentPush(m.buyerId, okMsg, true);
 
                 if (m.tgMsgIds) {
-                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `✅ Status: Approved via XianBee-Tech (Web) (+$${amt.toFixed(2)} USDT).`, true);
+                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `✅ Status: Approved via Web (+$${amt.toFixed(2)}).`, true);
                 }
 
                 const newTitle = `✅ APPROVED IDR (${m.invId} • $${amt.toFixed(2)})`;
@@ -48092,7 +48187,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     `❌ <b>IDR PAYMENT REJECTED</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Invoice</code> ▸ <code>${m.invId}</code>\n` +
-                    `❌ Status: Your uploaded payment screenshot could not be verified. Please contact Live Support or re-upload a valid transfer receipt.`
+                    `🔹 <code>Note</code> ▸ Contact Live Support or re-upload a valid receipt\n` +
+                    `❌ Status: Proof not verified.`
                 );
                 let _idrRejData = null;
                 try {
@@ -48133,7 +48229,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 const rejPushId = await sendTelegramSilentPush(m.buyerId, rejMsg, true);
 
                 if (m.tgMsgIds) {
-                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `❌ Status: Rejected via XianBee-Tech (Web) (declined).`, true);
+                    await syncEditTelegramAdminMessages(m.tgMsgIds, notif.body, `❌ Status: Rejected via Web.`, true);
                 }
 
                 const newTitle = `❌ REJECTED IDR (${m.invId})`;
@@ -48219,23 +48315,26 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `🧾 <b>INVOICE GENERATED</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `🔹 <code>Invoice ID</code> ▸ <code>${invId}</code>\n` +
-                `🔹 <code>Order / Type</code> ▸ <b>${title}</b>\n` +
+                `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
+                `🔹 <code>Item</code> ▸ <b>${title}</b>\n` +
                 `🔹 <code>Target</code> ▸ <code>${targetStr}</code>\n` +
-                `🔹 <code>Amount Due</code> ▸ <b>$${amountUsdt.toFixed(2)} USDT</b>\n` +
-                `${payUrl ? `🔹 <code>Pay Link</code> ▸ ${payUrl}\n` : ''}` +
-                `⏳ Status: Awaiting blockchain payment confirmation...`
+                `🔹 <code>Amount</code> ▸ <b>$${amountUsdt.toFixed(2)} USDT</b>\n` +
+                `🔹 <code>Method</code> ▸ <b>OxaPay</b>\n` +
+                `${payUrl ? `🔹 <code>Pay Link</code> ▸ <a href="${xbSafeUrlAttr(xbSafePayUrl(payUrl))}">Open OxaPay</a>\n` : ''}` +
+                `⏳ Status: Awaiting payment.`
             );
             const adminInvMsg = (
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `🪙 <b>NEW ${isTopup ? 'DEPOSIT' : 'CRYPTO'} INVOICE</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `🔹 <code>Client</code> ▸ ${currentFullName} (@${currentUsername.replace('@','')} | <code>${currentUserId}</code>)\n` +
-                `🔹 <code>Invoice ID</code> ▸ <code>${invId}</code>\n` +
+                `🔹 <code>Client</code> ▸ <b>@${currentUsername.replace('@','')}</b>\n` +
+                `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
+                `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
                 `🔹 <code>Item</code> ▸ <b>${title}</b>\n` +
                 `🔹 <code>Target</code> ▸ <code>${targetStr}</code>\n` +
-                `🔹 <code>Amount</code> ▸ <b>$${amountUsdt.toFixed(2)} USDT</b> (~Rp ${Math.round(amountUsdt * liveUsdtIdrRate).toLocaleString('id-ID')})\n` +
-                `⏳ Status: Pending Payment on Web Store.`
+                `🔹 <code>Amount</code> ▸ <b>$${amountUsdt.toFixed(2)} USDT</b>\n` +
+                `🔹 <code>Amount IDR</code> ▸ <b>Rp ${Math.round(amountUsdt * liveUsdtIdrRate).toLocaleString('id-ID')}</b>\n` +
+                `⏳ Status: Pending payment.`
             );
             const remMeta = {
                 type: 'remind_topup',
@@ -48387,7 +48486,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         `✅ Status: Deposit confirmed & credited.`
                         );
                         pushInWebNotification('buyer', '⚡ DEPOSIT CONFIRMED', depMsg);
-                        pushInWebNotification('admin', '💎 CRYPTO DEPOSIT PAID', `🔹 <code>Client</code> ▸ <b>@${currentUsername}</b>\n🔹 <code>Deposit</code> ▸ <b>$${parseFloat(amountUsdt).toFixed(2)} USDT</b> (${invId})\n✅ Status: Deposit confirmed & credited.`);
+                        pushInWebNotification('admin', '💎 CRYPTO DEPOSIT PAID', `🔹 <code>Client</code> ▸ <b>@${currentUsername}</b>\n🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n🔹 <code>Amount</code> ▸ <b>+$${parseFloat(amountUsdt).toFixed(2)} USDT</b>\n✅ Status: Deposit confirmed.`);
                         sendTelegramSilentPush(currentUserId, depMsg, true, { inline_keyboard: [[
                             { text: '🛍️ Shop Now', url: 'https://xianbeetech.loc.cc/market' }
                         ]] });
@@ -51402,30 +51501,35 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 // 4. Push Buyer & Admin Notifications (Web + Telegram)
                 const buyerNotif = (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `🚀 <b>${ord.platName.toUpperCase()} BOOST ACTIVATED</b>\n` +
+                    `🚀 <b>BOOST ACTIVATED</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
                     `🔹 <code>Order ID</code> ▸ <code>#${json.smm_order_id}</code>\n` +
-                    `🔹 <code>Service</code> ▸ <b>${ord.svc.name}</b>\n` +
+                    `🔹 <code>Channel</code> ▸ <b>${ord.platName}</b>\n` +
+                    `🔹 <code>Item</code> ▸ <b>${ord.svc.name}</b>\n` +
                     `🔹 <code>Quantity</code> ▸ <b>+${ord.qty.toLocaleString()} Units</b>\n` +
                     `🔹 <code>Target</code> ▸ <code>${ord.target}</code>\n` +
                     `🔹 <code>Paid</code> ▸ <b>$${ord.totalUsdt.toFixed(2)} USDT</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `✅ Status: Boost active. Track live progress inside Vault ➔ Active Boosts.`
+                    `✅ Status: Boost active.`
                 );
                 const adminNotif = (
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `🕵️ <b>NEW SMM BOOST ORDER (WEB)</b>\n` +
+                    `🕵️ <b>SMM BOOST ORDER</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code> (SMM <code>#${json.smm_order_id}</code>)\n` +
-                    `🔹 <code>Client</code> ▸ <b>${dispUser}</b> (<code>${currentUserId}</code>)\n` +
-                    `🔹 <code>Platform</code> ▸ <b>${ord.platName}</b>\n` +
-                    `🔹 <code>Service</code> ▸ ${ord.svc.name}\n` +
-                    `🔹 <code>Qty</code> ▸ <b>${ord.qty.toLocaleString()}</b> | <b>Paid:</b> $${ord.totalUsdt.toFixed(2)}\n` +
-                    `🔹 <code>Modal</code> ▸ Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')} | <b>Profit:</b> <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
+                    `🔹 <code>Invoice</code> ▸ <code>${invId}</code>\n` +
+                    `🔹 <code>Order ID</code> ▸ <code>#${json.smm_order_id}</code>\n` +
+                    `🔹 <code>Client</code> ▸ <b>${dispUser}</b>\n` +
+                    `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
+                    `🔹 <code>Channel</code> ▸ <b>${ord.platName}</b>\n` +
+                    `🔹 <code>Item</code> ▸ ${ord.svc.name}\n` +
+                    `🔹 <code>Qty</code> ▸ <b>${ord.qty.toLocaleString()}</b>\n` +
+                    `🔹 <code>Paid</code> ▸ <b>$${ord.totalUsdt.toFixed(2)} USDT</b>\n` +
+                    `🔹 <code>Modal</code> ▸ <b>Rp ${Number(json.modal_idr || 0).toLocaleString('id-ID')}</b>\n` +
+                    `🔹 <code>Profit</code> ▸ <b>Rp ${Number(json.profit_idr || 0).toLocaleString('id-ID')}</b>\n` +
                     `🔹 <code>Target</code> ▸ <code>${ord.target}</code>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `✅ Status: SMM order dispatched via XianBee-Tech (Web).`
+                `✅ Status: Order dispatched.`
                 );
                 if (json.duplicate !== true) {
                     pushInWebNotification('buyer', `🚀 ${ord.platName.toUpperCase()} BOOST (#${json.smm_order_id})`, buyerNotif);
@@ -54779,9 +54883,9 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                         `💬 <b>LIVE SUPPORT CHAT</b>\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `🔹 <code>Client</code> ▸ ${dispUser} (<code>${currentUserId}</code>)\n` +
-                        `🔹 <code>Message</code> ▸ ${xbEscChatHtml(msgText)}\n` +
-                        `🔹 <code>Time</code> ▸ ${timeWib} WIB\n` +
+                        `🔹 <code>Client</code> ▸ ${dispUser}\n` +
+                        `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
+                        `🔹 <code>Message</code> ▸ ${xbEscChatHtml(msgText).replace(/\r?\n/g, '<br>')}\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `⏳ Status: Awaiting admin reply.`
                     );
@@ -54790,7 +54894,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 } else if (activeTh.user_id && /^\d+$/.test(String(activeTh.user_id))) {
                     sendTelegramSilentPush(
                         activeTh.user_id,
-                        `💬 <b>XIANBEE SUPPORT REPLY</b>\n🔹 <code>Message</code> ▸ ${xbEscChatHtml(msgText)}\n✅ Status: Reply directly inside XianBee-Tech Live Support Messenger.`,
+                        `💬 <b>SUPPORT REPLY</b>\n🔹 <code>Message</code> ▸ ${xbEscChatHtml(msgText).replace(/\r?\n/g, '<br>')}\n✅ Status: Reply in Live Support chat.`,
                         true
                     );
                 }
@@ -56446,14 +56550,14 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             }
             const regAlertHtml = (
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `🌐 <b>NEW WEB USER REGISTERED</b>\n` +
+                `🌐 <b>NEW USER REGISTERED</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `🔹 <code>Username</code> ▸ @${rawUname}\n` +
-                `🔹 <code>Web Client ID</code> ▸ <code>${currentUserId}</code>\n` +
-                `🔹 <code>Contact</code> ▸ <code>${contact}</code>\n` +
-                `🔹 <code>Database</code> ▸ Synced to Sheet2 & Sheet4 CRM\n` +
+                `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
+                `🔹 <code>Contact</code> ▸ ${xbEscHtmlSec(contact)}\n` +
+                `🔹 <code>Database</code> ▸ <b>Sheet2 & Sheet4</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `✅ Status: Account registered via XianBee-Tech (Web).`
+                `✅ Status: Registered via Web.`
             );
             xbOtpStep = 'form';
             ['xbOtpPanel', 'xbOtpDonePanel'].forEach(function (id) {
@@ -56470,7 +56574,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             xbLandingSuccess();
             setTimeout(function () {
                 ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
-                pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `🔹 <code>Account</code> ▸ <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>)\n✅ Status: Cloud account active and synced with Google Cloud Vault.`);
+                pushInWebNotification('buyer', '🎉 WELCOME', `🎉 <b>WELCOME</b>\n🔹 <code>Account</code> ▸ <b>@${rawUname}</b>\n🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n✅ Status: Account active.`);
                 if (data.user_state && typeof window.xbApplyAuthUserState === 'function') window.xbApplyAuthUserState(data.user_state);
                 syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); Promise.resolve().then(function () {
                     updateTopBalance();
@@ -56862,17 +56966,17 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     xbLoginCacheSave(rawUname, pwdHash, data.user);
                     const regAlertHtml = (
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                        `🌐 <b>NEW WEB USER REGISTERED</b>\n` +
+                        `🌐 <b>NEW USER REGISTERED</b>\n` +
                         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                         `🔹 <code>Username</code> ▸ @${rawUname}\n` +
-                        `🔹 <code>Web Client ID</code> ▸ <code>${currentUserId}</code>\n` +
-                        `🔹 <code>Contact</code> ▸ <code>${contact}</code>\n` +
-                        `🔹 <code>Database</code> ▸ Synced to Sheet2 & Sheet4 CRM\n` +
+                        `🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n` +
+                        `🔹 <code>Contact</code> ▸ ${xbEscHtmlSec(contact)}\n` +
+                        `🔹 <code>Database</code> ▸ <b>Sheet2 & Sheet4</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                `✅ Status: Account registered via XianBee-Tech (Web).`
+                `✅ Status: Registered via Web.`
                     );
                     ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
-                    pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `🔹 <code>Account</code> ▸ <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>)\n✅ Status: Cloud account active and synced with Google Cloud Vault.`);
+                    pushInWebNotification('buyer', '🎉 WELCOME', `🎉 <b>WELCOME</b>\n🔹 <code>Account</code> ▸ <b>@${rawUname}</b>\n🔹 <code>User ID</code> ▸ <code>${currentUserId}</code>\n✅ Status: Account active.`);
                     try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
                     updateTopBalance();
                     checkAdminVisibility();
