@@ -16208,13 +16208,20 @@
                     localStorage.removeItem('xb_username');
                 }
                 window.__xbTgStaySignedOut = false;
+                window.__xbTgDiagToastShown = false;
                 localStorage.setItem('xb_uid', String(u.id));
                 if (localStorage.getItem('xb_session_token')) {
                     localStorage.setItem('xb_web_logged_in', 'true');
-                    window.__xbProvisionalSession = false;
+                    if (typeof window.xbSetProvisionalSession === 'function') window.xbSetProvisionalSession(false);
+                    else window.__xbProvisionalSession = false;
                 } else {
                     localStorage.removeItem('xb_web_logged_in');
-                    window.__xbProvisionalSession = true;
+                    // Provisional lewat setter: ada timer verifikasi
+                    // ulang; gagal total kembali ke portal login di
+                    // jendela yang sama, bukan dashboard saldo 0
+                    // menggantung selamanya.
+                    if (typeof window.xbSetProvisionalSession === 'function') window.xbSetProvisionalSession(true);
+                    else window.__xbProvisionalSession = true;
                 }
                 localStorage.setItem('xb_auth_provider', 'telegram');
                 if (u.username) {
@@ -16236,18 +16243,19 @@
                     try {
                         window.xbTelegramVerifyInBackground().then(function (vRes) {
                             if (vRes && vRes.result && localStorage.getItem('xb_session_token')) {
-                                window.__xbProvisionalSession = false;
+                                if (typeof window.xbSetProvisionalSession === 'function') window.xbSetProvisionalSession(false);
+                                else window.__xbProvisionalSession = false;
                                 localStorage.setItem('xb_web_logged_in', 'true');
                                 try { isWebCloudAuthenticated = true; } catch (e) {}
                                 if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
                                 if (typeof syncCloudStateWithGSheet === 'function') {
-                                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
+                                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
                                 }
                             }
                         }).catch(function () {});
                     } catch (e) {}
                 } else if (!window.__xbProvisionalSession && typeof syncCloudStateWithGSheet === 'function') {
-                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
                 }
                 if (typeof showToast === 'function') showToast('✅ Welcome back! Signed in with Telegram.');
                 return true;
@@ -16669,10 +16677,20 @@
                 try { cartDiscountPct = 0; window._appliedCartPromoCode = ''; } catch (e) {}
 
                 if (inTg) {
-                    // Telegram Mode: sign out hanya untuk tampilan
-                    // sesudah reload ini. Marker timestamp sekali
-                    // pakai (dikonsumsi saat reload sign-out);
-                    // tutup lalu buka lagi dari bot = auto-login.
+                    // Telegram Mode: sign out DI TEMPAT, tanpa reload
+                    // dan tanpa tutup jendela. Reload di Telegram
+                    // Desktop menghilangkan initData (hash tgWebAppData
+                    // tidak ikut), sehingga login lagi di jendela yang
+                    // sama gagal verify = saldo 0/admin hilang dan
+                    // user terpaksa tutup-buka dari bot. Di tempat,
+                    // initData sesi ini tetap di memori: tap
+                    // "Continue with Telegram" langsung verify ulang
+                    // ke backend dan user_state Sheet ter-sync lagi.
+                    try {
+                        const xbKeepInitData = (typeof window.xbTelegramInitDataRaw === 'function')
+                            ? window.xbTelegramInitDataRaw() : '';
+                        if (xbKeepInitData) window.__xbBootInitData = xbKeepInitData;
+                    } catch (eKeep) {}
                     const xbOutTgUser = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
                     const xbOutTgId = (xbOutTgUser && xbOutTgUser.id) ? String(xbOutTgUser.id) : '';
                     if (xbOutTgId) {
@@ -16701,13 +16719,30 @@
                     sessionStorage.removeItem('xb_admin_unlocked');
                     sessionStorage.removeItem('xb_pc_bridge_key');
                     window.__xbProvisionalSession = false;
+                    window.__xbTgStaySignedOut = true;
+                    window.__xbTgDiagToastShown = false;
                     localStorage.setItem('xb_tg_disconnected', 'true');
                     sessionStorage.setItem('xb_tg_signed_out_session', String(Date.now()));
-
-                    // Langsung reload agar splash tampil dulu; login portal
-                    // baru terbuka lewat portal splash, bukan mendahului splash.
-                    // reload() mempertahankan parameter Mini App Telegram.
-                    window.location.reload();
+                    try { isWebCloudAuthenticated = false; } catch (eAuthOut) {}
+                    // Saldo in-memory ikut direset: cache sudah
+                    // dibersihkan, tampilan tidak boleh menyisakan
+                    // saldo sesi sebelumnya di belakang portal.
+                    try {
+                        if (typeof setAuthoritativeBalance === 'function') setAuthoritativeBalance(0, false);
+                        localStorage.removeItem('xb_bal_usdt');
+                        localStorage.removeItem('xb_bal_updated_ts');
+                    } catch (eBalOut) {}
+                    try { cart = []; if (typeof updateCartUI === 'function') updateCartUI(true); } catch (eCartOut) {}
+                    if (typeof checkAdminVisibility === 'function') checkAdminVisibility();
+                    if (typeof updateAuthPortalTickers === 'function') updateAuthPortalTickers();
+                    if (typeof renderViewport === 'function') renderViewport();
+                    // Portal login tampil di jendela yang sama.
+                    try { closeFullSpecialtyPage(); } catch (eCloseOut) {}
+                    const xbOutGate = document.getElementById('enterpriseAuthGate');
+                    if (xbOutGate) xbOutGate.classList.add('active');
+                    syncExProReconnectBanner();
+                    if (typeof syncExProPortalMarketData === 'function') syncExProPortalMarketData();
+                    if (typeof startExProCanvasLoop === 'function') startExProCanvasLoop();
                 } else {
                     // Web Browser Mode: wipe cached account session completely & reload to Login Portal
                     const wipeKeys = [
@@ -16745,6 +16780,31 @@
             function xbHandleTelegramGateBtn() {
                 const tgApp = window.Telegram && window.Telegram.WebApp;
                 const tgU = (typeof xbTelegramNativeUser === 'function') ? xbTelegramNativeUser() : null;
+
+                // 0. Semua jalur launch disamakan: Mini App yang
+                //    dibuka dari reply-keyboard lama initData-nya
+                //    kosong (aturan Telegram) dan tanpa token sesi
+                //    tidak bisa diverifikasi -> dulu masuk dashboard
+                //    saldo 0. Sekarang minta bot mengirim tombol
+                //    inline Launch (jalur yang terbukti membawa
+                //    initData) + keyboard bawah versi baru, lewat
+                //    sendData yang memang hanya tersedia di jalur
+                //    keyboard ini.
+                const xbGateInitData = (typeof window.xbTelegramInitDataRaw === 'function')
+                    ? window.xbTelegramInitDataRaw() : '';
+                const xbGateInTg = isTelegramMiniAppEnv() ||
+                    Boolean(tgApp && tgApp.platform && tgApp.platform !== 'unknown');
+                if (xbGateInTg && !xbGateInitData &&
+                    !localStorage.getItem('xb_session_token') &&
+                    tgApp && typeof tgApp.sendData === 'function') {
+                    try {
+                        tgApp.sendData(JSON.stringify({ action: 'XB_LAUNCH_REQUEST' }));
+                        if (typeof showToast === 'function') {
+                            showToast('🛍️ Tap the LAUNCH button the bot just sent in chat to sign in and sync.');
+                        }
+                        return;
+                    } catch (eSendLaunch) {}
+                }
 
                 // 1. Di dalam Telegram Mini App: masuk lagi LANGSUNG di
                 //    tempat, tanpa reload dan tanpa keluar web app.
@@ -21893,7 +21953,7 @@ function renderXbExBody(forceFull = false) {
                         window.__xbTgDiagToastShown = true;
                         showToast('Session could not be verified (' +
                             ((res && res.code) || 'NO_RESULT') +
-                            '). Close this window and reopen from the bot menu.');
+                            '). Tap Continue with Telegram to try again.');
                     }
                     if (res && res.result && localStorage.getItem('xb_session_token')) {
                         window.__xbProvisionalSession = false;
@@ -54934,13 +54994,26 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             if (gUser.balance !== undefined && gUser.balance !== null) {
                 try { setAuthoritativeBalance(Number(gUser.balance) || 0, true); } catch (e) {}
             }
+            // Samakan semua jalur login: state dari respons auth
+            // (user_state bila ada, atau vault/tx di user) langsung
+            // diterapkan; pull session menyusul tanpa defer.
+            if (gData.user_state && typeof window.xbApplyAuthUserState === 'function') {
+                window.xbApplyAuthUserState(gData.user_state);
+            } else {
+                if (Array.isArray(gUser.vault) && gUser.vault.length > 0) {
+                    localStorage.setItem('xb_purchased_vault', JSON.stringify(gUser.vault));
+                }
+                if (Array.isArray(gUser.tx_history) && gUser.tx_history.length > 0) {
+                    localStorage.setItem('xb_tx_history', JSON.stringify(gUser.tx_history));
+                }
+            }
             const xbFinishGoogleEnter = () => {
                 updateTopBalance();
                 checkAdminVisibility();
                 checkInitialAuthGate();
                 renderViewport();
                 if (gData.is_new) showToast(`✅ Account created, @${currentUsername}! Welcome to XianBee-Tech.`);
-                try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
+                try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
             };
             // SET PASSWORD SETELAH CREATE ACCOUNT WITH GOOGLE:
             // akun Google lahir tanpa password -> page Create Password;
@@ -55174,8 +55247,15 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         window.xbSetProvisionalSession(false);
                         isWebCloudAuthenticated = true;
                         localStorage.setItem('xb_web_logged_in', 'true');
+                        // Samakan dengan Mini App: user_state dari
+                        // respons auth langsung diterapkan (saldo/
+                        // vault/tx/cart/notif), pull hanya penyegaran
+                        // tanpa defer.
+                        if (vRes.user_state && typeof window.xbApplyAuthUserState === 'function') {
+                            window.xbApplyAuthUserState(vRes.user_state);
+                        }
                         checkAdminVisibility();
-                        try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
+                        try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
                     } else {
                         window.xbSetProvisionalSession(false);
                         isWebCloudAuthenticated = false;
@@ -56168,7 +56248,8 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
             setTimeout(function () {
                 ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
                 pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `🔹 <code>Account</code> ▸ <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>)\n✅ Status: Cloud account active and synced with Google Cloud Vault.`);
-                syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); Promise.resolve().then(function () {
+                if (data.user_state && typeof window.xbApplyAuthUserState === 'function') window.xbApplyAuthUserState(data.user_state);
+                syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); Promise.resolve().then(function () {
                     updateTopBalance();
                     renderViewport();
                 }).catch(function () {});
@@ -56569,7 +56650,7 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     );
                     ADMIN_IDS.forEach(admId => sendTelegramSilentPush(admId, regAlertHtml, true));
                     pushInWebNotification('buyer', '🎉 WELCOME TO XIANBEE-TECH', `🔹 <code>Account</code> ▸ <b>@${rawUname}</b> (ID: <code>${currentUserId}</code>)\n✅ Status: Cloud account active and synced with Google Cloud Vault.`);
-                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
                     updateTopBalance();
                     checkAdminVisibility();
                 } catch (err) {
@@ -56662,9 +56743,16 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                     xbLoginCacheSave(rawUname, pwdHash, data.user);
                     if (String(data.user.user_id || '') === String(currentUserId)) {
                         setAuthoritativeBalance(parseFloat(data.user.balance || 0), true);
+                        if (data.user_state && typeof window.xbApplyAuthUserState === 'function') {
+                            window.xbApplyAuthUserState(data.user_state);
+                        } else {
+                            if (Array.isArray(data.user.vault) && data.user.vault.length > 0) localStorage.setItem('xb_purchased_vault', JSON.stringify(data.user.vault));
+                            if (Array.isArray(data.user.tx_history) && data.user.tx_history.length > 0) localStorage.setItem('xb_tx_history', JSON.stringify(data.user.tx_history));
+                        }
                         updateTopBalance();
+                        renderViewport();
                     }
-                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
+                    try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
                     return;
                 }
                 if (data && (data.busy || /server busy/i.test(String(data.error || '')))) return;
@@ -56726,8 +56814,11 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                 }
                 xbLoginCacheSave(rawUname, pwdHash, data.user);
                 xbApplyWebLoginSession(data.user, rawUname);
+                if (data.user_state && typeof window.xbApplyAuthUserState === 'function') {
+                    window.xbApplyAuthUserState(data.user_state);
+                }
                 showToast(`✅ Welcome back, @${currentUsername}! Balance: ${fmtPrice(userBalanceUsdt)}`);
-                try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session', defer_ms: 1800 }); } catch (e) {}
+                try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
             } catch (err) {
                 showToast('⚠️ Error connecting to Cloud DB. Please try again.');
             } finally {
