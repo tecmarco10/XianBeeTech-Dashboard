@@ -324,6 +324,21 @@
     <meta name="twitter:card" content="summary">
     <meta name="twitter:image" content="https://xianbeetech.loc.cc/logo.png">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+    /* 2026-12-29 tg-pc-boot1: tangkap initData dari hash SEGERA,
+       sebelum router/reload/splash sempat membersihkan URL.
+       Di Telegram Desktop hash tgWebAppData adalah satu-satunya
+       sumber initData bila SDK telat/gagal termuat; kehilangan
+       hash = auth tidak pernah terkirim = saldo 0 di PC. */
+    (function () {
+        try {
+            var h = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+            var d = h.get('tgWebAppData') || '';
+            if (d) window.__xbBootInitData = d;
+            window.__xbBootHashKeys = Array.from(h.keys()).filter(function (k) { return k.indexOf('tgWebApp') === 0; });
+        } catch (e) { window.__xbBootHashKeys = []; }
+    })();
+    </script>
     <link rel="preconnect" href="https://oauth.telegram.org">
     <link rel="preload" as="script" href="https://telegram.org/js/telegram-widget.js?22">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -16139,7 +16154,7 @@
                         const rawUser = new URLSearchParams(tg.initData).get('user');
                         if (rawUser) { const u = JSON.parse(rawUser); if (u && u.id) return u; }
                     }
-                    const hashData = new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData');
+                    const hashData = new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData') || String(window.__xbBootInitData || '');
                     if (hashData) {
                         const rawHashUser = new URLSearchParams(hashData).get('user');
                         if (rawHashUser) { const hu = JSON.parse(rawHashUser); if (hu && hu.id) return hu; }
@@ -21765,8 +21780,22 @@ function renderXbExBody(forceFull = false) {
                 try {
                     const tgApp = window.Telegram && window.Telegram.WebApp;
                     if (tgApp && typeof tgApp.initData === 'string' && tgApp.initData) return tgApp.initData;
-                    return new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData') || '';
-                } catch (e) { return ''; }
+                    const fromHash = new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData') || '';
+                    if (fromHash) return fromHash;
+                    // tg-pc-boot1: hash mungkin sudah dibersihkan
+                    // router/reload; tangkapan boot di head tetap ada.
+                    return String(window.__xbBootInitData || '');
+                } catch (e) { return String(window.__xbBootInitData || ''); }
+            };
+            // tg-pc-boot1: di dalam Telegram asli walau initData
+            // belum/kosong (platform bukan unknown / hash tgWebApp*).
+            window.xbInTelegramEnv = function () {
+                try {
+                    const tgApp = window.Telegram && window.Telegram.WebApp;
+                    if (tgApp && tgApp.platform && tgApp.platform !== 'unknown') return true;
+                    if (Array.isArray(window.__xbBootHashKeys) && window.__xbBootHashKeys.length) return true;
+                    return /tgWebApp/.test(String(window.location.hash || ''));
+                } catch (e) { return false; }
             };
             // 2026-12-28 tg-direct1: respons auth Telegram membawa
             // user_state langsung dari Sheet (saldo Sheet2 + vault/
@@ -21810,17 +21839,25 @@ function renderXbExBody(forceFull = false) {
             let xbTgVerifyPromise = null;
             window.xbTelegramVerifyInBackground = function () {
                 if (xbTgVerifyPromise) return xbTgVerifyPromise;
-                const xbTgOnce = function () {
+                const xbTgOnce = function (isFinalAttempt) {
                     // Baca ulang initData tiap percobaan: Telegram
                     // Desktop bisa menyuntikkan initData terlambat.
                     const initData = window.xbTelegramInitDataRaw();
-                    if (!initData) return Promise.resolve({ result: false, code: 'TG_AUTH_NO_INITDATA' });
+                    if (!initData && !isFinalAttempt) return Promise.resolve({ result: false, code: 'TG_AUTH_NO_INITDATA' });
+                    // tg-pc-boot1: percobaan terakhir tetap POST walau
+                    // initData kosong, supaya diag server mencatat
+                    // NO_INITDATA dari klien ini (bukti web kebuka di
+                    // Telegram tapi initData tidak dikirim), bukan
+                    // diam tanpa jejak seperti 2026-12-28/29.
                     // Timeout per percobaan: request auth yang hang
                     // tidak boleh mengunci dedupe promise selamanya.
                     let ctrl = null, timer = null;
+                    const tgClient = { platform: String((window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.platform) || ''),
+                        version: String((window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.version) || ''),
+                        hash_keys: Array.isArray(window.__xbBootHashKeys) ? window.__xbBootHashKeys : [] };
                     const opts = { method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({ action: 'xb_telegram_auth', init_data: initData }) };
+                        body: JSON.stringify({ action: 'xb_telegram_auth', init_data: initData, client: tgClient }) };
                     if (typeof AbortController !== 'undefined') {
                         ctrl = new AbortController();
                         opts.signal = ctrl.signal;
@@ -21838,7 +21875,7 @@ function renderXbExBody(forceFull = false) {
                     // NO_INITDATA ditunggu sampai ~30 dtk, kegagalan
                     // lain 4x seperti sebelumnya.
                     for (let attempt = 0; attempt < 12; attempt++) {
-                        res = await xbTgOnce();
+                        res = await xbTgOnce(attempt === 11);
                         if (res && res.result && localStorage.getItem('xb_session_token')) break;
                         const noInit = res && res.code === 'TG_AUTH_NO_INITDATA';
                         if (!noInit && attempt >= 3) break;
@@ -22134,7 +22171,12 @@ function renderXbExBody(forceFull = false) {
             // belakang agar token sesi siap sebelum cloud sync jalan.
             // Dashboard tetap tampil seketika seperti sebelumnya.
             try {
-                if (window.xbTelegramInitDataRaw() &&
+                // tg-pc-boot1: jangan gerbang initData saat boot.
+                // Desktop bisa menyuntik initData terlambat; loop
+                // verifikasi menunggu ~30 dtk dan POST diag bila
+                // tetap kosong. Gerbang lama membuat auth tidak
+                // pernah terkirim dari PC (diag server kosong).
+                if ((window.xbTelegramInitDataRaw() || window.xbInTelegramEnv()) &&
                     localStorage.getItem('xb_tg_disconnected') !== 'true') {
                     window.xbTelegramVerifyInBackground();
                 }
@@ -22144,7 +22186,7 @@ function renderXbExBody(forceFull = false) {
                 const xbTgReverify = function () {
                     try {
                         if (!localStorage.getItem('xb_session_token') &&
-                            window.xbTelegramInitDataRaw() &&
+                            (window.xbTelegramInitDataRaw() || window.xbInTelegramEnv()) &&
                             localStorage.getItem('xb_tg_disconnected') !== 'true') {
                             window.__xbTgDiagToastShown = false;
                             window.xbTelegramVerifyInBackground();
@@ -22548,7 +22590,7 @@ function renderXbExBody(forceFull = false) {
                     const rawUser = new URLSearchParams(tg.initData).get('user');
                     if (rawUser) return JSON.parse(rawUser);
                 }
-                const hashData = new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData');
+                const hashData = new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('tgWebAppData') || String(window.__xbBootInitData || '');
                 if (hashData) {
                     const rawHashUser = new URLSearchParams(hashData).get('user');
                     if (rawHashUser) return JSON.parse(rawHashUser);
