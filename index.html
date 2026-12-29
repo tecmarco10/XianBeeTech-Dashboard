@@ -16813,11 +16813,27 @@
                                 if (typeof showToast === 'function') showToast('✅ Welcome back! Signed in with Telegram.');
                                 return;
                             }
+                            // tg-bottom-login1: belum ada sesi tersimpan
+                            // = login Telegram LANGSUNG di portal ini
+                            // (widget resmi, jendela yang sama, tanpa
+                            // inline/menu/scroll). Sesi terverifikasi
+                            // disimpan CloudStorage oleh xbCaptureSession,
+                            // jadi tombol bawah berikutnya langsung sync.
                             try { switchAuthPortalTab('signin'); } catch (eTab) {}
-                            if (typeof showToast === 'function') {
-                                showToast('Sign in once here, or open from the bot menu Store button for one-tap Telegram sign-in.');
+                            if (typeof window.xbTelegramWebLogin === 'function') {
+                                window.xbTelegramWebLogin();
+                            } else if (typeof showToast === 'function') {
+                                showToast('Sign in once here with Telegram.');
                             }
-                        }).catch(function () {});
+                        }).catch(function () {
+                            if (typeof window.xbTelegramWebLogin === 'function') {
+                                window.xbTelegramWebLogin();
+                            }
+                        });
+                        return;
+                    }
+                    if (typeof window.xbTelegramWebLogin === 'function') {
+                        window.xbTelegramWebLogin();
                         return;
                     }
                 }
@@ -55454,6 +55470,13 @@ function openAdminPcStealthStudio() { openXbStealthCommandV2(); }
                         if (vRes.user_state && typeof window.xbApplyAuthUserState === 'function') {
                             window.xbApplyAuthUserState(vRes.user_state);
                         }
+                        // tg-bottom-login1: sesi dari portal tombol
+                        // bawah disimpan agar berikutnya langsung sync.
+                        try {
+                            if (typeof window.xbTgCloudSave === 'function') {
+                                window.xbTgCloudSave(localStorage.getItem('xb_session_token'), vRes);
+                            }
+                        } catch (eCloud) {}
                         checkAdminVisibility();
                         try { syncCloudStateWithGSheet('pull', { force_sync: true, scope: 'session' }); } catch (e) {}
                     } else {
